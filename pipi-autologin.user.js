@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      2.3.0
+// @version      2.4.0
 // @description  每小時重整、自動登入選角色、按 ATS 開始掛機；全程寫紀錄，每 6 小時自動匯出到「下載」資料夾
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue
@@ -23,6 +23,7 @@
   const EXPORT_HOURS = 6;          // 每幾小時自動匯出一次紀錄（由第 1 組分頁負責）
   const RETRY_MIN = 3;             // 流程卡住時，幾分鐘後提早重整再試
   const MAX_RETRY = 3;             // 同一小時內最多提早重試幾次
+  const HUNT_MAP = '眠龍洞穴3樓';    // 角色被送回村莊時，找傳送師傳回這張地圖
 
   const DEFAULTS = [
     ['xsos32', '大嶼山龍家俊'],
@@ -169,7 +170,7 @@
   const inGame = () => [...document.querySelectorAll('button.mobile-ats')].some(visible) || !!leaf(/繼續我的冒險/);
 
   // ════════ 流程 ════════
-  let gameAt = 0, atsAt = 0, startAt = 0, atsTries = 0, contTries = 0, offTries = 0, discAt = 0, townLogged = false;
+  let gameAt = 0, atsAt = 0, startAt = 0, atsTries = 0, contTries = 0, offTries = 0, discAt = 0, townLogged = false, townAt = 0, townTries = 0, destAt = 0, tpIdx = 0;
   let step = 'login', charClicked = 0, lastStep = '';
   const started = Date.now();
   const retry = +(sessionStorage.getItem('pipiRetry') || 0);
@@ -224,8 +225,34 @@
       } else discAt = 0;
       // 在村莊（安全區），ATS 按鈕不會出現 → 記下來並在標題標示
       if (step === 'game' && leaf(/安全區休息中/) && Date.now() - gameAt > 15000) {
-        if (!townLogged) { townLogged = true; log('🏠 角色在村莊（安全區休息中），ATS 按鈕不出現，需要先回獵場'); }
+        if (!townLogged) { townLogged = true; log('🏠 角色在村莊（安全區休息中），找傳送師回「' + HUNT_MAP + '」'); }
         if (!document.title.includes('村莊')) document.title = `[${slot}] ⚠村莊 ` + document.title.replace(/^\[\d\] /, '');
+        if (Date.now() - townAt < 2500) return;          // 每步之間等一下
+        townAt = Date.now();
+        if (townTries >= 12) { giveUp('在村莊找不到傳送到「' + HUNT_MAP + '」的選項'); return; }
+        townTries++;
+        const inChat = e => !!e.closest('[class*=chat],[class*=log],[class*=Chat],[class*=Log]');
+        const mapRe = new RegExp(HUNT_MAP.replace(/\s+/g, '').split('').join('\\s*'));
+        // ① 傳送師的目的地清單裡有眠龍洞穴 3 樓 → 點它
+        const dest = [...document.querySelectorAll('button,a,li,div,span,[role=button]')]
+          .find(e => visible(e) && !inChat(e) && mapRe.test(norm(e)) && norm(e).length < 40 && ![...e.children].some(c => visible(c) && mapRe.test(norm(c))));
+        if (dest) { press(dest); destAt = Date.now(); log('🧭 點傳送目的地：' + norm(dest).slice(0, 30)); return; }
+        // ② 點完目的地後的確認鈕
+        if (destAt && Date.now() - destAt < 15000) {
+          const ok = [...document.querySelectorAll('button,[role=button]')].find(b => visible(b) && !inChat(b) && /^(確定|傳送|是|前往|確認傳送|確定傳送)$/.test(norm(b)));
+          if (ok) { press(ok); log('🧭 按確認「' + norm(ok) + '」'); }
+          return;
+        }
+        // ③ 「找尋NPC」面板已開 → 依序點傳送師
+        const tps = [...document.querySelectorAll('button,li,div,[role=button]')]
+          .filter(e => visible(e) && !inChat(e) && /傳送師/.test(norm(e)) && norm(e).length < 30 && ![...e.children].some(c => visible(c) && /傳送師/.test(norm(c))));
+        const rows = tps.filter(e => !/傳送師・/.test(norm(e)) || e.closest('[class*=panel],[class*=modal],[class*=dialog],[class*=list]'));
+        if (rows.length) { const r = rows[tpIdx % rows.length]; tpIdx++; press(r); log('🧭 找傳送師：' + norm(r).slice(0, 20)); return; }
+        // ④ 打開「找尋NPC」
+        const find = document.querySelector('button.mobile-find-npc') || btnByText('找尋NPC');
+        if (find && visible(find)) { press(find); log('🧭 打開「找尋NPC」'); }
+        else log('⚠ 村莊：找不到「找尋NPC」按鈕｜' + snapshot());
+        return;
       }
 
       if (step === 'login') {

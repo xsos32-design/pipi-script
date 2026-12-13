@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      2.1.0
+// @version      2.2.0
 // @description  每小時重整、自動登入選角色、按 ATS 開始掛機；全程寫紀錄，每 6 小時自動匯出到「下載」資料夾
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue
@@ -165,6 +165,9 @@
     return `步驟=${step}｜狩獵待機=${!!leaf(/狩獵待機/)}｜自動狩獵中=${!!leaf(/自動狩獵中/)}｜ATS=${ats || '無'}｜彈窗=${pops.join(' ／ ') || '無'}｜可見按鈕=${[...new Set(btns)].slice(0, 25).join('、')}`;
   }
 
+  // 遊戲畫面已經出來了嗎？（重整後常常直接進遊戲，不會經過登入／選角色）
+  const inGame = () => [...document.querySelectorAll('button.mobile-ats')].some(visible) || !!leaf(/繼續我的冒險/);
+
   // ════════ 流程 ════════
   let gameAt = 0, atsAt = 0, startAt = 0, atsTries = 0, contTries = 0, offTries = 0;
   let step = 'login', charClicked = 0, lastStep = '';
@@ -207,7 +210,7 @@
 
   const timer = setInterval(() => {
     try {
-      if (Date.now() - started > 6 * 60 * 1000) { giveUp('6 分鐘內沒完成'); return; }
+      if (Date.now() - started > 15 * 60 * 1000) { giveUp('15 分鐘內沒完成'); return; }
       const sel = document.getElementById('selectScreen');
 
       if (step === 'login') {
@@ -220,11 +223,12 @@
           log('🔑 已填帳號並按「進入遊戲」');
           step = 'char';
         } else if (visible(sel)) step = 'char';
+        else if (inGame()) { step = 'game'; gameAt = Date.now() - 8000; log('🎮 重整後直接進遊戲（免登入）'); }
         return;
       }
 
       if (step === 'char') {
-        if (!visible(sel)) return;
+        if (!visible(sel)) { if (inGame()) { step = 'game'; gameAt = Date.now() - 8000; } return; }
         if (!charClicked) {
           const card = [...sel.querySelectorAll('button.slot')].find(b => acc.c && norm(b).includes(acc.c))
             || sel.querySelector('button.slot.selected');
@@ -289,7 +293,7 @@
 
   // 每 10 分鐘記一次狀態（確認掛機有沒有被中斷）
   setInterval(() => {
-    if (step !== 'done') return;
+    if (step !== 'done' && step !== 'fail') return;
     const idle = !!leaf(/狩獵待機/);
     log(idle ? '⚠ 巡檢：變成「狩獵待機」（掛機中斷了）' : '🟢 巡檢：仍在掛機');
     if (idle) { sessionStorage.setItem('pipiRetry', '0'); location.reload(); }

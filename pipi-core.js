@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.16.0';
+const CORE_VERSION = '2.17.0';
 (function () {
   'use strict';
 
@@ -7,8 +7,9 @@ const CORE_VERSION = '2.16.0';
   // paused: false＝正常｜'script'＝停止腳本（遊戲 ATS 照跑）｜'hunt'＝停止掛機（連遊戲 ATS 也停，方便手動調整角色）
   const _si = window.setInterval.bind(window), _st = window.setTimeout.bind(window);
   let PAUSE = GM_getValue('paused', false) || false; if (PAUSE === true) PAUSE = 'script';
-  const setInterval = (fn, ms) => _si(() => { if (!PAUSE) return fn(); }, ms);   // 停止時所有定時工作都不做事（不用重整頁面）
-  const setTimeout = (fn, ms) => _st(() => { if (!PAUSE) return fn(); }, ms);
+  const CONSOLE_ONLY = /[?&]pipiConsole=1/.test(location.search);   // 中控分頁：只顯示控制台，不登入、不跑遊戲流程
+  const setInterval = (fn, ms) => _si(() => { if (!PAUSE && !CONSOLE_ONLY) return fn(); }, ms);   // 停止時所有定時工作都不做事（不用重整頁面）
+  const setTimeout = (fn, ms) => _st(() => { if (!PAUSE && !CONSOLE_ONLY) return fn(); }, ms);
   {
     const root = document.body || document.documentElement;
     const wrap = document.createElement('div');
@@ -55,7 +56,7 @@ const CORE_VERSION = '2.16.0';
       if (v === 'hunt' && was !== 'hunt') stopAts();
       paint();
     }, 2000);
-    if (loadedPaused) return;   // 停止狀態下開的頁面：腳本完全不啟動
+    if (loadedPaused && !CONSOLE_ONLY) return;   // 停止狀態下開的頁面：腳本完全不啟動
   }
 
   // 密碼不寫在腳本裡：請用 Tampermonkey 選單「🔑 設定共用密碼」輸入一次（存在你自己的瀏覽器，更新腳本不會洗掉）
@@ -155,7 +156,7 @@ const CORE_VERSION = '2.16.0';
     '1796919563782': '4',
     '1796919740993': '5',
   };
-  slot = sessionStorage.getItem('pipiSlot');
+  slot = CONSOLE_ONLY ? '0' : sessionStorage.getItem('pipiSlot');
   if (!slot) {
     const r = new URLSearchParams(location.search).get('reload');
     if (r && URL_SLOT[r]) slot = URL_SLOT[r];
@@ -166,7 +167,7 @@ const CORE_VERSION = '2.16.0';
     }
     sessionStorage.setItem('pipiSlot', slot);
   }
-  let acc = GM_getValue('acc' + slot, null);
+  let acc = CONSOLE_ONLY ? { u: '-', p: '-', c: '中控' } : GM_getValue('acc' + slot, null);
   if ((!acc || !acc.p) && PASSWORD) {
     const d = DEFAULTS[+slot - 1];
     acc = { u: d[0], p: PASSWORD, c: d[1] };
@@ -729,6 +730,14 @@ const CORE_VERSION = '2.16.0';
       log('🎮 已傳送到「' + c.map + '」，重整後開始掛機'); sessionStorage.setItem('pipiRetry', '0'); location.reload();
     } catch (e) { log('💥 控制台指令錯誤：' + e.message); GM_setValue('cmd' + slot, { ...c, done: 'fail' }); cmdBusy = false; }
   }, 3000);
+  // 排程：到了設定的時間（10 分鐘內）就自動下「傳送到那張地圖」的指令，每天一次
+  setInterval(() => {
+    const d = new Date(), nowM = d.getHours() * 60 + d.getMinutes(), day = d.toDateString();
+    for (const e of (GM_getValue('sched' + slot, []) || [])) {
+      const [h, m] = e.hm.split(':').map(Number), at = h * 60 + m, key = day + ' ' + e.hm;
+      if (nowM >= at && nowM < at + 10 && GM_getValue('schedDone' + slot, '') !== key) { GM_setValue('schedDone' + slot, key); GM_setValue('cmd' + slot, { t: Date.now(), map: e.map }); log(`⏰ 排程 ${e.hm}：傳送到「${e.map}」`); }
+    }
+  }, 30000);
   // 面板
   const MAPS = Object.keys(ZONE_AC).filter(n => ZONE_LV[n] != null).sort((a, b) => ZONE_LV[a] - ZONE_LV[b]);
   function showConsole() {
@@ -742,7 +751,7 @@ const CORE_VERSION = '2.16.0';
     const bar = (txt, color) => { const m = (txt || '').match(/(\d+)\s*\/\s*(\d+)/); const pc = m ? Math.round(m[1] / m[2] * 100) : 0; return `<div style="background:#1b2431;border-radius:4px;overflow:hidden;position:relative;height:18px;margin:2px 0"><div style="width:${pc}%;height:100%;background:${color}"></div><span style="position:absolute;inset:0;text-align:center;font-size:12px;line-height:18px">${esc(txt || '—')}</span></div>`; };
     for (let i = 1; i <= SLOTS; i++) {
       const c = document.createElement('div'); c.style.cssText = 'background:#121922;border:1px solid #243041;border-radius:10px;padding:10px';
-      c.innerHTML = `<div data-top></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"><option value="">— 選擇要去的地圖 —</option>${MAPS.map(n => `<option value="${esc(n)}">${esc(n)}（怪 Lv.${ZONE_LV[n]}／防 ${ZONE_AC[n]}）</option>`).join('')}</select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
+      c.innerHTML = `<div data-top></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"><option value="">— 選擇要去的地圖 —</option>${MAPS.map(n => `<option value="${esc(n)}">${esc(n)}（怪 Lv.${ZONE_LV[n]}／防 ${ZONE_AC[n]}）</option>`).join('')}</select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div style="display:flex;gap:6px;align-items:center;font-size:12px;color:#8b94a1">⏰ 每天 <input data-hm type="time" style="padding:3px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"> 去上面選的地圖 <button data-add style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">＋排程</button></div><div data-sched style="font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
       grid.appendChild(c); sel[i] = c;
       c.querySelector('[data-go]').onclick = () => {
         const m = c.querySelector('[data-map]').value; if (!m) return;
@@ -750,6 +759,11 @@ const CORE_VERSION = '2.16.0';
         if (ac != null && ZONE_AC[m] != null && ac > ZONE_AC[m] && !confirm(`${st.name || '第' + i + '組'} 防禦 ${ac}，沒達到「${m}」的建議防禦 ${ZONE_AC[m]}，還是要去？`)) return;
         GM_setValue('cmd' + i, { t: Date.now(), map: m });
       };
+      c.querySelector('[data-add]').onclick = () => {
+        const m = c.querySelector('[data-map]').value, hm = c.querySelector('[data-hm]').value; if (!m || !hm) { alert('先選地圖和時間'); return; }
+        const a = (GM_getValue('sched' + i, []) || []).filter(e => e.hm !== hm); a.push({ hm, map: m }); a.sort((x, y) => x.hm.localeCompare(y.hm)); GM_setValue('sched' + i, a); paint();
+      };
+      c.querySelector('[data-sched]').onclick = e => { const hm = e.target.dataset && e.target.dataset.del; if (hm) { GM_setValue('sched' + i, (GM_getValue('sched' + i, []) || []).filter(x => x.hm !== hm)); paint(); } };
     }
     const paint = () => {
       if (!box.isConnected) { clearInterval(tm); return; }
@@ -764,10 +778,11 @@ const CORE_VERSION = '2.16.0';
           `<div>💰${esc(st && st.gold || '—')}　🍖${esc(st && st.food || '—')}　🎒${esc(st && st.weight || '—')}　🐾${esc(st && st.pets || '—')}${warn ? `　<b style="color:#ff6b6b">⚠${warn}（回血回魔停止）</b>` : ''}</div>`;
         const cmd = GM_getValue('cmd' + i, null);
         c.querySelector('[data-cmd]').textContent = cmd && now - cmd.t < 10 * 60000 ? `指令：傳送到「${cmd.map}」— ${cmd.done === 'ok' ? '已完成' : cmd.done === 'fail' ? '失敗（清單找不到這張地圖）' : '等待執行…'}` : '';
+        c.querySelector('[data-sched]').innerHTML = (GM_getValue('sched' + i, []) || []).map(e => `<span style="display:inline-block;margin:2px 4px 0 0;padding:2px 6px;background:#1b2431;border-radius:6px">${esc(e.hm)} → ${esc(e.map)} <b data-del="${esc(e.hm)}" style="color:#ff6b6b;cursor:pointer">✕</b></span>`).join('');
         c.querySelector('[data-feed]').innerHTML = (st && st.feed || []).slice().reverse().map(f => `<div style="color:${f[1] === '掉落' ? '#ffc53d' : '#b8c2cf'}"><span style="color:#5d6878">${f[0]}</span> ${f[1] === '掉落' ? '🎁' : '⚔'} ${esc(f[2])}</div>`).join('') || '<span style="color:#5d6878">（還沒有戰鬥／掉落訊息）</span>';
       }
     };
-    const tm = setInterval(paint, 2000); paint();
+    const tm = _si(paint, 2000); paint();
     box.querySelector('#pcX').onclick = () => box.remove();
     box.querySelector('#pcS1').onclick = () => GM_setValue('paused', 'script');
     box.querySelector('#pcS2').onclick = () => GM_setValue('paused', 'hunt');
@@ -851,7 +866,10 @@ const CORE_VERSION = '2.16.0';
     sellBtn.style.cssText = 'padding:6px 10px;border-radius:8px;border:0;font:bold 13px sans-serif;cursor:pointer;color:#fff;background:#375a9e';
     sellBtn.onclick = openSell;
     const cbtn = document.getElementById('pipiConBtn');
-    for (const el of [cbtn, sb, sellBtn, dbg]) { if (!el) continue; el.style.position = 'static'; el.style.borderRadius = '8px'; menu.appendChild(el); }
+    const tabBtn = document.createElement('button'); tabBtn.textContent = '🖥 中控開成獨立分頁';
+    tabBtn.style.cssText = sellBtn.style.cssText; tabBtn.onclick = () => window.open('https://pipilineage.com/?pipiConsole=1', 'pipiConsole');
+    for (const el of [cbtn, tabBtn, sb, sellBtn, dbg]) { if (!el) continue; el.style.position = 'static'; el.style.borderRadius = '8px'; menu.appendChild(el); }
     if (cbtn) { const f = cbtn.onclick; cbtn.onclick = () => { menu.style.display = 'none'; f(); }; }
   }
+  if (CONSOLE_ONLY) { document.title = '🎮 皮皮中控'; _si(() => { if (document.title !== '🎮 皮皮中控') document.title = '🎮 皮皮中控'; }, 3000); showConsole(); const x = document.querySelector('#pcX'); if (x) x.style.display = 'none'; }
 })();

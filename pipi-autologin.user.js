@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      2.7.0
+// @version      2.7.1
 // @description  每小時重整、自動登入選角色、按 ATS 開始掛機；全程寫紀錄，每 6 小時自動匯出到「下載」資料夾
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue
@@ -470,13 +470,15 @@
 
   // ════════ 自動關「小提醒」（開通帳號廣告）════════
   setInterval(() => {
-    const t = [...document.querySelectorAll('body *')].filter(e => visible(e) && /^小提醒/.test((e.innerText || '').trim()) && /開通帳號/.test(e.innerText || '') && (e.innerText || '').length < 200)
-      .sort((a, b) => a.innerText.length - b.innerText.length)[0];
-    if (!t) return;
-    let box = t; for (let i = 0; i < 4 && box && !box.querySelector('button,[role=button],[aria-label*=關閉],[class*=close]'); i++) box = box.parentElement;
-    if (!box) return;
-    const x = [...box.querySelectorAll('button,[role=button],[aria-label*=關閉],[class*=close]')].find(b => visible(b) && (/^[×✕xX]?$/.test((b.innerText || '').trim()) || /關閉|close/i.test((b.getAttribute('aria-label') || '') + (b.className || ''))));
-    if (x) { press(x); } else { t.style.display = 'none'; }
+    const leafs = [...document.querySelectorAll('body *')].filter(e => visible(e) && /開通帳號後可獲得/.test(e.textContent || '') && ![...e.children].some(c => /開通帳號後可獲得/.test(c.textContent || '')));
+    for (const t of leafs) {
+      // 往上找到同時包含「小提醒」標題的那一層，就是彈窗本體
+      let box = t; for (let i = 0; i < 6 && box && !/小提醒/.test(box.textContent || ''); i++) box = box.parentElement;
+      if (!box) continue;
+      const x = [...box.querySelectorAll('*')].find(b => visible(b) && (/^[×✕✖xX]$/.test((b.textContent || '').trim()) || /關閉|close/i.test((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.getAttribute('class') || ''))));
+      if (x) press(x);
+      box.style.display = 'none';            // 按不到就直接藏起來
+    }
   }, 2000);
 
   // ════════ 定時重整 ════════

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      2.10.0
+// @version      2.10.1
 // @description  每小時重整、自動登入選角色、按 ATS 開始掛機；全程寫紀錄，每 6 小時自動匯出到「下載」資料夾
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue
@@ -238,6 +238,8 @@
       if (Date.now() - started > 15 * 60 * 1000) { giveUp('15 分鐘內沒完成'); return; }
       const sel = document.getElementById('selectScreen');
 
+      // 遊戲改版後跳出的「改版說明」→ 按「我知道了」
+      { const ack = [...document.querySelectorAll('button,[role=button]')].find(b => visible(b) && /^我知道了$/.test(norm(b))); if (ack) { press(ack); log('📰 關掉「改版說明」'); return; } }
       // 「已因閒置登出」→ 按「返回帳號登入」，回到登入流程
       const backLogin = [...document.querySelectorAll('button,a')].find(b => visible(b) && /^返回帳號登入/.test(norm(b)));
       if (backLogin) { press(backLogin); step = 'login'; charClicked = 0; log('💤 被閒置登出，按「返回帳號登入」重新登入'); return; }
@@ -551,6 +553,8 @@
     if (step === 'done') { if (!townSeen) { townSeen = Date.now(); return; } if (Date.now() - townSeen < 30000) return; step = 'hunt'; log('🏠 掛機中發現角色在村莊／死亡，開始自動傳送'); }
     if (goHunt() === 'fail') { log('❌ 傳送失敗，重整再試'); location.reload(); }
   }, 3000);
+
+  setInterval(() => { const ack = [...document.querySelectorAll('button,[role=button]')].find(b => visible(b) && /^我知道了$/.test(norm(b))); if (ack) { press(ack); log('📰 關掉「改版說明」'); } }, 5000);
 
   // ════════ 寵物：確認出戰數量是滿的 ════════
   let petBusy = 0, petFailAt = 0;

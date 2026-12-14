@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      2.6.1
+// @version      2.7.0
 // @description  每小時重整、自動登入選角色、按 ATS 開始掛機；全程寫紀錄，每 6 小時自動匯出到「下載」資料夾
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue
@@ -61,7 +61,7 @@
     });
     const head = ['皮皮天堂 24 小時紀錄　匯出時間 ' + ts(new Date()), '',
       ...Object.keys(sum).sort().map(k => `第${k}組：重整 ${sum[k].reload} 次｜掛機成功 ${sum[k].ok} 次｜卡住 ${sum[k].fail} 次`), '', '──── 明細 ────'];
-    const stl = []; for (let i = 1; i <= SLOTS; i++) { try { const r = sumUp(i, Date.now() - 864e5); stl.push(`第${i}組 ${r.name}：線上經驗 ${Math.round(r.expOn)}｜離線經驗 ${r.expOff}｜獲得金幣 ${r.goldPick}｜離線天幣 ${r.offGold}｜死亡 ${r.deaths}｜戰利品 ${Object.entries(r.loot).map(([k, v]) => k + '×' + v).join('、') || '無'}`); } catch (e) {} }
+    const stl = []; for (let i = 1; i <= SLOTS; i++) { try { const r = sumUp(i, Date.now() - 864e5); stl.push(`第${i}組 ${r.name}：線上經驗 ${Math.round(r.expOn)}｜離線經驗 ${r.expOff}｜獲得金幣 ${r.goldPick}｜離線天幣 ${r.offGold}｜死亡 ${r.deaths}｜5秒最多掉血 ${r.dmg ? r.dmg.max5 + '/' + r.dmg.maxHP : '—'}｜最低HP ${r.dmg ? r.dmg.low + '%' : '—'}｜最低MP ${r.dmg ? r.dmg.lowMP + '%' : '—'}｜戰利品 ${Object.entries(r.loot).map(([k, v]) => k + '×' + v).join('、') || '無'}`); } catch (e) {} }
     head.push('──── 24 小時掛機統計 ────', ...stl, '');
     const blob = new Blob(['\ufeff' + head.concat(lines).join('\r\n')], { type: 'text/plain;charset=utf-8' });
     const d = new Date();
@@ -411,6 +411,22 @@
     if (lv) { ST.samples.push([Date.now(), lv, xpc || 0, num(gd)]); stDirty = true; }
   }, 3 * 60 * 1000);
 
+  // 受傷速度：每秒讀一次 HP／MP，算「5 秒內最多掉多少血」，用來算補血門檻
+  const hpq = [];
+  setInterval(() => {
+    const rd = re => { const e = [...document.querySelectorAll('.mobile-hp,.mobile-mp,[class*=hp],[class*=mp],body *')].find(x => visible(x) && re.test((x.innerText || '').trim())); const m = e && e.innerText.match(/(\d+)\s*\/\s*(\d+)/); return m ? [+m[1], +m[2]] : null; };
+    if (step !== 'done') return;
+    const h = rd(/^HP\s*\d+\s*\/\s*\d+$/), m = rd(/^MP\s*\d+\s*\/\s*\d+$/);
+    if (!h) return;
+    const now = Date.now(); hpq.push([now, h[0]]); while (hpq.length && now - hpq[0][0] > 5000) hpq.shift();
+    const drop5 = Math.max(0, Math.max(...hpq.map(x => x[1])) - h[0]);
+    const k = new Date().getHours();
+    ST.dmg = ST.dmg || {}; const d = ST.dmg[k] || (ST.dmg[k] = { max5: 0, low: 100, n: 0, maxHP: h[1], maxMP: m ? m[1] : 0, lowMP: 100 });
+    d.max5 = Math.max(d.max5, drop5); d.low = Math.min(d.low, Math.round(h[0] / h[1] * 100)); d.n++; d.maxHP = h[1];
+    if (m) { d.maxMP = m[1]; d.lowMP = Math.min(d.lowMP, Math.round(m[0] / m[1] * 100)); }
+    stDirty = true;
+  }, 1000);
+
   // ════════ 統計面板（Tampermonkey 選單「📊 掛機統計」）════════
   function sumUp(slotN, since) {
     const st = String(slotN) === slot ? ST : (GM_getValue('stats' + slotN, null) || S0());
@@ -419,7 +435,7 @@
     const tot = (type) => E.filter(e => e[1] === type).reduce((a, e) => a + e[3], 0);
     return { name: DEFAULTS[slotN - 1][1], first: sm[0], last: sm[sm.length - 1], expOn: Math.round(E.filter(e => e[1] === 'exp' && e[2] === '線上').reduce((a, e) => a + e[3], 0)),
       expOff: tot('exp') - Math.round(E.filter(e => e[1] === 'exp' && e[2] === '線上').reduce((a, e) => a + e[3], 0)),
-      goldPick: tot('gold'), offGold: tot('offgold'), netGold: tot('netgold'), deaths: tot('death'), ats: tot('atsmin'), loot: agg('loot'), used: agg('used') };
+      goldPick: tot('gold'), offGold: tot('offgold'), netGold: tot('netgold'), deaths: tot('death'), ats: tot('atsmin'), dmg: (() => { const v = Object.values(st.dmg || {}); return v.length ? { max5: Math.max(...v.map(x => x.max5)), low: Math.min(...v.map(x => x.low)), lowMP: Math.min(...v.map(x => x.lowMP)), maxHP: v[v.length - 1].maxHP } : null; })(), loot: agg('loot'), used: agg('used') };
   }
   function showStats() {
     const old = document.getElementById('pipiStats'); if (old) { old.remove(); return; }
@@ -433,8 +449,8 @@
       const all = {}; R.forEach(r => Object.entries(r.loot).forEach(([k, v]) => all[k] = (all[k] || 0) + v));
       const cell = 'padding:4px 8px;border-bottom:1px solid #1b2431;text-align:right';
       box.innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">📊 掛機統計</b>${P.map((p, i) => `<button data-p="${i}" style="padding:4px 10px;background:${i === pi ? '#ffc53d' : '#1b2431'};color:${i === pi ? '#000' : '#e8edf3'};border:0;cursor:pointer">${p[0]}</button>`).join('')}<button id="pipiX" style="margin-left:auto;padding:4px 12px;background:#b00020;color:#fff;border:0;cursor:pointer">關閉</button></div>
-      <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr style="color:#8b94a1"><td style="padding:4px 8px">角色</td><td style="${cell}">等級（期間）</td><td style="${cell}">線上經驗</td><td style="${cell}">離線經驗</td><td style="${cell}">獲得金幣</td><td style="${cell}">離線天幣</td><td style="${cell}">天幣餘額變化</td><td style="${cell}">離線ATS</td><td style="${cell}">死亡</td></tr>
-      ${R.map(r => `<tr><td style="padding:4px 8px;border-bottom:1px solid #1b2431">${r.name}</td><td style="${cell}">${r.first ? `Lv.${r.first[1]} ${r.first[2]}% → Lv.${r.last[1]} ${r.last[2]}%` : '—'}</td><td style="${cell}">${f(r.expOn)}</td><td style="${cell}">${f(r.expOff)}</td><td style="${cell}">${f(r.goldPick)}</td><td style="${cell}">${f(r.offGold)}</td><td style="${cell};color:${r.first && r.last[3] - r.first[3] < 0 ? '#ff4d7d' : '#49e3a3'}">${r.first ? (r.last[3] - r.first[3] >= 0 ? '+' : '') + f(r.last[3] - r.first[3]) : '—'}</td><td style="${cell}">${Math.floor(r.ats / 60)}h${r.ats % 60}m</td><td style="${cell};color:${r.deaths ? '#ff4d7d' : 'inherit'}">${r.deaths}</td></tr>`).join('')}
+      <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr style="color:#8b94a1"><td style="padding:4px 8px">角色</td><td style="${cell}">等級（期間）</td><td style="${cell}">線上經驗</td><td style="${cell}">離線經驗</td><td style="${cell}">獲得金幣</td><td style="${cell}">離線天幣</td><td style="${cell}">天幣餘額變化</td><td style="${cell}">離線ATS</td><td style="${cell}">死亡</td><td style="${cell}">5秒最多掉血</td><td style="${cell}">最低HP%</td><td style="${cell}">最低MP%</td></tr>
+      ${R.map(r => `<tr><td style="padding:4px 8px;border-bottom:1px solid #1b2431">${r.name}</td><td style="${cell}">${r.first ? `Lv.${r.first[1]} ${r.first[2]}% → Lv.${r.last[1]} ${r.last[2]}%` : '—'}</td><td style="${cell}">${f(r.expOn)}</td><td style="${cell}">${f(r.expOff)}</td><td style="${cell}">${f(r.goldPick)}</td><td style="${cell}">${f(r.offGold)}</td><td style="${cell};color:${r.first && r.last[3] - r.first[3] < 0 ? '#ff4d7d' : '#49e3a3'}">${r.first ? (r.last[3] - r.first[3] >= 0 ? '+' : '') + f(r.last[3] - r.first[3]) : '—'}</td><td style="${cell}">${Math.floor(r.ats / 60)}h${r.ats % 60}m</td><td style="${cell};color:${r.deaths ? '#ff4d7d' : 'inherit'}">${r.deaths}</td><td style="${cell}">${r.dmg ? r.dmg.max5 + ' / ' + r.dmg.maxHP : '—'}</td><td style="${cell}">${r.dmg ? r.dmg.low + '%' : '—'}</td><td style="${cell}">${r.dmg ? r.dmg.lowMP + '%' : '—'}</td></tr>`).join('')}
       <tr style="color:#ffc53d"><td style="padding:4px 8px">合計</td><td style="${cell}"></td><td style="${cell}">${f(R.reduce((a, r) => a + r.expOn, 0))}</td><td style="${cell}">${f(R.reduce((a, r) => a + r.expOff, 0))}</td><td style="${cell}">${f(R.reduce((a, r) => a + r.goldPick, 0))}</td><td style="${cell}">${f(R.reduce((a, r) => a + r.offGold, 0))}</td><td style="${cell}"></td><td style="${cell}"></td><td style="${cell}">${R.reduce((a, r) => a + r.deaths, 0)}</td></tr></table>
       <h3 style="color:#ffc53d;margin:14px 0 4px">🎁 戰利品（5 組合計，數量多→少）</h3><div style="columns:3 180px">${Object.entries(all).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div>${k} <b style="color:#49e3a3">×${f(v)}</b></div>`).join('') || '（還沒有資料）'}</div>
       <h3 style="color:#ffc53d;margin:14px 0 4px">🧪 用掉的消耗品（離線戰報）</h3>${R.map(r => Object.keys(r.used).length ? `<div><b>${r.name}</b>：${Object.entries(r.used).map(([k, v]) => k + ' ' + f(v)).join('、')}</div>` : '').join('') || '（還沒有資料）'}

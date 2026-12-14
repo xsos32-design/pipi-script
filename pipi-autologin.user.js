@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      2.6.0
+// @version      2.6.1
 // @description  每小時重整、自動登入選角色、按 ATS 開始掛機；全程寫紀錄，每 6 小時自動匯出到「下載」資料夾
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue
@@ -338,6 +338,7 @@
   // 每 10 分鐘記一次狀態（確認掛機有沒有被中斷）
   setInterval(() => {
     if ([...document.querySelectorAll('button,a')].some(b => visible(b) && /^返回帳號登入/.test(norm(b)))) { log('💤 巡檢：發現閒置登出，重整重新登入'); sessionStorage.setItem('pipiRetry', '0'); location.reload(); return; }
+    if ((step === 'done' || step === 'fail') && visible(document.getElementById('username'))) { log('🔌 巡檢：被踢回登入畫面（伺服器斷線等），重整重新登入'); sessionStorage.setItem('pipiRetry', '0'); location.reload(); return; }
     if (step !== 'done' && step !== 'fail') return;
     const idle = !!leaf(/狩獵待機/);
     log(idle ? '⚠ 巡檢：變成「狩獵待機」（掛機中斷了）' : '🟢 巡檢：仍在掛機');

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.20.1';
+const CORE_VERSION = '2.20.2';
 (function () {
   'use strict';
 
@@ -715,6 +715,7 @@ const CORE_VERSION = '2.20.1';
   let cmdBusy = false;
   setInterval(async () => {
     const c = GM_getValue('cmd' + slot, null);
+    if (c && c.done === 'ok' && !GM_getValue('home' + slot, '') && !c.homed) { GM_setValue('home' + slot, c.map); GM_setValue('cmd' + slot, { ...c, homed: 1 }); }   // 中控傳送過的地圖＝固定地圖
     if (!c || cmdBusy || c.done || Date.now() - c.t > 30 * 60000 || !document.querySelector('button.mobile-ats')) return;
     cmdBusy = true;
     const wait = ms => new Promise(r => setTimeout(r, ms));

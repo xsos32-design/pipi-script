@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.13.0';
+const CORE_VERSION = '2.14.0';
 (function () {
   'use strict';
 
@@ -376,6 +376,7 @@ const CORE_VERSION = '2.13.0';
       if (!n.classList.contains('mobile-work-line')) continue;
       const t = (n.innerText || '').replace(/^\d{1,2}:\d{2}:\d{2}\s*/, '').trim();
       const cat = n.dataset.category;
+      if ((cat === '戰鬥' || cat === '掉落') && typeof feedPush === 'function') feedPush(cat, t);
       let g;
       // 掉落：「布拉伯 給你 元素石」「給你 金幣 (10)」是直接進背包；「你撿起／獲得 X」是撿到的，兩種都算
       if (cat === '掉落' && ((g = t.match(/^(.+?)\s+給你\s+(.+?)(?:\s*[(（]\s*(\d[\d,]*)\s*[)）])?$/)) ||
@@ -472,7 +473,7 @@ const CORE_VERSION = '2.13.0';
   // 畫面左上直接放一顆「📊 統計」按鈕（不用找 Tampermonkey 選單）
   const sb = document.createElement('button');
   sb.textContent = '📊 統計';
-  sb.style.cssText = 'position:fixed;left:4px;top:84px;z-index:2147483647;padding:4px 10px;background:#ffc53d;color:#000;border:0;font:bold 13px "Microsoft JhengHei",sans-serif;cursor:pointer';
+  sb.style.cssText = 'position:fixed;left:4px;top:92px;z-index:2147483647;padding:4px 10px;background:#ffc53d;color:#000;border:0;font:bold 13px "Microsoft JhengHei",sans-serif;cursor:pointer';
   sb.onclick = showStats;
   setInterval(() => {
     const hb = GM_getValue('hb', {}) || {}; let ok = 0;
@@ -645,6 +646,105 @@ const CORE_VERSION = '2.13.0';
   }
   setInterval(checkPets, 60 * 1000);
   setTimeout(checkPets, 20 * 1000);
+
+  // ════════ 控制台：5 組狀態、戰鬥／掉落紀錄、下拉選地圖傳送 ════════
+  const FEED = [];
+  function feedPush(cat, t) { const d = new Date(); FEED.push([`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`, cat, t.slice(0, 60)]); if (FEED.length > 14) FEED.shift(); }
+  const hudCache = {};
+  function hudText(key, re) {
+    let e = hudCache[key];
+    if (!e || !e.isConnected || !re.test((e.textContent || '').trim())) e = hudCache[key] = [...document.querySelectorAll('#gameScreen *, .game-wrap *')].find(x => x.children.length === 0 && re.test((x.textContent || '').trim()));
+    return e ? e.textContent.trim() : '';
+  }
+  function curZone() {
+    const z = [...document.querySelectorAll('section.zone-panel .zone-item')].find(b => /目前地圖/.test(b.textContent || ''));
+    return z ? (z.querySelector('b') || z).textContent.replace(/建議.*|目前地圖/g, '').trim() : GM_getValue('zone' + slot, '');
+  }
+  // 每 4 秒回報自己的狀態給共用儲存
+  setInterval(() => {
+    try {
+      if (!document.querySelector('button.mobile-ats')) { GM_setValue('st' + slot, { t: Date.now(), state: stateOf(), name: acc.c, feed: FEED }); return; }
+      const w = document.querySelector('[data-weight-state]'), pe = document.getElementById('er-pet-entry');
+      GM_setValue('st' + slot, {
+        t: Date.now(), state: stateOf(), name: acc.c,
+        lv: (document.querySelector('.mobile-id-stack small') || document.querySelector('.mobile-id-stack') || {}).innerText?.split('\n')[0] || '',
+        hp: hudText('hp', /^HP\s*\d+\s*\/\s*\d+$/), mp: hudText('mp', /^MP\s*\d+\s*\/\s*\d+$/), exp: hudText('exp', /^EXP\s*[\d.]+%$/),
+        food: (document.querySelector('.mobile-hud-stat.food') || {}).innerText || '', weight: w ? w.innerText.trim() : '',
+        gold: (document.querySelector('.mobile-gold b') || {}).innerText || '', pets: pe ? norm(pe).replace('寵物', '') : '',
+        zone: curZone(), feed: FEED,
+      });
+    } catch (e) {}
+  }, 4000);
+  // 接收控制台的指令：傳送到指定地圖
+  let cmdBusy = false;
+  setInterval(async () => {
+    const c = GM_getValue('cmd' + slot, null);
+    if (!c || cmdBusy || c.done || Date.now() - c.t > 5 * 60000 || !document.querySelector('button.mobile-ats')) return;
+    cmdBusy = true;
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    try {
+      log('🎮 控制台指令：傳送到「' + c.map + '」');
+      closePopups(); await wait(500);
+      const rv = document.getElementById('er-revive-town'); if (visible(rv)) { press(rv); await wait(3500); }
+      const panel = document.querySelector('section.zone-panel');
+      const tab = panel && panel.querySelector('[data-zone-tab=dungeon]'); if (tab) tab.click();
+      const item = panel && [...panel.querySelectorAll('.zone-item')].find(b => !/安全區|尚未開放/.test(b.textContent || ''));
+      if (item) item.click(); await wait(1800);
+      const d = [...document.querySelectorAll('.er3412-teleports')].find(visible);
+      const key = c.map.replace(/\s+/g, '').replace('－', '');
+      const row = d && [...d.querySelectorAll('button')].find(b => norm(b).replace('－', '').startsWith(key + '（') && /天幣/.test(norm(b)));
+      if (!row) { log('⚠ 控制台：傳送清單裡找不到「' + c.map + '」'); GM_setValue('cmd' + slot, { ...c, done: 'fail' }); closePopups(); cmdBusy = false; return; }
+      press(row); GM_setValue('zone' + slot, c.map); GM_setValue('cmd' + slot, { ...c, done: 'ok' });
+      await wait(4000);
+      log('🎮 已傳送到「' + c.map + '」，重整後開始掛機'); sessionStorage.setItem('pipiRetry', '0'); location.reload();
+    } catch (e) { log('💥 控制台指令錯誤：' + e.message); GM_setValue('cmd' + slot, { ...c, done: 'fail' }); cmdBusy = false; }
+  }, 3000);
+  // 面板
+  const MAPS = Object.keys(ZONE_AC).filter(n => ZONE_LV[n] != null).sort((a, b) => ZONE_LV[a] - ZONE_LV[b]);
+  function showConsole() {
+    let box = document.getElementById('pipiCon'); if (box) { box.remove(); return; }
+    box = document.createElement('div'); box.id = 'pipiCon';
+    box.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:#0b0f14;color:#e8edf3;font:13px/1.5 "Microsoft JhengHei",sans-serif;overflow:auto;padding:calc(10px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))';
+    box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="color:#ffc53d;font-size:18px">🎮 掛機控制台</b><span id="pcClock" style="color:#8b94a1"></span><button id="pcX" style="margin-left:auto;padding:6px 14px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div id="pcGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px"></div>';
+    document.documentElement.appendChild(box);
+    const grid = box.querySelector('#pcGrid'), sel = {};
+    const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const bar = (txt, color) => { const m = (txt || '').match(/(\d+)\s*\/\s*(\d+)/); const pc = m ? Math.round(m[1] / m[2] * 100) : 0; return `<div style="background:#1b2431;border-radius:4px;overflow:hidden;position:relative;height:18px;margin:2px 0"><div style="width:${pc}%;height:100%;background:${color}"></div><span style="position:absolute;inset:0;text-align:center;font-size:12px;line-height:18px">${esc(txt || '—')}</span></div>`; };
+    for (let i = 1; i <= SLOTS; i++) {
+      const c = document.createElement('div'); c.style.cssText = 'background:#121922;border:1px solid #243041;border-radius:10px;padding:10px';
+      c.innerHTML = `<div data-top></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"><option value="">— 選擇要去的地圖 —</option>${MAPS.map(n => `<option value="${esc(n)}">${esc(n)}（怪 Lv.${ZONE_LV[n]}／防 ${ZONE_AC[n]}）</option>`).join('')}</select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
+      grid.appendChild(c); sel[i] = c;
+      c.querySelector('[data-go]').onclick = () => {
+        const m = c.querySelector('[data-map]').value; if (!m) return;
+        const st = GM_getValue('st' + i, {}), ac = GM_getValue('ac' + i, null);
+        if (ac != null && ZONE_AC[m] != null && ac > ZONE_AC[m] && !confirm(`${st.name || '第' + i + '組'} 防禦 ${ac}，沒達到「${m}」的建議防禦 ${ZONE_AC[m]}，還是要去？`)) return;
+        GM_setValue('cmd' + i, { t: Date.now(), map: m });
+      };
+    }
+    const paint = () => {
+      if (!box.isConnected) { clearInterval(tm); return; }
+      const now = Date.now(); box.querySelector('#pcClock').textContent = new Date().toLocaleTimeString();
+      for (let i = 1; i <= SLOTS; i++) {
+        const st = GM_getValue('st' + i, null), c = sel[i], age = st ? now - st.t : Infinity, live = age < 20000;
+        const state = !st ? '無資料' : !live ? `⚫ ${Math.round(age / 60000)} 分鐘沒回報` : st.state;
+        const warn = [parseInt(st && st.food, 10) < 20 ? '飽食過低' : '', parseInt(st && st.weight, 10) >= 50 ? '負重過高' : ''].filter(Boolean).join('、');
+        c.querySelector('[data-top]').innerHTML = `<div style="display:flex;justify-content:space-between;gap:6px"><b style="font-size:15px">[${i}] ${esc(st && st.name || DEFAULTS[i - 1][1])}</b><b style="color:${/✅/.test(state) ? '#49e3a3' : '#ff6b6b'}">${esc(state)}</b></div>` +
+          `<div style="color:#8b94a1">${esc(st && st.lv || '')}　📍${esc(st && st.zone || '？')}　${esc(st && st.exp || '')}</div>` + bar(st && st.hp, '#a12626') + bar(st && st.mp, '#1f5fa8') +
+          `<div>💰${esc(st && st.gold || '—')}　🍖${esc(st && st.food || '—')}　🎒${esc(st && st.weight || '—')}　🐾${esc(st && st.pets || '—')}${warn ? `　<b style="color:#ff6b6b">⚠${warn}（回血回魔停止）</b>` : ''}</div>`;
+        const cmd = GM_getValue('cmd' + i, null);
+        c.querySelector('[data-cmd]').textContent = cmd && now - cmd.t < 10 * 60000 ? `指令：傳送到「${cmd.map}」— ${cmd.done === 'ok' ? '已完成' : cmd.done === 'fail' ? '失敗（清單找不到這張地圖）' : '等待執行…'}` : '';
+        c.querySelector('[data-feed]').innerHTML = (st && st.feed || []).slice().reverse().map(f => `<div style="color:${f[1] === '掉落' ? '#ffc53d' : '#b8c2cf'}"><span style="color:#5d6878">${f[0]}</span> ${f[1] === '掉落' ? '🎁' : '⚔'} ${esc(f[2])}</div>`).join('') || '<span style="color:#5d6878">（還沒有戰鬥／掉落訊息）</span>';
+      }
+    };
+    const tm = setInterval(paint, 2000); paint();
+    box.querySelector('#pcX').onclick = () => box.remove();
+  }
+  GM_registerMenuCommand('🎮 掛機控制台', showConsole);
+  {
+    const cb = document.createElement('button'); cb.textContent = '🎮 控制台';
+    cb.style.cssText = 'position:fixed;left:4px;top:calc(30px + env(safe-area-inset-top,0px));z-index:2147483644;padding:6px 10px;border-radius:8px;border:0;font:bold 13px sans-serif;cursor:pointer;color:#000;background:#ffc53d';
+    cb.onclick = showConsole; document.documentElement.appendChild(cb);
+  }
 
   // ════════ 手機通知（ntfy，免費、免註冊）════════
   let TOPIC = GM_getValue('ntfyTopic', '');

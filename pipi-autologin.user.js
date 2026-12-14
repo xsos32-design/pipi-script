@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      2.11.1
+// @version      2.12.0
 // @description  每小時重整、自動登入選角色、按 ATS 開始掛機；全程寫紀錄，每 6 小時自動匯出到「下載」資料夾
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue
@@ -144,7 +144,11 @@
   const stateOf = () => {
     const st = stepRef();
     if (leaf && leaf(/安全區休息中/)) return '🏠村莊';
-    if (st === 'done') return (leaf && leaf(/狩獵待機/)) ? '⚠待機' : '✅掛機';
+    if (typeof atsRunning === 'function' && document.querySelector('button.mobile-ats')) {
+      if (atsRunning() || leaf(/自動狩獵中/)) return resting() ? '✅回魔' : '✅掛機';
+      if (leaf(/狩獵待機/)) return '⚠待機';
+    }
+    if (st === 'done') return '✅掛機';
     if (st === 'fail') return '❌卡住';
     return '⏳登入';
   };
@@ -163,7 +167,11 @@
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  function visible(el) { return el && el.offsetParent !== null; }
+  // 看得到嗎？（position:fixed 的彈窗 offsetParent 會是 null，要另外判斷）
+  function visible(el) { return !!el && (el.offsetParent !== null || (el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')); }
+  // ATS 還在跑嗎？（魔力不足原地休息時不會顯示「自動狩獵中」，但 ATS 仍在運作）
+  function atsRunning() { return [...document.querySelectorAll('button.mobile-ats')].some(b => visible(b) && (b.dataset.running === 'true' || /^停止$/.test((b.innerText || '').trim()))); }
+  const resting = () => !!(typeof leaf === 'function' && leaf(/^(?!安全區).*休息中/));
   const norm = e => (e.innerText || e.textContent || '').replace(/\s+/g, '');
   function leaf(re) {
     return [...document.querySelectorAll('button,a,div,span,b,p,li,h1,h2,h3,strong,[role=button]')]
@@ -290,8 +298,8 @@
         if (cont) { press(cont); contTries++; gameAt = Date.now(); log('📜 按「繼續我的冒險」'); return; }
         if (Date.now() - gameAt < 8000) return;
 
-        const idle = !!leaf(/狩獵待機/);
-        const running = !idle && !!leaf(/自動狩獵中/);
+        const idle = !!leaf(/狩獵待機/) && !atsRunning();
+        const running = !idle && (!!leaf(/自動狩獵中/) || atsRunning());
 
         // 離線掛機提醒
         const offTitle = leaf(/^離線掛機提醒$/);
@@ -340,8 +348,8 @@
     if ([...document.querySelectorAll('button,a')].some(b => visible(b) && /^返回帳號登入/.test(norm(b)))) { log('💤 巡檢：發現閒置登出，重整重新登入'); sessionStorage.setItem('pipiRetry', '0'); location.reload(); return; }
     if ((step === 'done' || step === 'fail') && visible(document.getElementById('username'))) { log('🔌 巡檢：被踢回登入畫面（伺服器斷線等），重整重新登入'); sessionStorage.setItem('pipiRetry', '0'); location.reload(); return; }
     if (step !== 'done' && step !== 'fail') return;
-    const idle = !!leaf(/狩獵待機/);
-    log(idle ? '⚠ 巡檢：變成「狩獵待機」（掛機中斷了）' : '🟢 巡檢：仍在掛機');
+    const idle = !!leaf(/狩獵待機/) && !atsRunning();
+    log(idle ? '⚠ 巡檢：變成「狩獵待機」（掛機中斷了）' : (resting() ? '🟢 巡檢：魔力不足原地休息中（ATS 仍在跑）' : '🟢 巡檢：仍在掛機'));
     if (idle) { sessionStorage.setItem('pipiRetry', '0'); location.reload(); }
   }, 3 * 60 * 1000);
 
@@ -492,7 +500,7 @@
   function myLevel() { const m = (document.querySelector('.mobile-id-stack') || document.body).innerText.match(/Lv\.?\s*(\d+)/); return m ? +m[1] : 0; }
   // 傳送視窗（點地圖面板任一張地圖就會打開）裡可去的地圖：「海音地監1樓（440 天幣）建議防禦 -22」
   function tpRows() {
-    const d = document.querySelector('.er3412-teleports'); if (!visible(d)) return null;
+    const d = [...document.querySelectorAll('.er3412-teleports')].find(visible); if (!d) return null;
     const out = [];
     d.querySelectorAll('button').forEach(b => {
       const tx = (b.innerText || '').replace(/\s+/g, ' ').trim();
@@ -548,19 +556,53 @@
   // 掛機後：在村莊發呆／死亡超過 30 秒 → 自動傳送
   let townSeen = 0;
   setInterval(() => {
-    if (step !== 'done' && step !== 'hunt') return;
+    if (step !== 'done' && step !== 'hunt' && step !== 'fail') return;
     const town = leaf(/安全區休息中/) || visible(document.getElementById('er-revive-town'));
     if (!town && step !== 'hunt') { townSeen = 0; return; }
-    if (step === 'done') { if (!townSeen) { townSeen = Date.now(); return; } if (Date.now() - townSeen < 30000) return; step = 'hunt'; log('🏠 掛機中發現角色在村莊／死亡，開始自動傳送'); }
+    if (step === 'done' || step === 'fail') { if (!townSeen) { townSeen = Date.now(); return; } if (Date.now() - townSeen < 30000) return; step = 'hunt'; log('🏠 掛機中發現角色在村莊／死亡，開始自動傳送'); }
     if (goHunt() === 'fail') { log('❌ 傳送失敗，重整再試'); location.reload(); }
   }, 3000);
 
   setInterval(() => { const ack = [...document.querySelectorAll('button,[role=button]')].find(b => visible(b) && /^我知道了$/.test(norm(b))); if (ack) { press(ack); log('📰 關掉「改版說明」'); } }, 5000);
 
+  // 關掉所有開著的視窗（右上角紅色 ×）
+  function closePopups() {
+    document.querySelectorAll('button[aria-label="關閉此視窗"], button.er3411-close').forEach(b => { if (visible(b)) try { b.click(); } catch (e) {} });
+  }
+
+  // ════════ 飽食度：低於 50% 就吃背包裡的食物，吃到 80% ════════
+  // 飽食度低於 19% 自然回復會停止；食物靠「掛機設定 → 自動補給」補（肉 1 天幣）
+  const FOODS = ['肉', '麵包', '熊肉', '山豬肉', '漂浮之眼肉', '蛋', '烤薄餅'];
+  let foodBusy = 0, foodWarnAt = 0;
+  async function checkFood() {
+    if (foodBusy || (step !== 'done' && step !== 'hunt')) return;
+    const el = document.querySelector('.mobile-hud-stat.food'); if (!el) return;
+    const pct = () => parseInt(el.innerText, 10);
+    if (!(pct() < 50)) return;
+    foodBusy = 1;
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    try {
+      const start = pct(); let ate = 0, opened = false;
+      const tile = () => [...document.querySelectorAll('button.bag-tile')].find(b => FOODS.includes(b.dataset.itemKey));
+      if (!tile()) { const bag = [...document.querySelectorAll('button,a,div')].find(b => visible(b) && b.children.length < 4 && (b.innerText || '').trim() === '背包'); if (bag) { bag.click(); opened = true; await wait(1200); } }
+      for (let k = 0; k < 20 && pct() < 80; k++) {
+        const t = tile(); if (!t) break;
+        t.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); ate++; await wait(800);
+      }
+      if (opened) closePopups();
+      if (ate) log(`🍖 飽食度 ${start}% → ${pct()}%（吃了 ${ate} 個食物）`);
+      if (pct() < 50 && Date.now() - foodWarnAt > 30 * 60000) { foodWarnAt = Date.now(); log(`⚠ 飽食度 ${pct()}%，身上沒有食物了（請確認自動補給有「肉」）`); }
+    } catch (e) { log('💥 吃東西錯誤：' + e.message); }
+    foodBusy = 0;
+  }
+  setInterval(checkFood, 60 * 1000);
+  setTimeout(checkFood, 25 * 1000);
+
   // ════════ 寵物：確認出戰數量是滿的 ════════
   let petBusy = 0, petFailAt = 0;
   async function checkPets() {
     if (step !== 'done' || petBusy || Date.now() - petFailAt < 10 * 60000) return;
+    if (Date.now() - GM_getValue('noPet' + slot, 0) < 6 * 3600 * 1000) return;
     const entry = document.getElementById('er-pet-entry'); if (!visible(entry)) return;
     const cnt = () => { const m = norm(entry).match(/(\d+)\/(\d+)/); return m ? [+m[1], +m[2]] : null; };
     let c = cnt(); if (!c || c[0] >= c[1]) return;
@@ -579,8 +621,8 @@
         log('🐾 放出寵物：' + cand[0].t.replace(/\s+/g, ' ').slice(0, 20));
       }
       c = cnt();
-      const close = [...document.querySelectorAll('button')].find(b => visible(b) && norm(b) === '關閉' && b.closest('div,section') && b.closest('div,section').querySelector('.pet-row'));
-      if (close) close.click();
+      if (!document.querySelector('.pet-row')) { GM_setValue('noPet' + slot, Date.now()); log('🐾 這個角色沒有寵物，6 小時內不再檢查'); }
+      closePopups();
       if (c && c[0] < c[1]) { log(`⚠ 寵物只有 ${c[0]}/${c[1]} 隻出戰（沒有可出戰的寵物或放不出來），10 分鐘後再試`); petFailAt = Date.now(); }
       else if (c && c[0] > before) log(`🐾 寵物出戰 ${c[0]}/${c[1]}`);
     } catch (e) { log('💥 寵物檢查錯誤：' + e.message); petFailAt = Date.now(); }

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.19.0';
+const CORE_VERSION = '2.20.0';
 (function () {
   'use strict';
 
@@ -543,6 +543,8 @@ const CORE_VERSION = '2.19.0';
   }
   function pickZone(rows) {
     const lv = myLevel(), ac = GM_getValue('ac' + slot, null), zs = rows.filter(z => z.lv != null);
+    const home = GM_getValue('home' + slot, '');   // 你在中控指定的固定地圖：回村後一律回這裡
+    if (home) { const h = rows.find(z => z.name.replace('－', '') === home.replace('－', '')); if (h) { log(`🧭 回固定地圖「${h.name}」`); return h; } log(`⚠ 傳送清單找不到固定地圖「${home}」，改用自動挑選`); }
     const ok = z => z.ac != null && (ac == null || ac <= z.ac);          // 角色防禦（越負越好）有達到地圖建議防禦
     const best = arr => arr.sort((a, b) => b.lv - a.lv || a.cost - b.cost)[0];
     const z = best(zs.filter(z => z.lv >= lv - 15 && z.lv <= lv - 10 && ok(z)))
@@ -710,7 +712,7 @@ const CORE_VERSION = '2.19.0';
   let cmdBusy = false;
   setInterval(async () => {
     const c = GM_getValue('cmd' + slot, null);
-    if (!c || cmdBusy || c.done || Date.now() - c.t > 5 * 60000 || !document.querySelector('button.mobile-ats')) return;
+    if (!c || cmdBusy || c.done || Date.now() - c.t > 30 * 60000 || !document.querySelector('button.mobile-ats')) return;
     cmdBusy = true;
     const wait = ms => new Promise(r => setTimeout(r, ms));
     try {
@@ -744,21 +746,22 @@ const CORE_VERSION = '2.19.0';
     let box = document.getElementById('pipiCon'); if (box) { box.remove(); return; }
     box = document.createElement('div'); box.id = 'pipiCon';
     box.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:#0b0f14;color:#e8edf3;font:13px/1.5 "Microsoft JhengHei",sans-serif;overflow:auto;padding:calc(10px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))';
-    box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">🎮 掛機控制台</b><span id="pcClock" style="color:#8b94a1"></span><b id="pcGold" style="color:#ffc53d"></b><button id="pcS1" style="padding:6px 10px;background:#9b1c1c;color:#fff;border:0;border-radius:6px;cursor:pointer">⏸ 停止腳本</button><button id="pcS2" style="padding:6px 10px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">⏹ 停止掛機</button><button id="pcX" style="margin-left:auto;padding:6px 14px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div id="pcGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px"></div>';
+    box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">🎮 掛機控制台</b><span id="pcClock" style="color:#8b94a1"></span><b id="pcGold" style="color:#ffc53d"></b><select id="pcAllMap" style="padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px;max-width:200px"><option value="">全部 5 組去…</option></select><button id="pcAllGo" style="padding:6px 10px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">全部傳送</button><button id="pcS1" style="padding:6px 10px;background:#9b1c1c;color:#fff;border:0;border-radius:6px;cursor:pointer">⏸ 停止腳本</button><button id="pcS2" style="padding:6px 10px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">⏹ 停止掛機</button><button id="pcX" style="margin-left:auto;padding:6px 14px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div id="pcGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px"></div>';
     document.documentElement.appendChild(box);
     const grid = box.querySelector('#pcGrid'), sel = {};
     const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const bar = (txt, color) => { const m = (txt || '').match(/(\d+)\s*\/\s*(\d+)/); const pc = m ? Math.round(m[1] / m[2] * 100) : 0; return `<div style="background:#1b2431;border-radius:4px;overflow:hidden;position:relative;height:18px;margin:2px 0"><div style="width:${pc}%;height:100%;background:${color}"></div><span style="position:absolute;inset:0;text-align:center;font-size:12px;line-height:18px">${esc(txt || '—')}</span></div>`; };
     for (let i = 1; i <= SLOTS; i++) {
       const c = document.createElement('div'); c.style.cssText = 'background:#121922;border:1px solid #243041;border-radius:10px;padding:10px';
-      c.innerHTML = `<div data-top></div><div data-now style="margin-top:6px;padding:6px 8px;background:#1b2431;border-radius:6px;font-weight:bold"></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"><option value="">— 選擇要去的地圖 —</option>${MAPS.map(n => `<option value="${esc(n)}">${esc(n)}（怪 Lv.${ZONE_LV[n]}／防 ${ZONE_AC[n]}）</option>`).join('')}</select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div style="display:flex;gap:6px;align-items:center;font-size:12px;color:#8b94a1">⏰ 每天 <input data-hm type="time" style="padding:3px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"> 去上面選的地圖 <button data-add style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">＋排程</button></div><div data-sched style="font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
+      c.innerHTML = `<div data-top></div><div data-now style="margin-top:6px;padding:6px 8px;background:#1b2431;border-radius:6px;font-weight:bold"></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"><option value="">— 選擇要去的地圖 —</option>${MAPS.map(n => `<option value="${esc(n)}">${esc(n)}（怪 Lv.${ZONE_LV[n]}／防 ${ZONE_AC[n]}）</option>`).join('')}</select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button></div><div data-home style="color:#8b94a1;font-size:12px"></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div style="display:flex;gap:6px;align-items:center;font-size:12px;color:#8b94a1">⏰ 每天 <input data-hm type="time" style="padding:3px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"> 去上面選的地圖 <button data-add style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">＋排程</button></div><div data-sched style="font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
       grid.appendChild(c); sel[i] = c;
       c.querySelector('[data-go]').onclick = () => {
         const m = c.querySelector('[data-map]').value; if (!m) return;
         const st = GM_getValue('st' + i, {}), ac = GM_getValue('ac' + i, null);
         if (ac != null && ZONE_AC[m] != null && ac > ZONE_AC[m] && !confirm(`${st.name || '第' + i + '組'} 防禦 ${ac}，沒達到「${m}」的建議防禦 ${ZONE_AC[m]}，還是要去？`)) return;
-        GM_setValue('cmd' + i, { t: Date.now(), map: m });
+        GM_setValue('cmd' + i, { t: Date.now(), map: m }); GM_setValue('home' + i, m);
       };
+      c.querySelector('[data-home]').onclick = e => { if (e.target.dataset && 'unhome' in e.target.dataset) { GM_setValue('home' + i, ''); paint(); } };
       c.querySelector('[data-add]').onclick = () => {
         const m = c.querySelector('[data-map]').value, hm = c.querySelector('[data-hm]').value; if (!m || !hm) { alert('先選地圖和時間'); return; }
         const a = (GM_getValue('sched' + i, []) || []).filter(e => e.hm !== hm); a.push({ hm, map: m }); a.sort((x, y) => x.hm.localeCompare(y.hm)); GM_setValue('sched' + i, a); paint();
@@ -790,6 +793,8 @@ const CORE_VERSION = '2.19.0';
         if (live && lastD && now - (lastD[3] || 0) < 60000) doing += `　🎁 剛拿到：${lastD[2]}`;
         c.querySelector('[data-now]').textContent = doing;
         const cmd = GM_getValue('cmd' + i, null);
+        const hm0 = GM_getValue('home' + i, '');
+        c.querySelector('[data-home]').innerHTML = hm0 ? `📌 固定地圖：<b style="color:#ffc53d">${esc(hm0)}</b>（回村後自動回這裡） <b data-unhome style="color:#ff6b6b;cursor:pointer">✕ 取消固定</b>` : '📌 沒有固定地圖：回村後依等級自動挑（降兩階）';
         c.querySelector('[data-cmd]').textContent = cmd && now - cmd.t < 10 * 60000 ? `指令：傳送到「${cmd.map}」— ${cmd.done === 'ok' ? '已完成' : cmd.done === 'fail' ? '失敗（清單找不到這張地圖）' : '等待執行…'}` : '';
         c.querySelector('[data-sched]').innerHTML = (GM_getValue('sched' + i, []) || []).map(e => `<span style="display:inline-block;margin:2px 4px 0 0;padding:2px 6px;background:#1b2431;border-radius:6px">${esc(e.hm)} → ${esc(e.map)} <b data-del="${esc(e.hm)}" style="color:#ff6b6b;cursor:pointer">✕</b></span>`).join('');
         c.querySelector('[data-feed]').innerHTML = (st && st.feed || []).slice().reverse().map(f => `<div style="color:${f[1] === '掉落' ? '#ffc53d' : '#b8c2cf'}"><span style="color:#5d6878">${f[0]}</span> ${f[1] === '掉落' ? '🎁' : '⚔'} ${esc(f[2])}</div>`).join('') || '<span style="color:#5d6878">（還沒有戰鬥／掉落訊息）</span>';
@@ -797,6 +802,8 @@ const CORE_VERSION = '2.19.0';
     };
     const tm = _si(paint, 2000); paint();
     box.querySelector('#pcX').onclick = () => box.remove();
+    box.querySelector('#pcAllMap').innerHTML += MAPS.map(n => `<option value="${n}">${n}（怪 Lv.${ZONE_LV[n]}／防 ${ZONE_AC[n]}）</option>`).join('');
+    box.querySelector('#pcAllGo').onclick = () => { const m = box.querySelector('#pcAllMap').value; if (!m) return; for (let i = 1; i <= SLOTS; i++) { GM_setValue('cmd' + i, { t: Date.now(), map: m }); GM_setValue('home' + i, m); } paint(); };
     box.querySelector('#pcS1').onclick = () => GM_setValue('paused', 'script');
     box.querySelector('#pcS2').onclick = () => GM_setValue('paused', 'hunt');
   }

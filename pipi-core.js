@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.12.0';
+const CORE_VERSION = '2.12.1';
 (function () {
   'use strict';
 
@@ -288,20 +288,8 @@ const CORE_VERSION = '2.12.0';
         const running = !idle && (!!leaf(/自動狩獵中/) || atsRunning());
 
         // 離線掛機提醒
-        const offTitle = leaf(/^離線掛機提醒$/);
-        if (offTitle) {
-          const box = offTitle.closest('[class*=modal],[class*=dialog],[class*=popup],[class*=panel]') || document;
-          const lbl = [...box.querySelectorAll('label,span,div')].find(e => visible(e) && norm(e) === '今日不再提醒');
-          const cb = (lbl && (lbl.querySelector('input[type=checkbox]') ||
-            (lbl.parentElement && lbl.parentElement.querySelector('input[type=checkbox]')))) || box.querySelector('input[type=checkbox]');
-          if (cb && !cb.checked) { cb.click(); log('☑ 勾「今日不再提醒」'); return; }
-          const okBtn = [...box.querySelectorAll('button,[role=button]')].find(b => visible(b) && norm(b) === '確定');
-          if (okBtn) { press(okBtn); offTries++; atsTries = 0; atsAt = Date.now(); log('🔔 關掉「離線掛機提醒」'); return; }
-          const x = box !== document && [...box.querySelectorAll('button,[role=button]')].find(b => visible(b) && /^[×✕xX]?$/.test((b.innerText || '').trim()));
-          if (x) { press(x); offTries++; atsTries = 0; atsAt = Date.now(); log('🔔 按 × 關掉「離線掛機提醒」'); }
-          else log('⚠ 看到「離線掛機提醒」但找不到確定／×');
-          return;
-        }
+        const off = dismissOffline();
+        if (off) { offTries++; atsTries = 0; atsAt = Date.now(); return; }
 
         // 掛機設定提醒
         const start = btnByText('開始掛機');
@@ -550,6 +538,22 @@ const CORE_VERSION = '2.12.0';
   }, 3000);
 
   setInterval(() => { const ack = [...document.querySelectorAll('button,[role=button]')].find(b => visible(b) && /^我知道了$/.test(norm(b))); if (ack) { press(ack); log('📰 關掉「改版說明」'); } }, 5000);
+
+  // 「離線掛機提醒」：勾今日不再提醒 → 按確定（找不到就按紅色 ×）
+  function dismissOffline() {
+    const title = leaf(/^離線掛機提醒$/); if (!title) return false;
+    let box = title;
+    for (let i = 0; i < 8 && box && ![...box.querySelectorAll('button')].some(b => visible(b) && norm(b) === '確定'); i++) box = box.parentElement;
+    if (!box) box = document;
+    const cb = [...box.querySelectorAll('input[type=checkbox]')].find(c => !c.checked);
+    if (cb) { cb.click(); log('☑ 勾「今日不再提醒」'); }
+    const ok = [...box.querySelectorAll('button')].find(b => visible(b) && norm(b) === '確定');
+    if (ok) { press(ok); log('🔔 關掉「離線掛機提醒」'); return true; }
+    const x = [...box.querySelectorAll('button[aria-label="關閉此視窗"], button.er3411-close, button')].find(b => visible(b) && /^[×✕]?$/.test((b.innerText || '').trim()));
+    if (x) { press(x); log('🔔 按 × 關掉「離線掛機提醒」'); return true; }
+    log('⚠ 看到「離線掛機提醒」但找不到確定／×'); return true;
+  }
+  setInterval(() => { if (step === 'done' || step === 'fail' || step === 'hunt') dismissOffline(); }, 5000);
 
   // 關掉所有開著的視窗（右上角紅色 ×）
   function closePopups() {

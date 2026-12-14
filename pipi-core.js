@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.17.0';
+const CORE_VERSION = '2.18.0';
 (function () {
   'use strict';
 
@@ -680,7 +680,7 @@ const CORE_VERSION = '2.17.0';
 
   // ════════ 控制台：5 組狀態、戰鬥／掉落紀錄、下拉選地圖傳送 ════════
   const FEED = [];
-  function feedPush(cat, t) { const d = new Date(); FEED.push([`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`, cat, t.slice(0, 60)]); if (FEED.length > 14) FEED.shift(); }
+  function feedPush(cat, t) { const d = new Date(); FEED.push([`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`, cat, t.slice(0, 60), Date.now()]); if (FEED.length > 14) FEED.shift(); }
   const hudCache = {};
   function hudText(key, re) {
     let e = hudCache[key];
@@ -751,7 +751,7 @@ const CORE_VERSION = '2.17.0';
     const bar = (txt, color) => { const m = (txt || '').match(/(\d+)\s*\/\s*(\d+)/); const pc = m ? Math.round(m[1] / m[2] * 100) : 0; return `<div style="background:#1b2431;border-radius:4px;overflow:hidden;position:relative;height:18px;margin:2px 0"><div style="width:${pc}%;height:100%;background:${color}"></div><span style="position:absolute;inset:0;text-align:center;font-size:12px;line-height:18px">${esc(txt || '—')}</span></div>`; };
     for (let i = 1; i <= SLOTS; i++) {
       const c = document.createElement('div'); c.style.cssText = 'background:#121922;border:1px solid #243041;border-radius:10px;padding:10px';
-      c.innerHTML = `<div data-top></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"><option value="">— 選擇要去的地圖 —</option>${MAPS.map(n => `<option value="${esc(n)}">${esc(n)}（怪 Lv.${ZONE_LV[n]}／防 ${ZONE_AC[n]}）</option>`).join('')}</select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div style="display:flex;gap:6px;align-items:center;font-size:12px;color:#8b94a1">⏰ 每天 <input data-hm type="time" style="padding:3px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"> 去上面選的地圖 <button data-add style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">＋排程</button></div><div data-sched style="font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
+      c.innerHTML = `<div data-top></div><div data-now style="margin-top:6px;padding:6px 8px;background:#1b2431;border-radius:6px;font-weight:bold"></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"><option value="">— 選擇要去的地圖 —</option>${MAPS.map(n => `<option value="${esc(n)}">${esc(n)}（怪 Lv.${ZONE_LV[n]}／防 ${ZONE_AC[n]}）</option>`).join('')}</select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div style="display:flex;gap:6px;align-items:center;font-size:12px;color:#8b94a1">⏰ 每天 <input data-hm type="time" style="padding:3px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"> 去上面選的地圖 <button data-add style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">＋排程</button></div><div data-sched style="font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
       grid.appendChild(c); sel[i] = c;
       c.querySelector('[data-go]').onclick = () => {
         const m = c.querySelector('[data-map]').value; if (!m) return;
@@ -776,6 +776,19 @@ const CORE_VERSION = '2.17.0';
         c.querySelector('[data-top]').innerHTML = `<div style="display:flex;justify-content:space-between;gap:6px"><b style="font-size:15px">[${i}] ${esc(st && st.name || DEFAULTS[i - 1][1])}</b><b style="color:${/✅/.test(state) ? '#49e3a3' : '#ff6b6b'}">${esc(state)}</b></div>` +
           `<div style="color:#8b94a1">${esc(st && st.lv || '')}　📍${esc(st && st.zone || '？')}　${esc(st && st.exp || '')}</div>` + bar(st && st.hp, '#a12626') + bar(st && st.mp, '#1f5fa8') +
           `<div>💰${esc(st && st.gold || '—')}　🍖${esc(st && st.food || '—')}　🎒${esc(st && st.weight || '—')}　🐾${esc(st && st.pets || '—')}${warn ? `　<b style="color:#ff6b6b">⚠${warn}（回血回魔停止）</b>` : ''}</div>`;
+        // 一句話說明現在在做什麼
+        const fd = st && st.feed || [], lastB = fd.filter(f => f[1] === '戰鬥').pop(), lastD = fd.filter(f => f[1] === '掉落').pop();
+        let doing = '';
+        if (!st || !live) doing = '⚫ 這個視窗沒在回報（關掉了、卡住或腳本已停止）';
+        else if (/回魔/.test(st.state)) doing = '💤 魔力不足，原地休息回魔中（ATS 還在跑，回滿會繼續打）';
+        else if (/村莊/.test(st.state)) doing = '🏠 在村莊安全區，等待自動傳送回練功地圖';
+        else if (/待機/.test(st.state)) doing = '⚠ 狩獵待機：ATS 沒在跑';
+        else if (/卡住/.test(st.state)) doing = '❌ 流程卡住，等待自動重試';
+        else if (/登入/.test(st.state)) doing = '⏳ 登入／選角色／啟動 ATS 中';
+        else if (lastB && now - (lastB[3] || 0) < 15000) doing = '⚔ 戰鬥中：' + lastB[2];
+        else doing = '🚶 移動／找怪中';
+        if (live && lastD && now - (lastD[3] || 0) < 60000) doing += `　🎁 剛拿到：${lastD[2]}`;
+        c.querySelector('[data-now]').textContent = doing;
         const cmd = GM_getValue('cmd' + i, null);
         c.querySelector('[data-cmd]').textContent = cmd && now - cmd.t < 10 * 60000 ? `指令：傳送到「${cmd.map}」— ${cmd.done === 'ok' ? '已完成' : cmd.done === 'fail' ? '失敗（清單找不到這張地圖）' : '等待執行…'}` : '';
         c.querySelector('[data-sched]').innerHTML = (GM_getValue('sched' + i, []) || []).map(e => `<span style="display:inline-block;margin:2px 4px 0 0;padding:2px 6px;background:#1b2431;border-radius:6px">${esc(e.hm)} → ${esc(e.map)} <b data-del="${esc(e.hm)}" style="color:#ff6b6b;cursor:pointer">✕</b></span>`).join('');

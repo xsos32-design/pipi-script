@@ -1,7 +1,32 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.12.1';
+const CORE_VERSION = '2.13.0';
 (function () {
   'use strict';
+
+  // ════════ 全部停止／開啟（5 個視窗共用一個開關）════════
+  {
+    const paused = !!GM_getValue('paused', false);
+    const btn = document.createElement('button');
+    btn.textContent = paused ? '▶ 全部開啟腳本' : '⏸ 全部停止腳本';
+    btn.style.cssText = 'position:fixed;left:4px;top:calc(60px + env(safe-area-inset-top,0px));z-index:2147483647;padding:6px 10px;border-radius:8px;border:0;font:bold 13px sans-serif;cursor:pointer;color:#fff;background:' + (paused ? '#1f8f3a' : '#9b1c1c');
+    btn.onclick = () => {
+      const p = !GM_getValue('paused', false);
+      if (p && !confirm('全部 5 個視窗都停止腳本？（不會再自動重整、登入、按 ATS；遊戲本身的 ATS 照常）')) return;
+      GM_setValue('paused', p); location.reload();
+    };
+    (document.body || document.documentElement).appendChild(btn);
+    GM_registerMenuCommand(paused ? '▶ 全部開啟腳本' : '⏸ 全部停止腳本', () => btn.onclick());
+    // 別的視窗按了開關 → 這個視窗 5 秒內跟著切換
+    setInterval(() => { if (!!GM_getValue('paused', false) !== paused) location.reload(); }, 5000);
+    if (paused) {
+      const tag = document.createElement('div');
+      tag.textContent = '⏸ 皮皮腳本已全部停止（按左上綠色按鈕開啟）';
+      tag.style.cssText = 'position:fixed;left:0;right:0;top:0;padding-top:env(safe-area-inset-top,0px);z-index:2147483646;background:rgba(155,28,28,.9);color:#fff;font:bold 13px sans-serif;text-align:center;pointer-events:none';
+      (document.body || document.documentElement).appendChild(tag);
+      document.title = document.title.replace(/^\[\d\][^\s]*\s+/, '') ;
+      return;
+    }
+  }
 
   // 密碼不寫在腳本裡：請用 Tampermonkey 選單「🔑 設定共用密碼」輸入一次（存在你自己的瀏覽器，更新腳本不會洗掉）
   const PASSWORD = GM_getValue('pw', '');

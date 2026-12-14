@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      2.9.0
+// @version      2.10.0
 // @description  每小時重整、自動登入選角色、按 ATS 開始掛機；全程寫紀錄，每 6 小時自動匯出到「下載」資料夾
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue
@@ -25,7 +25,11 @@
   const EXPORT_HOURS = 6;          // 每幾小時自動匯出一次紀錄（由第 1 組分頁負責）
   const RETRY_MIN = 3;             // 流程卡住時，幾分鐘後提早重整再試
   const MAX_RETRY = 3;             // 同一小時內最多提早重試幾次
-  const HUNT_MAP = '眠龍洞穴3樓';    // 角色被送回村莊時，找傳送師傳回這張地圖
+  // 回到村莊／死亡時自動傳送：依角色等級挑「適合等級降一階」的地圖（怪物平均等級 ≈ 角色等級 −5～−10，且角色防禦達到地圖建議防禦）
+  // 遊戲傳送清單上的「建議防禦」（2026-12-14 抄下）
+  const ZONE_AC = {"隱藏之谷": -13, "妖精森林（狩獵區）": -9, "說話的成長之島": -14, "說話之島－北島": -16, "說話之島（狩獵區）": -21, "風木": -26, "古魯丁": -28, "正義神殿": -28, "邪惡神殿": -28, "肯特": -28, "食屍地": -28, "伊娃王國": -29, "污染的祝福之地": -30, "妖魔森林": -32, "海音（狩獵區）": -32, "銀騎士地區": -32, "鏡子森林": -32, "龍之谷": -33, "艾爾摩激戰地": -35, "國境要塞": -35, "歐瑞": -35, "風木沙漠": -36, "被遺棄者之地": -39, "奇岩（狩獵區）": -40, "帕塔拉希村莊": -40, "夢幻之島": -42, "亞丁原野": -43, "火龍窟": -47, "黃昏山脈": -48, "遺忘之島": -49, "風龍窟": -50, "眠龍洞穴1樓": -10, "眠龍洞穴2樓": -15, "眠龍洞穴3樓": -21, "沙漠地監1樓": -14, "沙漠地監2樓": -22, "沙漠地監3樓": -22, "沙漠地監4樓": -30, "古魯丁地監1樓": -16, "古魯丁地監2樓": -22, "古魯丁地監3樓": -22, "古魯丁地監4樓": -23, "古魯丁地監5樓": -23, "古魯丁地監6樓": -30, "古魯丁地監7樓": -30, "奇岩地監1樓": -16, "奇岩地監2樓": -17, "奇岩地監3樓": -21, "奇岩地監4樓": -27, "說話之島地監1樓": -21, "說話之島地監2樓": -16, "螞蟻洞窟地監1樓": -20, "螞蟻洞窟地監2樓": -20, "海音地監1樓": -22, "海音地監2樓": -22, "海音地監3樓": -22, "龍之谷地監1樓": -29, "龍之谷地監2樓": -30, "龍之谷地監3樓": -35, "龍之谷地監4樓": -37, "龍之谷地監5樓": -41, "龍之谷地監6樓": -41, "水晶洞穴1樓": -35, "水晶洞穴2樓": -35, "水晶洞穴3樓": -32, "象牙塔4樓": -35};
+  // 數字＝該地圖怪物平均等級（遊戲內掉落查詢資料）
+  const ZONE_LV = {"龍之谷": 26, "遺忘之島": 44, "傲慢之塔5樓": 56, "傲慢之塔7樓": 56, "傲慢之塔8樓": 56, "傲慢之塔9樓": 56, "傲慢之塔10樓": 57, "團結地監 : 深淵": 54, "龍之谷地監2樓": 28, "龍之谷地監3樓": 29, "龍之谷地監4樓": 30, "龍之谷地監5樓": 36, "火龍窟": 41, "古魯丁地監3樓": 24, "古魯丁地監7樓": 22, "污染的祝福之地": 10, "國境要塞": 26, "艾爾摩激戰地": 16, "說話之島（狩獵區）": 8, "說話之島地監1樓": 10, "沙漠地監1樓": 9, "銀騎士地區": 12, "古魯丁地監1樓": 9, "風木": 13, "說話之島－北島": 7, "風木沙漠": 14, "眠龍洞穴1樓": 6, "眠龍洞穴2樓": 9, "肯特": 12, "奇岩（狩獵區）": 19, "歐瑞": 14, "邪惡神殿": 13, "隱藏之谷": 6, "古魯丁": 12, "食屍地": 12, "亞丁原野": 40, "龍之谷地監1樓": 24, "古魯丁地監6樓": 21, "說話之島地監2樓": 14, "沙漠地監3樓": 15, "古魯丁地監5樓": 16, "古魯丁地監2樓": 14, "古魯丁地監4樓": 15, "水晶洞穴3樓": 28, "海音（狩獵區）": 20, "鏡子森林": 24, "伊娃王國": 11, "夢幻之島": 39, "妖魔森林": 18, "奇岩地監4樓": 22, "眠龍洞穴3樓": 12, "奇岩地監1樓": 14, "奇岩地監2樓": 14, "奇岩地監3樓": 15, "被遺棄者之地": 37, "象牙塔8樓": 46, "象牙塔6樓": 43, "象牙塔7樓": 43, "象牙塔4樓": 31, "象牙塔5樓": 31, "沙漠地監2樓": 15, "龍之谷地監6樓": 38, "沙漠地監4樓": 25, "正義神殿": 21, "風龍窟": 44, "風龍區": 44, "妖精森林（狩獵區）": 6, "水晶洞穴1樓": 28, "水晶洞穴2樓": 28, "說話之島": 51, "螞蟻洞窟地監1樓": 16, "螞蟻洞窟地監2樓": 16, "黃昏山脈": 49, "傲慢之塔3樓": 55, "傲慢之塔4樓": 55, "海音地監1樓": 17, "海音地監2樓": 17, "海音地監3樓": 17, "傲慢之塔2樓": 55};
 
   const DEFAULTS = [
     ['xsos32', '大嶼山龍家俊'],
@@ -243,34 +247,9 @@
         else if (Date.now() - discAt > 2 * 60 * 1000) { log('📡 連線中斷超過 2 分鐘，重整'); location.reload(); }
         return;
       } else discAt = 0;
-      // 在村莊（安全區），ATS 按鈕不會出現 → 記下來並在標題標示
-      if (step === 'game' && leaf(/安全區休息中/) && Date.now() - gameAt > 15000) {
-        if (!townLogged) { townLogged = true; log('🏠 角色在村莊（安全區休息中），找傳送師回「' + HUNT_MAP + '」'); }
-        if (Date.now() - townAt < 2500) return;          // 每步之間等一下
-        townAt = Date.now();
-        if (townTries >= 12) { giveUp('在村莊找不到傳送到「' + HUNT_MAP + '」的選項'); return; }
-        townTries++;
-        const inChat = e => !!e.closest('[class*=chat],[class*=log],[class*=Chat],[class*=Log]');
-        const mapRe = new RegExp(HUNT_MAP.replace(/\s+/g, '').split('').join('\\s*'));
-        // ① 傳送師的目的地清單裡有眠龍洞穴 3 樓 → 點它
-        const dest = [...document.querySelectorAll('button,a,li,div,span,[role=button]')]
-          .find(e => visible(e) && !inChat(e) && mapRe.test(norm(e)) && norm(e).length < 40 && ![...e.children].some(c => visible(c) && mapRe.test(norm(c))));
-        if (dest) { press(dest); destAt = Date.now(); log('🧭 點傳送目的地：' + norm(dest).slice(0, 30)); return; }
-        // ② 點完目的地後的確認鈕
-        if (destAt && Date.now() - destAt < 15000) {
-          const ok = [...document.querySelectorAll('button,[role=button]')].find(b => visible(b) && !inChat(b) && /^(確定|傳送|是|前往|確認傳送|確定傳送)$/.test(norm(b)));
-          if (ok) { press(ok); log('🧭 按確認「' + norm(ok) + '」'); }
-          return;
-        }
-        // ③ 「找尋NPC」面板已開 → 依序點傳送師
-        const tps = [...document.querySelectorAll('button,li,div,[role=button]')]
-          .filter(e => visible(e) && !inChat(e) && /傳送師/.test(norm(e)) && norm(e).length < 30 && ![...e.children].some(c => visible(c) && /傳送師/.test(norm(c))));
-        const rows = tps.filter(e => !/傳送師・/.test(norm(e)) || e.closest('[class*=panel],[class*=modal],[class*=dialog],[class*=list]'));
-        if (rows.length) { const r = rows[tpIdx % rows.length]; tpIdx++; press(r); log('🧭 找傳送師：' + norm(r).slice(0, 20)); return; }
-        // ④ 打開「找尋NPC」
-        const find = document.querySelector('button.mobile-find-npc') || btnByText('找尋NPC');
-        if (find && visible(find)) { press(find); log('🧭 打開「找尋NPC」'); }
-        else log('⚠ 村莊：找不到「找尋NPC」按鈕｜' + snapshot());
+      // 在村莊（安全區）或死亡 → 自動傳送到適合等級降一階的地圖
+      if (step === 'game' && Date.now() - gameAt > 15000 && (leaf(/安全區休息中/) || visible(document.getElementById('er-revive-town')))) {
+        if (goHunt() === 'fail') giveUp('在村莊傳送失敗');
         return;
       }
 
@@ -290,6 +269,7 @@
 
       if (step === 'char') {
         if (!visible(sel)) { if (inGame()) { step = 'game'; gameAt = Date.now() - 8000; } return; }
+        { const m = (sel.innerText || '').match(/防禦\s*(-?\d+)/); if (m) GM_setValue('ac' + slot, +m[1]); }
         if (!charClicked) {
           const card = [...sel.querySelectorAll('button.slot')].find(b => acc.c && norm(b).includes(acc.c))
             || sel.querySelector('button.slot.selected');
@@ -503,6 +483,106 @@
       box.style.display = 'none';            // 按不到就直接藏起來
     }
   }, 2000);
+
+  // ════════ 村莊／死亡 → 自動傳送練功 ════════
+  let hunt = { n: 0, at: 0, picked: 0 };
+  function myLevel() { const m = (document.querySelector('.mobile-id-stack') || document.body).innerText.match(/Lv\.?\s*(\d+)/); return m ? +m[1] : 0; }
+  // 傳送視窗（點地圖面板任一張地圖就會打開）裡可去的地圖：「海音地監1樓（440 天幣）建議防禦 -22」
+  function tpRows() {
+    const d = document.querySelector('.er3412-teleports'); if (!visible(d)) return null;
+    const out = [];
+    d.querySelectorAll('button').forEach(b => {
+      const tx = (b.innerText || '').replace(/\s+/g, ' ').trim();
+      const m = tx.match(/^(.+?)（\s*(\d[\d,]*)\s*天幣\s*）/); if (!m || /尚未開放|剩\s*\d+\s*分/.test(tx)) return;
+      const name = m[1].trim(), ac = (tx.match(/建議防禦\s*(-?\d+)/) || [])[1];
+      out.push({ b, name, cost: num(m[2]), ac: ac == null ? (ZONE_AC[name] ?? null) : +ac, lv: ZONE_LV[name] ?? ZONE_LV[name.replace('說話之島北島', '說話之島－北島')] ?? null });
+    });
+    return out;
+  }
+  function pickZone(rows) {
+    const lv = myLevel(), ac = GM_getValue('ac' + slot, null), zs = rows.filter(z => z.lv != null);
+    const ok = z => z.ac != null && (ac == null || ac <= z.ac);          // 角色防禦（越負越好）有達到地圖建議防禦
+    const best = arr => arr.sort((a, b) => b.lv - a.lv || a.cost - b.cost)[0];
+    const z = best(zs.filter(z => z.lv >= lv - 10 && z.lv <= lv - 5 && ok(z)))
+      || best(zs.filter(z => z.lv <= lv - 5 && ok(z)))
+      || best(zs.filter(z => z.lv <= lv - 5))
+      || zs.sort((a, b) => a.lv - b.lv)[0];
+    if (z) log(`🧭 角色 Lv.${lv} 防禦 ${ac ?? '?'} → 選「${z.name}」（怪物平均 Lv.${z.lv}，建議防禦 ${z.ac ?? '?'}，${z.cost} 天幣）`);
+    return z;
+  }
+  // 回傳 'busy' 進行中 / 'fail' 失敗
+  function goHunt() {
+    if (Date.now() - hunt.at < 2500) return 'busy';
+    hunt.at = Date.now();
+    if (hunt.n >= 15) { hunt = { n: 0, at: 0, picked: 0 }; return 'fail'; }
+    hunt.n++;
+    const rv = document.getElementById('er-revive-town');
+    if (visible(rv)) { press(rv); log('💀 角色死亡，按「死亡返回村莊」'); hunt.at = Date.now() + 3000; return 'busy'; }
+    const inTown = leaf(/安全區休息中/);
+    // 已傳送 → 離開村莊後重整，讓重整流程按 ATS 開始掛機
+    if (hunt.picked) {
+      if (!inTown) { log('✅ 已傳送離開村莊，重整後開始掛機'); sessionStorage.setItem('pipiRetry', '0'); hunt.at = Date.now() + 60000; setTimeout(() => location.reload(), 3000); return 'busy'; }
+      const ok = [...document.querySelectorAll('button,[role=button]')].find(b => visible(b) && /^(確定|確認|傳送|是|前往|確定傳送|確認傳送)$/.test(norm(b)));
+      if (ok) { press(ok); log('🧭 按確認「' + norm(ok) + '」'); }
+      if (Date.now() - hunt.picked > 12000) hunt.picked = 0;
+      return 'busy';
+    }
+    const rows = tpRows();
+    if (rows && rows.length) {
+      const z = pickZone(rows);
+      if (!z) { log('⚠ 傳送清單裡沒有可選的地圖｜' + snapshot()); return 'busy'; }
+      press(z.b); hunt.picked = Date.now(); log('🧭 傳送到：' + z.name);
+      return 'busy';
+    }
+    // 打開傳送視窗：點地圖面板裡任一張地圖
+    const panel = document.querySelector('section.zone-panel');
+    const tab = panel && panel.querySelector('[data-zone-tab=dungeon]'); if (tab) tab.click();
+    const item = panel && [...panel.querySelectorAll('.zone-item')].find(b => !/安全區|尚未開放/.test(b.textContent || ''));
+    if (item) { item.click(); log('🧭 打開傳送清單'); }
+    else log('⚠ 找不到地圖面板，無法打開傳送清單｜' + snapshot());
+    return 'busy';
+  }
+  // 掛機後：在村莊發呆／死亡超過 30 秒 → 自動傳送
+  let townSeen = 0;
+  setInterval(() => {
+    if (step !== 'done' && step !== 'hunt') return;
+    const town = leaf(/安全區休息中/) || visible(document.getElementById('er-revive-town'));
+    if (!town && step !== 'hunt') { townSeen = 0; return; }
+    if (step === 'done') { if (!townSeen) { townSeen = Date.now(); return; } if (Date.now() - townSeen < 30000) return; step = 'hunt'; log('🏠 掛機中發現角色在村莊／死亡，開始自動傳送'); }
+    if (goHunt() === 'fail') { log('❌ 傳送失敗，重整再試'); location.reload(); }
+  }, 3000);
+
+  // ════════ 寵物：確認出戰數量是滿的 ════════
+  let petBusy = 0, petFailAt = 0;
+  async function checkPets() {
+    if (step !== 'done' || petBusy || Date.now() - petFailAt < 10 * 60000) return;
+    const entry = document.getElementById('er-pet-entry'); if (!visible(entry)) return;
+    const cnt = () => { const m = norm(entry).match(/(\d+)\/(\d+)/); return m ? [+m[1], +m[2]] : null; };
+    let c = cnt(); if (!c || c[0] >= c[1]) return;
+    petBusy = 1;
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    try {
+      const before = c[0];
+      if (!document.querySelector('.pet-row')) { entry.click(); await wait(1500); }
+      for (let k = 0; k < 6 && (c = cnt()) && c[0] < c[1]; k++) {
+        const cand = [...document.querySelectorAll('.pet-row')].map(r => ({ r, b: r.querySelector('.er-pcu-act'), t: r.innerText || '' }))
+          .filter(o => o.b && norm(o.b) === '出戰' && !/HP\s*0\s*\//.test(o.t))
+          .map(o => ({ ...o, atk: +(o.t.match(/攻擊\s*([\d.]+)/) || [0, 0])[1], lv: +(o.t.match(/Lv\.(\d+)/) || [0, 0])[1] }))
+          .sort((a, b) => b.atk - a.atk || b.lv - a.lv);
+        if (!cand.length) break;
+        cand[0].b.click(); await wait(1500);
+        log('🐾 放出寵物：' + cand[0].t.replace(/\s+/g, ' ').slice(0, 20));
+      }
+      c = cnt();
+      const close = [...document.querySelectorAll('button')].find(b => visible(b) && norm(b) === '關閉' && b.closest('div,section') && b.closest('div,section').querySelector('.pet-row'));
+      if (close) close.click();
+      if (c && c[0] < c[1]) { log(`⚠ 寵物只有 ${c[0]}/${c[1]} 隻出戰（沒有可出戰的寵物或放不出來），10 分鐘後再試`); petFailAt = Date.now(); }
+      else if (c && c[0] > before) log(`🐾 寵物出戰 ${c[0]}/${c[1]}`);
+    } catch (e) { log('💥 寵物檢查錯誤：' + e.message); petFailAt = Date.now(); }
+    petBusy = 0;
+  }
+  setInterval(checkPets, 60 * 1000);
+  setTimeout(checkPets, 20 * 1000);
 
   // ════════ 手機通知（ntfy，免費、免註冊）════════
   let TOPIC = GM_getValue('ntfyTopic', '');

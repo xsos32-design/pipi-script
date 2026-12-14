@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      2.5.1
+// @version      2.5.2
 // @description  每小時重整、自動登入選角色、按 ATS 開始掛機；全程寫紀錄，每 6 小時自動匯出到「下載」資料夾
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue
@@ -61,7 +61,7 @@
     });
     const head = ['皮皮天堂 24 小時紀錄　匯出時間 ' + ts(new Date()), '',
       ...Object.keys(sum).sort().map(k => `第${k}組：重整 ${sum[k].reload} 次｜掛機成功 ${sum[k].ok} 次｜卡住 ${sum[k].fail} 次`), '', '──── 明細 ────'];
-    const stl = []; for (let i = 1; i <= SLOTS; i++) { try { const r = sumUp(i, Date.now() - 864e5); stl.push(`第${i}組 ${r.name}：線上經驗 ${Math.round(r.expOn)}｜離線經驗 ${r.expOff}｜撿到金幣 ${r.goldPick}｜離線天幣 ${r.offGold}｜死亡 ${r.deaths}｜戰利品 ${Object.entries(r.loot).map(([k, v]) => k + '×' + v).join('、') || '無'}`); } catch (e) {} }
+    const stl = []; for (let i = 1; i <= SLOTS; i++) { try { const r = sumUp(i, Date.now() - 864e5); stl.push(`第${i}組 ${r.name}：線上經驗 ${Math.round(r.expOn)}｜離線經驗 ${r.expOff}｜獲得金幣 ${r.goldPick}｜離線天幣 ${r.offGold}｜死亡 ${r.deaths}｜戰利品 ${Object.entries(r.loot).map(([k, v]) => k + '×' + v).join('、') || '無'}`); } catch (e) {} }
     head.push('──── 24 小時掛機統計 ────', ...stl, '');
     const blob = new Blob(['\ufeff' + head.concat(lines).join('\r\n')], { type: 'text/plain;charset=utf-8' });
     const d = new Date();
@@ -369,7 +369,9 @@
       const t = (n.innerText || '').replace(/^\d{1,2}:\d{2}:\d{2}\s*/, '').trim();
       const cat = n.dataset.category;
       let g;
-      if (cat === '掉落' && (g = t.match(/^(.+?)\s+給你\s+(.+?)(?:\s*\((\d[\d,]*)\))?$/))) {
+      // 掉落：「布拉伯 給你 元素石」「給你 金幣 (10)」是直接進背包；「你撿起／獲得 X」是撿到的，兩種都算
+      if (cat === '掉落' && ((g = t.match(/^(.+?)\s+給你\s+(.+?)(?:\s*[(（]\s*(\d[\d,]*)\s*[)）])?$/)) ||
+          (g = t.match(/^()(?:你)?(?:撿起|撿到|獲得|得到)了?\s*[「【]?(.+?)[」】]?(?:\s*[(（×x]\s*(\d[\d,]*)\s*[)）]?)?$/)))) {
         if (/金幣|天幣/.test(g[2])) ev('gold', g[2], num(g[3]) || 1); else ev('loot', g[2], num(g[3]) || 1);
       } else if (/你死了|死亡了|被.+(殺死|擊殺|擊倒)|已經死亡/.test(t) && !/怪物|寵物/.test(t)) ev('death', t.slice(0, 40), 1);
     }
@@ -430,12 +432,12 @@
       const all = {}; R.forEach(r => Object.entries(r.loot).forEach(([k, v]) => all[k] = (all[k] || 0) + v));
       const cell = 'padding:4px 8px;border-bottom:1px solid #1b2431;text-align:right';
       box.innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">📊 掛機統計</b>${P.map((p, i) => `<button data-p="${i}" style="padding:4px 10px;background:${i === pi ? '#ffc53d' : '#1b2431'};color:${i === pi ? '#000' : '#e8edf3'};border:0;cursor:pointer">${p[0]}</button>`).join('')}<button id="pipiX" style="margin-left:auto;padding:4px 12px;background:#b00020;color:#fff;border:0;cursor:pointer">關閉</button></div>
-      <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr style="color:#8b94a1"><td style="padding:4px 8px">角色</td><td style="${cell}">等級（期間）</td><td style="${cell}">線上經驗</td><td style="${cell}">離線經驗</td><td style="${cell}">撿到金幣</td><td style="${cell}">離線天幣</td><td style="${cell}">天幣餘額變化</td><td style="${cell}">離線ATS</td><td style="${cell}">死亡</td></tr>
+      <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr style="color:#8b94a1"><td style="padding:4px 8px">角色</td><td style="${cell}">等級（期間）</td><td style="${cell}">線上經驗</td><td style="${cell}">離線經驗</td><td style="${cell}">獲得金幣</td><td style="${cell}">離線天幣</td><td style="${cell}">天幣餘額變化</td><td style="${cell}">離線ATS</td><td style="${cell}">死亡</td></tr>
       ${R.map(r => `<tr><td style="padding:4px 8px;border-bottom:1px solid #1b2431">${r.name}</td><td style="${cell}">${r.first ? `Lv.${r.first[1]} ${r.first[2]}% → Lv.${r.last[1]} ${r.last[2]}%` : '—'}</td><td style="${cell}">${f(r.expOn)}</td><td style="${cell}">${f(r.expOff)}</td><td style="${cell}">${f(r.goldPick)}</td><td style="${cell}">${f(r.offGold)}</td><td style="${cell};color:${r.first && r.last[3] - r.first[3] < 0 ? '#ff4d7d' : '#49e3a3'}">${r.first ? (r.last[3] - r.first[3] >= 0 ? '+' : '') + f(r.last[3] - r.first[3]) : '—'}</td><td style="${cell}">${Math.floor(r.ats / 60)}h${r.ats % 60}m</td><td style="${cell};color:${r.deaths ? '#ff4d7d' : 'inherit'}">${r.deaths}</td></tr>`).join('')}
       <tr style="color:#ffc53d"><td style="padding:4px 8px">合計</td><td style="${cell}"></td><td style="${cell}">${f(R.reduce((a, r) => a + r.expOn, 0))}</td><td style="${cell}">${f(R.reduce((a, r) => a + r.expOff, 0))}</td><td style="${cell}">${f(R.reduce((a, r) => a + r.goldPick, 0))}</td><td style="${cell}">${f(R.reduce((a, r) => a + r.offGold, 0))}</td><td style="${cell}"></td><td style="${cell}"></td><td style="${cell}">${R.reduce((a, r) => a + r.deaths, 0)}</td></tr></table>
       <h3 style="color:#ffc53d;margin:14px 0 4px">🎁 戰利品（5 組合計，數量多→少）</h3><div style="columns:3 180px">${Object.entries(all).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div>${k} <b style="color:#49e3a3">×${f(v)}</b></div>`).join('') || '（還沒有資料）'}</div>
       <h3 style="color:#ffc53d;margin:14px 0 4px">🧪 用掉的消耗品（離線戰報）</h3>${R.map(r => Object.keys(r.used).length ? `<div><b>${r.name}</b>：${Object.entries(r.used).map(([k, v]) => k + ' ' + f(v)).join('、')}</div>` : '').join('') || '（還沒有資料）'}
-      <p style="color:#8b94a1;font-size:12px">線上經驗＝畫面飄出的 +EXP 加總；離線經驗／天幣／消耗品＝每次重新登入時「你離開的這段時間」戰報；撿到金幣、戰利品＝聊天框「掉落」訊息。等級和天幣每 3 分鐘記一次。統計從安裝 v2.5.0 之後開始累積。</p>`;
+      <p style="color:#8b94a1;font-size:12px">線上經驗＝畫面飄出的 +EXP 加總；離線經驗／天幣／消耗品＝每次重新登入時「你離開的這段時間」戰報；獲得金幣、戰利品＝聊天框「掉落」訊息（直接進背包的「給你 X」和撿起來的都算）。等級和天幣每 3 分鐘記一次。統計從安裝 v2.5.0 之後開始累積。</p>`;
       box.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { pi = +b.dataset.p; draw(); });
       box.querySelector('#pipiX').onclick = () => box.remove();
     };

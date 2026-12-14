@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.20.2';
+const CORE_VERSION = '2.21.0';
 (function () {
   'use strict';
 
@@ -401,7 +401,7 @@ const CORE_VERSION = '2.20.2';
   function handleLine(n) {
       const t = (n.innerText || n.textContent || '').replace(/^\d{1,2}:\d{2}:\d{2}\s*/, '').trim();
       const cat = n.dataset.category;
-      if ((cat === '戰鬥' || cat === '掉落') && typeof feedPush === 'function') feedPush(cat, t);
+      if ((cat === '戰鬥' || cat === '掉落') && !/^隊員\s/.test(t) && typeof feedPush === 'function') feedPush(cat, t);
       let g;
       // 掉落：「布拉伯 給你 元素石」「給你 金幣 (10)」是直接進背包；「你撿起／獲得 X」是撿到的，兩種都算
       if (cat === '掉落' && ((g = t.match(/^(.+?)\s+給你\s+(.+?)(?:\s*[(（]\s*(\d[\d,]*)\s*[)）])?$/)) ||
@@ -423,7 +423,7 @@ const CORE_VERSION = '2.20.2';
   let deadShown = false;
   setInterval(() => {
     const d = visible(document.getElementById('er-revive-town'));
-    if (d && !deadShown) ev('death', '角色死亡', 1);
+    if (d && !deadShown) { ev('death', '角色死亡', 1); try { onDeath(); } catch (e) {} }
     deadShown = d;
   }, 5000);
   // 離線戰報：在按「繼續我的冒險」之前先把內容記下來
@@ -450,8 +450,8 @@ const CORE_VERSION = '2.20.2';
     const xp = (document.querySelector('.mobile-xp span') || {}).textContent || '';
     const gd = (document.querySelector('.mobile-gold b') || {}).textContent || '';
     const lv = +(lvT.match(/Lv\.(\d+)/) || [])[1], xpc = parseFloat((xp.match(/([\d.]+)%/) || [])[1]);
-    if (lv) { ST.samples.push([Date.now(), lv, xpc || 0, num(gd)]); stDirty = true; }
-  }, 3 * 60 * 1000);
+    if (lv) { ST.samples.push([Date.now(), lv, xpc || 0, num(gd), (typeof curZone === 'function' ? curZone() : '') || '']); stDirty = true; }
+  }, 60 * 1000);
 
   // 受傷速度：每秒讀一次 HP／MP，算「5 秒內最多掉多少血」，用來算補血門檻
   const hpq = [];
@@ -470,6 +470,19 @@ const CORE_VERSION = '2.20.2';
   }, 1000);
 
   // ════════ 統計面板（Tampermonkey 選單「📊 掛機統計」）════════
+  // 收益分析：把相鄰兩次取樣（同一張地圖、間隔 ≤5 分鐘）的天幣變化和經驗加總，算每張地圖每小時賺多少
+  function earnBy(slotN, since) {
+    const st = GM_getValue('stats' + slotN, null) || S0(), sm = st.samples.filter(e => e[0] >= since && e[4]), ex = st.ev.filter(e => e[0] >= since && e[1] === 'exp' && e[2] === '線上');
+    const out = {}; let k = 0;
+    for (let i = 1; i < sm.length; i++) {
+      const a = sm[i - 1], b = sm[i], dt = b[0] - a[0]; if (b[4] !== a[4] || dt <= 0 || dt > 5 * 60000) continue;
+      const o = out[b[4]] || (out[b[4]] = { ms: 0, gold: 0, exp: 0 });
+      o.ms += dt; o.gold += b[3] - a[3];
+      while (k < ex.length && ex[k][0] <= a[0]) k++;
+      for (let j = k; j < ex.length && ex[j][0] <= b[0]; j++) o.exp += ex[j][3];
+    }
+    return out;
+  }
   function sumUp(slotN, since) {
     const st = String(slotN) === slot ? ST : (GM_getValue('stats' + slotN, null) || S0());
     const E = st.ev.filter(e => e[0] >= since), sm = st.samples.filter(e => e[0] >= since);
@@ -693,8 +706,10 @@ const CORE_VERSION = '2.20.2';
     return e ? e.textContent.trim() : '';
   }
   function curZone() {
-    const z = [...document.querySelectorAll('section.zone-panel .zone-item')].find(b => /目前地圖/.test(b.textContent || ''));
-    return z ? (z.querySelector('b') || z).textContent.replace(/建議.*|目前地圖/g, '').trim() : GM_getValue('zone' + slot, '');
+    const e = document.querySelector('.arena-top strong') || document.querySelector('.tlg-r1 span');
+    const z = e ? (e.textContent || '').trim() : '';
+    if (z && !/安全區|村$|村莊/.test(z)) GM_setValue('zone' + slot, z);
+    return z || GM_getValue('zone' + slot, '');
   }
   // 每 4 秒回報自己的狀態給共用儲存
   setInterval(() => {
@@ -744,13 +759,31 @@ const CORE_VERSION = '2.20.2';
       if (nowM >= at && nowM < at + 10 && GM_getValue('schedDone' + slot, '') !== key) { GM_setValue('schedDone' + slot, key); GM_setValue('cmd' + slot, { t: Date.now(), map: e.map }); log(`⏰ 排程 ${e.hm}：傳送到「${e.map}」`); }
     }
   }, 30000);
+  // 負重到 45% → 手機通知（每 3 小時最多一次），賣或存由你決定
+  setInterval(() => {
+    const w = document.querySelector('[data-weight-state]'), pc = w ? parseInt(w.innerText, 10) : 0;
+    if (pc >= 45 && Date.now() - GM_getValue('wAlert' + slot, 0) > 3 * 3600e3) { GM_setValue('wAlert' + slot, Date.now()); log(`🎒 負重 ${pc}%，發通知`); notify(`🎒 第${slot}組 ${acc.c} 負重 ${pc}%`, '到 50% 回血回魔會停止。請整理背包（賣掉或存倉庫）。', 4); }
+  }, 5 * 60000);
+  // 死亡保護：同一張地圖 30 分鐘內死 2 次 → 固定地圖自動降一階，並通知
+  function onDeath() {
+    const z = curZone(), now = Date.now();
+    const d = (GM_getValue('deaths' + slot, []) || []).filter(e => now - e[0] < 30 * 60000); d.push([now, z]); GM_setValue('deaths' + slot, d);
+    log(`💀 死亡（${z || '地圖不明'}），30 分鐘內第 ${d.filter(e => e[1] === z).length} 次`);
+    if (!z || d.filter(e => e[1] === z).length < 2) return;
+    const cur = ZONE_LV[z], ac = GM_getValue('ac' + slot, null); if (cur == null) return;
+    const lower = Object.keys(ZONE_AC).filter(n => ZONE_LV[n] != null && ZONE_LV[n] <= cur - 3 && !AVOID.test(n) && (ac == null || ac <= ZONE_AC[n])).sort((a, b) => ZONE_LV[b] - ZONE_LV[a])[0];
+    if (!lower) { notify(`💀 第${slot}組 ${acc.c} 在「${z}」連死 2 次`, '找不到更低階的地圖，請手動處理。', 5); return; }
+    GM_setValue('home' + slot, lower); GM_setValue('deaths' + slot, []);
+    log(`🛡 死亡保護：固定地圖從「${z}」降到「${lower}」`);
+    notify(`💀 第${slot}組 ${acc.c} 在「${z}」連死 2 次`, `已自動改掛「${lower}」（怪物平均 Lv.${ZONE_LV[lower]}）。想改回去請到中控重新傳送。`, 5);
+  }
   // 面板
   const MAPS = Object.keys(ZONE_AC).filter(n => ZONE_LV[n] != null).sort((a, b) => ZONE_LV[a] - ZONE_LV[b]);
   function showConsole() {
     let box = document.getElementById('pipiCon'); if (box) { box.remove(); return; }
     box = document.createElement('div'); box.id = 'pipiCon';
     box.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:#0b0f14;color:#e8edf3;font:13px/1.5 "Microsoft JhengHei",sans-serif;overflow:auto;padding:calc(10px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))';
-    box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">🎮 掛機控制台</b><span id="pcClock" style="color:#8b94a1"></span><b id="pcGold" style="color:#ffc53d"></b><select id="pcAllMap" style="padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px;max-width:200px"><option value="">全部 5 組去…</option></select><button id="pcAllGo" style="padding:6px 10px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">全部傳送</button><button id="pcS1" style="padding:6px 10px;background:#9b1c1c;color:#fff;border:0;border-radius:6px;cursor:pointer">⏸ 停止腳本</button><button id="pcS2" style="padding:6px 10px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">⏹ 停止掛機</button><button id="pcX" style="margin-left:auto;padding:6px 14px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div id="pcGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px"></div>';
+    box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">🎮 掛機控制台</b><span id="pcClock" style="color:#8b94a1"></span><b id="pcGold" style="color:#ffc53d"></b><select id="pcAllMap" style="padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px;max-width:200px"><option value="">全部 5 組去…</option></select><button id="pcAllGo" style="padding:6px 10px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">全部傳送</button><button id="pcS1" style="padding:6px 10px;background:#9b1c1c;color:#fff;border:0;border-radius:6px;cursor:pointer">⏸ 停止腳本</button><button id="pcS2" style="padding:6px 10px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">⏹ 停止掛機</button><button id="pcX" style="margin-left:auto;padding:6px 14px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div id="pcGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px"></div><div id="pcEarn" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div>';
     document.documentElement.appendChild(box);
     const grid = box.querySelector('#pcGrid'), sel = {};
     const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -782,7 +815,7 @@ const CORE_VERSION = '2.20.2';
         const warn = [parseInt(st && st.food, 10) < 20 ? '飽食過低' : '', parseInt(st && st.weight, 10) >= 50 ? '負重過高' : ''].filter(Boolean).join('、');
         c.querySelector('[data-top]').innerHTML = `<div style="display:flex;justify-content:space-between;gap:6px"><b style="font-size:15px">[${i}] ${esc(st && st.name || DEFAULTS[i - 1][1])}</b><b style="color:${/✅/.test(state) ? '#49e3a3' : '#ff6b6b'}">${esc(state)}</b></div>` +
           `<div style="color:#8b94a1">${esc(st && st.lv || '')}　📍${esc(st && st.zone || '？')}　${esc(st && st.exp || '')}</div>` + bar(st && st.hp, '#a12626') + bar(st && st.mp, '#1f5fa8') +
-          `<div>💰${esc(st && st.gold || '—')}　🍖${esc(st && st.food || '—')}　🎒${esc(st && st.weight || '—')}　🐾${esc(st && st.pets || '—')}${warn ? `　<b style="color:#ff6b6b">⚠${warn}（回血回魔停止）</b>` : ''}</div>`;
+          `<div>💰${esc(st && st.gold || '—')}　🍖${esc(st && st.food || '—')}　🎒${esc(st && st.weight || '—')}　🐾${esc(st && st.pets || '—')}${warn ? `　<b style="color:#ff6b6b">⚠${warn}（回血回魔停止）</b>` : parseInt(st && st.weight, 10) >= 45 ? '　<b style="color:#ffc53d">⚠負重快到 50%，該整理背包了</b>' : ''}</div>`;
         // 一句話說明現在在做什麼
         const fd = st && st.feed || [], lastB = fd.filter(f => f[1] === '戰鬥').pop(), lastD = fd.filter(f => f[1] === '掉落').pop();
         let doing = '';
@@ -793,8 +826,8 @@ const CORE_VERSION = '2.20.2';
         else if (/卡住/.test(st.state)) doing = '❌ 流程卡住，等待自動重試';
         else if (/登入/.test(st.state)) doing = '⏳ 登入／選角色／啟動 ATS 中';
         else if (lastB && now - (lastB[3] || 0) < 15000) doing = '⚔ 戰鬥中：' + lastB[2];
+        else if (lastD && now - (lastD[3] || 0) < 20000) { const k = lastD[2].match(/^(.+?)\s+給你\s+(.+)$/); doing = k ? `⚔ 戰鬥中，剛打倒「${k[1]}」拿到 ${k[2]}` : '⚔ 戰鬥中：' + lastD[2]; }
         else doing = '🚶 移動／找怪中';
-        if (live && lastD && now - (lastD[3] || 0) < 60000) doing += `　🎁 剛拿到：${lastD[2]}`;
         c.querySelector('[data-now]').textContent = doing;
         const cmd = GM_getValue('cmd' + i, null);
         const hm0 = GM_getValue('home' + i, '');
@@ -804,6 +837,19 @@ const CORE_VERSION = '2.20.2';
         c.querySelector('[data-feed]').innerHTML = (st && st.feed || []).slice().reverse().map(f => `<div style="color:${f[1] === '掉落' ? '#ffc53d' : '#b8c2cf'}"><span style="color:#5d6878">${f[0]}</span> ${f[1] === '掉落' ? '🎁' : '⚔'} ${esc(f[2])}</div>`).join('') || '<span style="color:#5d6878">（還沒有戰鬥／掉落訊息）</span>';
       }
     };
+    let earnH = 24;
+    const paintEarn = () => {
+      if (!box.isConnected) return;
+      const since = Date.now() - earnH * 3600e3, rows = [], f = n => Math.round(n).toLocaleString();
+      for (let i = 1; i <= SLOTS; i++) { const e = earnBy(i, since); for (const z in e) if (e[z].ms >= 10 * 60000) rows.push({ i, z, h: e[z].ms / 3600e3, g: e[z].gold / (e[z].ms / 3600e3), x: e[z].exp / (e[z].ms / 3600e3) }); }
+      rows.sort((a, b) => a.i - b.i || b.g - a.g);
+      const td = 'padding:3px 8px;border-bottom:1px solid #1b2431;text-align:right';
+      box.querySelector('#pcEarn').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#ffc53d;font-size:15px">💹 收益分析（每張地圖每小時）</b>${[6, 24, 168].map(h => `<button data-eh="${h}" style="padding:3px 10px;border:0;border-radius:6px;cursor:pointer;background:${h === earnH ? '#ffc53d' : '#1b2431'};color:${h === earnH ? '#000' : '#e8edf3'}">${h === 168 ? '7 天' : h + ' 小時'}</button>`).join('')}</div>` +
+        (rows.length ? `<table style="width:100%;border-collapse:collapse;margin-top:6px"><tr style="color:#8b94a1"><td style="padding:3px 8px">角色</td><td style="padding:3px 8px">地圖</td><td style="${td}">掛了幾小時</td><td style="${td}">天幣／小時</td><td style="${td}">經驗／小時</td></tr>${rows.map((r, n) => `<tr><td style="padding:3px 8px;border-bottom:1px solid #1b2431">${rows[n - 1] && rows[n - 1].i === r.i ? '' : esc(DEFAULTS[r.i - 1][1])}</td><td style="padding:3px 8px;border-bottom:1px solid #1b2431">${esc(r.z)}</td><td style="${td}">${r.h.toFixed(1)}</td><td style="${td};color:${r.g >= 0 ? '#49e3a3' : '#ff6b6b'}">${r.g >= 0 ? '+' : ''}${f(r.g)}</td><td style="${td}">${f(r.x)}</td></tr>`).join('')}</table>` : '<div style="color:#5d6878;margin-top:6px">還沒有足夠資料（每張地圖至少要掛滿 10 分鐘才會列出來）</div>') +
+        '<div style="color:#5d6878;font-size:12px;margin-top:4px">天幣＝實際餘額變化（已扣掉自動補給、傳送費）；經驗＝畫面飄出的 +EXP 加總。只計算遊戲視窗開著的時間。</div>';
+      box.querySelectorAll('[data-eh]').forEach(b => b.onclick = () => { earnH = +b.dataset.eh; paintEarn(); });
+    };
+    _si(paintEarn, 30000); paintEarn();
     const tm = _si(paint, 2000); paint();
     box.querySelector('#pcX').onclick = () => box.remove();
     box.querySelector('#pcAllMap').innerHTML += MAPS.map(n => `<option value="${n}">${n}（怪 Lv.${ZONE_LV[n]}／防 ${ZONE_AC[n]}）</option>`).join('');

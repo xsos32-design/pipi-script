@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      2.5.0
+// @version      2.5.1
 // @description  每小時重整、自動登入選角色、按 ATS 開始掛機；全程寫紀錄，每 6 小時自動匯出到「下載」資料夾
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue
@@ -185,7 +185,7 @@
   setInterval(() => {
     const a = [...document.querySelectorAll('button.mobile-ats')];
     dbg.textContent =
-      `腳本第${slot}組  步驟:${step}  重試:${retry}\n` +
+      `腳本 v${GM_info.script.version} 第${slot}組  步驟:${step}  重試:${retry}\n` +
       `狩獵待機:${leaf(/狩獵待機/) ? '有' : '無'}  自動狩獵中:${leaf(/自動狩獵中/) ? '有' : '無'}\n` +
       `ATS按鈕:${a.map(b => `${visible(b) ? '顯示' : '隱藏'}:${norm(b)}:running=${b.dataset.running}`).join(' | ') || '找不到'}\n` +
       `戰報:${contTries} 離線提醒:${offTries} ATS:${atsTries}  下次重整:${new Date(due).toLocaleTimeString()}`;
@@ -442,6 +442,12 @@
     draw(); document.documentElement.appendChild(box);
   }
   GM_registerMenuCommand('📊 掛機統計', showStats);
+  // 畫面左上直接放一顆「📊 統計」按鈕（不用找 Tampermonkey 選單）
+  const sb = document.createElement('button');
+  sb.textContent = '📊 統計';
+  sb.style.cssText = 'position:fixed;left:4px;top:84px;z-index:2147483647;padding:4px 10px;background:#ffc53d;color:#000;border:0;font:bold 13px "Microsoft JhengHei",sans-serif;cursor:pointer';
+  sb.onclick = showStats;
+  document.documentElement.appendChild(sb);
 
   // ════════ 定時重整 ════════
   const jitter = (+slot - 1) * 60 * 1000;

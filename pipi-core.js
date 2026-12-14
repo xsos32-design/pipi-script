@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.20.0';
+const CORE_VERSION = '2.20.1';
 (function () {
   'use strict';
 
@@ -398,14 +398,8 @@ const CORE_VERSION = '2.20.0';
     GM_setValue(SKEY, ST); stDirty = false;
   }, 15000);
   // 線上：撿到的東西、金幣、經驗、死亡（看聊天框的新訊息和經驗飄字）
-  const seen = new WeakSet();
-  new MutationObserver(ms => {
-    for (const m of ms) for (const n of m.addedNodes) {
-      if (!(n instanceof HTMLElement) || seen.has(n)) continue;
-      seen.add(n);
-      if (n.classList.contains('er-exp-float')) { const v = parseFloat((n.textContent || '').replace(/[^\d.]/g, '')); if (v) ev('exp', '線上', v); continue; }
-      if (!n.classList.contains('mobile-work-line')) continue;
-      const t = (n.innerText || '').replace(/^\d{1,2}:\d{2}:\d{2}\s*/, '').trim();
+  function handleLine(n) {
+      const t = (n.innerText || n.textContent || '').replace(/^\d{1,2}:\d{2}:\d{2}\s*/, '').trim();
       const cat = n.dataset.category;
       if ((cat === '戰鬥' || cat === '掉落') && typeof feedPush === 'function') feedPush(cat, t);
       let g;
@@ -414,6 +408,15 @@ const CORE_VERSION = '2.20.0';
           (g = t.match(/^()(?:你)?(?:撿起|撿到|獲得|得到)了?\s*[「【]?(.+?)[」】]?(?:\s*[(（×x]\s*(\d[\d,]*)\s*[)）]?)?$/)))) {
         if (/金幣|天幣/.test(g[2])) ev('gold', g[2], num(g[3]) || 1); else ev('loot', g[2], num(g[3]) || 1);
       } else if (/你死了|死亡了|被.+(殺死|擊殺|擊倒)|已經死亡/.test(t) && !/怪物|寵物/.test(t)) ev('death', t.slice(0, 40), 1);
+  }
+  const seen = new WeakSet();
+  new MutationObserver(ms => {
+    for (const m of ms) for (const n of m.addedNodes) {
+      if (!(n instanceof HTMLElement) || seen.has(n)) continue;
+      seen.add(n);
+      if (n.classList.contains('er-exp-float')) { const v = parseFloat((n.textContent || '').replace(/[^\d.]/g, '')); if (v) ev('exp', '線上', v); continue; }
+      if (!n.classList.contains('mobile-work-line')) continue;
+      _st(() => { try { handleLine(n); } catch (e) {} }, 250);   // 遊戲先插入空白列再填字，晚一點再讀
     }
   }).observe(document.documentElement, { childList: true, subtree: true });
   // 死亡時會出現「死亡返回村莊」

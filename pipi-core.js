@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.18.0';
+const CORE_VERSION = '2.19.0';
 (function () {
   'use strict';
 
@@ -872,6 +872,50 @@ const CORE_VERSION = '2.18.0';
     const t = [...cats.querySelectorAll('button')].find(x => (x.innerText || '').trim() === '自動販賣'); if (t) t.click();
     document.getElementById('pipiMenu').style.display = 'none';
   }
+  // ════════ 標準自動補給（每個帳號都一樣）：[物品, 低於, 補到] ════════
+  const SUPPLY = [['紅色藥水', 5, 20], ['銀箭', 100, 500], ['肉', 5, 20], ['強化綠色藥水', 5, 5]];
+  const SUPPLY_VER = 'v1:' + JSON.stringify(SUPPLY);
+  let supplyBusy = false;
+  async function applySupply(manual) {
+    if (supplyBusy) return; supplyBusy = true;
+    const wait = ms => new Promise(r => _st(r, ms)), out = [];
+    try {
+      closePopups(); await wait(400);
+      const b = [...document.querySelectorAll('button')].find(x => visible(x) && /掛機設定/.test(x.innerText || '')); if (!b) throw new Error('找不到「掛機設定」');
+      b.click(); await wait(1200);
+      const cats = document.querySelector('.er-rs-cats'); if (!cats) throw new Error('掛機設定沒打開');
+      [...cats.querySelectorAll('button')].find(x => (x.innerText || '').trim() === '自動補給').click(); await wait(900);
+      let R = cats; while (R && !/剩餘時間/.test(R.innerText || '')) R = R.parentElement; if (!R) throw new Error('找不到補給面板');
+      const rows = () => { const m = {}; [...R.querySelectorAll('button')].filter(x => (x.innerText || '').trim() === '移除').forEach(rm => {
+        let r = rm; for (let i = 0; i < 6 && r && r.querySelectorAll('input:not([type=checkbox])').length < 2; i++) r = r.parentElement;
+        if (!r || r.querySelectorAll('input:not([type=checkbox])').length !== 2) return;
+        for (const [name] of SUPPLY) if ([...r.querySelectorAll('*')].some(e => e.children.length === 0 && (e.textContent || '').trim() === name)) m[name] = r; }); return m; };
+      const master = [...R.querySelectorAll('input[type=checkbox]')].find(visible); if (master && !master.checked) { master.click(); out.push('開啟原地自動補給'); await wait(300); }
+      for (const [name, lo, hi] of SUPPLY) {
+        let r = rows()[name];
+        if (!r) {   // 清單裡沒有 → 從「新增物品」加進來
+          const add = [...R.querySelectorAll('button')].find(x => visible(x) && /^(新增物品|＋新增)$/.test((x.innerText || '').trim())); if (add) { add.click(); await wait(900); }
+          const pick = [...R.querySelectorAll('button,li,div')].find(x => visible(x) && new RegExp('^' + name + '\\s*｜').test((x.innerText || '').trim()) && ![...x.children].some(c => new RegExp('^' + name + '\\s*｜').test((c.innerText || '').trim())));
+          if (pick) { pick.click(); await wait(900); }
+          const back = [...R.querySelectorAll('button')].find(x => visible(x) && (x.innerText || '').trim() === '補貨清單'); if (back) { back.click(); await wait(700); }
+          r = rows()[name];
+          if (!r) { out.push(`✗ ${name}：加不進清單`); continue; }
+        }
+        const [a, z] = r.querySelectorAll('input:not([type=checkbox])');
+        if (+a.value !== lo) { setVal(a, String(lo)); a.dispatchEvent(new Event('blur', { bubbles: true })); await wait(250); }
+        if (+z.value !== hi) { setVal(z, String(hi)); z.dispatchEvent(new Event('blur', { bubbles: true })); await wait(250); }
+        out.push(`${+a.value === lo && +z.value === hi ? '✓' : '✗'} ${name} ${a.value}→${z.value}`);
+      }
+      const ok = out.every(t => !t.startsWith('✗'));
+      if (ok) GM_setValue('supply' + slot, SUPPLY_VER);
+      log('🧺 標準補給：' + out.join('、'));
+      if (manual) alert('標準補給\n' + out.join('\n')); else closePopups();
+    } catch (e) { log('⚠ 標準補給沒套用：' + e.message); if (manual) alert('沒套用：' + e.message); }
+    supplyBusy = false;
+  }
+  // 每個帳號開始掛機後自動套用一次（設定改過版本才會再套）
+  setInterval(() => { if (step === 'done' && GM_getValue('supply' + slot, '') !== SUPPLY_VER && Date.now() - (applySupply.last || 0) > 30 * 60000) { applySupply.last = Date.now(); applySupply(false); } }, 45000);
+
   // 把散在畫面上的按鈕全部收進 ☰ 選單
   {
     const menu = document.getElementById('pipiMenu');
@@ -881,7 +925,8 @@ const CORE_VERSION = '2.18.0';
     const cbtn = document.getElementById('pipiConBtn');
     const tabBtn = document.createElement('button'); tabBtn.textContent = '🖥 中控開成獨立分頁';
     tabBtn.style.cssText = sellBtn.style.cssText; tabBtn.onclick = () => window.open('https://pipilineage.com/?pipiConsole=1', 'pipiConsole');
-    for (const el of [cbtn, tabBtn, sb, sellBtn, dbg]) { if (!el) continue; el.style.position = 'static'; el.style.borderRadius = '8px'; menu.appendChild(el); }
+    const supBtn = document.createElement('button'); supBtn.textContent = '🧺 套用標準補給（這個帳號）'; supBtn.style.cssText = sellBtn.style.cssText; supBtn.onclick = () => { menu.style.display = 'none'; applySupply(true); };
+    for (const el of [cbtn, tabBtn, sb, sellBtn, supBtn, dbg]) { if (!el) continue; el.style.position = 'static'; el.style.borderRadius = '8px'; menu.appendChild(el); }
     if (cbtn) { const f = cbtn.onclick; cbtn.onclick = () => { menu.style.display = 'none'; f(); }; }
   }
   if (CONSOLE_ONLY) { document.title = '🎮 皮皮中控'; _si(() => { if (document.title !== '🎮 皮皮中控') document.title = '🎮 皮皮中控'; }, 3000); showConsole(); const x = document.querySelector('#pcX'); if (x) x.style.display = 'none'; }

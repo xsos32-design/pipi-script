@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      2.7.1
+// @version      2.8.0
 // @description  每小時重整、自動登入選角色、按 ATS 開始掛機；全程寫紀錄，每 6 小時自動匯出到「下載」資料夾
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue
@@ -132,8 +132,23 @@
     return;
   }
 
-  const tag = `[${slot}] `;
-  setInterval(() => { if (!document.title.startsWith(tag)) document.title = tag + document.title; }, 3000);
+  // 分頁標題顯示狀態：✅掛機中 ⏳登入中 🏠村莊 ❌卡住
+  let stepRef = () => 'login';
+  const stateOf = () => {
+    const st = stepRef();
+    if (leaf && leaf(/安全區休息中/)) return '🏠村莊';
+    if (st === 'done') return (leaf && leaf(/狩獵待機/)) ? '⚠待機' : '✅掛機';
+    if (st === 'fail') return '❌卡住';
+    return '⏳登入';
+  };
+  setInterval(() => {
+    const s0 = stateOf();
+    const base = document.title.replace(/^\[\d\][^\s]*\s+(?:⚠村莊\s+)?/, '');
+    const want = `[${slot}]${s0} `;
+    if (!document.title.startsWith(want)) document.title = want + base;
+    // 心跳：寫進共用儲存，任何一個視窗的統計面板都看得到 5 組狀態
+    try { const hb = GM_getValue('hb', {}); hb[slot] = [Date.now(), s0]; GM_setValue('hb', hb); } catch (e) {}
+  }, 5000);
 
   // ════════ 工具 ════════
   function setVal(el, v) {
@@ -174,6 +189,7 @@
   // ════════ 流程 ════════
   let gameAt = 0, atsAt = 0, startAt = 0, atsTries = 0, contTries = 0, offTries = 0, discAt = 0, townLogged = false, townAt = 0, townTries = 0, destAt = 0, tpIdx = 0;
   let step = 'login', charClicked = 0, lastStep = '';
+  stepRef = () => step;
   const started = Date.now();
   const retry = +(sessionStorage.getItem('pipiRetry') || 0);
   log(`🔄 頁面載入（${retry ? '第' + retry + '次重試' : '定時重整'}）`);
@@ -228,7 +244,6 @@
       // 在村莊（安全區），ATS 按鈕不會出現 → 記下來並在標題標示
       if (step === 'game' && leaf(/安全區休息中/) && Date.now() - gameAt > 15000) {
         if (!townLogged) { townLogged = true; log('🏠 角色在村莊（安全區休息中），找傳送師回「' + HUNT_MAP + '」'); }
-        if (!document.title.includes('村莊')) document.title = `[${slot}] ⚠村莊 ` + document.title.replace(/^\[\d\] /, '');
         if (Date.now() - townAt < 2500) return;          // 每步之間等一下
         townAt = Date.now();
         if (townTries >= 12) { giveUp('在村莊找不到傳送到「' + HUNT_MAP + '」的選項'); return; }
@@ -449,6 +464,7 @@
       const all = {}; R.forEach(r => Object.entries(r.loot).forEach(([k, v]) => all[k] = (all[k] || 0) + v));
       const cell = 'padding:4px 8px;border-bottom:1px solid #1b2431;text-align:right';
       box.innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">📊 掛機統計</b>${P.map((p, i) => `<button data-p="${i}" style="padding:4px 10px;background:${i === pi ? '#ffc53d' : '#1b2431'};color:${i === pi ? '#000' : '#e8edf3'};border:0;cursor:pointer">${p[0]}</button>`).join('')}<button id="pipiX" style="margin-left:auto;padding:4px 12px;background:#b00020;color:#fff;border:0;cursor:pointer">關閉</button></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${[1, 2, 3, 4, 5].map(i => { const h = (GM_getValue('hb', {}) || {})[i]; const age = h ? Math.round((Date.now() - h[0]) / 60000) : null; const st = !h ? '無資料' : age > 5 ? '❓' + age + '分鐘沒回報' : h[1]; const ok = h && age <= 5 && /✅/.test(h[1]); return `<div style="padding:6px 10px;border:1px solid ${ok ? '#49e3a3' : '#ff4d7d'};color:${ok ? '#49e3a3' : '#ff4d7d'}">${i}. ${DEFAULTS[i - 1][1]}<br><b>${st}</b></div>`; }).join('')}</div>
       <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr style="color:#8b94a1"><td style="padding:4px 8px">角色</td><td style="${cell}">等級（期間）</td><td style="${cell}">線上經驗</td><td style="${cell}">離線經驗</td><td style="${cell}">獲得金幣</td><td style="${cell}">離線天幣</td><td style="${cell}">天幣餘額變化</td><td style="${cell}">離線ATS</td><td style="${cell}">死亡</td><td style="${cell}">5秒最多掉血</td><td style="${cell}">最低HP%</td><td style="${cell}">最低MP%</td></tr>
       ${R.map(r => `<tr><td style="padding:4px 8px;border-bottom:1px solid #1b2431">${r.name}</td><td style="${cell}">${r.first ? `Lv.${r.first[1]} ${r.first[2]}% → Lv.${r.last[1]} ${r.last[2]}%` : '—'}</td><td style="${cell}">${f(r.expOn)}</td><td style="${cell}">${f(r.expOff)}</td><td style="${cell}">${f(r.goldPick)}</td><td style="${cell}">${f(r.offGold)}</td><td style="${cell};color:${r.first && r.last[3] - r.first[3] < 0 ? '#ff4d7d' : '#49e3a3'}">${r.first ? (r.last[3] - r.first[3] >= 0 ? '+' : '') + f(r.last[3] - r.first[3]) : '—'}</td><td style="${cell}">${Math.floor(r.ats / 60)}h${r.ats % 60}m</td><td style="${cell};color:${r.deaths ? '#ff4d7d' : 'inherit'}">${r.deaths}</td><td style="${cell}">${r.dmg ? r.dmg.max5 + ' / ' + r.dmg.maxHP : '—'}</td><td style="${cell}">${r.dmg ? r.dmg.low + '%' : '—'}</td><td style="${cell}">${r.dmg ? r.dmg.lowMP + '%' : '—'}</td></tr>`).join('')}
       <tr style="color:#ffc53d"><td style="padding:4px 8px">合計</td><td style="${cell}"></td><td style="${cell}">${f(R.reduce((a, r) => a + r.expOn, 0))}</td><td style="${cell}">${f(R.reduce((a, r) => a + r.expOff, 0))}</td><td style="${cell}">${f(R.reduce((a, r) => a + r.goldPick, 0))}</td><td style="${cell}">${f(R.reduce((a, r) => a + r.offGold, 0))}</td><td style="${cell}"></td><td style="${cell}"></td><td style="${cell}">${R.reduce((a, r) => a + r.deaths, 0)}</td></tr></table>
@@ -466,6 +482,11 @@
   sb.textContent = '📊 統計';
   sb.style.cssText = 'position:fixed;left:4px;top:84px;z-index:2147483647;padding:4px 10px;background:#ffc53d;color:#000;border:0;font:bold 13px "Microsoft JhengHei",sans-serif;cursor:pointer';
   sb.onclick = showStats;
+  setInterval(() => {
+    const hb = GM_getValue('hb', {}) || {}; let ok = 0;
+    for (let i = 1; i <= SLOTS; i++) { const h = hb[i]; if (h && Date.now() - h[0] < 5 * 60000 && /✅/.test(h[1])) ok++; }
+    sb.textContent = `📊 ${ok}/${SLOTS} 掛機中`; sb.style.background = ok === SLOTS ? '#49e3a3' : '#ff4d7d';
+  }, 5000);
   document.documentElement.appendChild(sb);
 
   // ════════ 自動關「小提醒」（開通帳號廣告）════════

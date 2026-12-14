@@ -1,12 +1,14 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      2.8.0
+// @version      2.9.0
 // @description  每小時重整、自動登入選角色、按 ATS 開始掛機；全程寫紀錄，每 6 小時自動匯出到「下載」資料夾
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
+// @grant        GM_xmlhttpRequest
+// @connect      ntfy.sh
 // @run-at       document-idle
 // @updateURL    https://raw.githubusercontent.com/xsos32-design/pipi-script/main/pipi-autologin.user.js
 // @downloadURL  https://raw.githubusercontent.com/xsos32-design/pipi-script/main/pipi-autologin.user.js
@@ -470,7 +472,7 @@
       <tr style="color:#ffc53d"><td style="padding:4px 8px">合計</td><td style="${cell}"></td><td style="${cell}">${f(R.reduce((a, r) => a + r.expOn, 0))}</td><td style="${cell}">${f(R.reduce((a, r) => a + r.expOff, 0))}</td><td style="${cell}">${f(R.reduce((a, r) => a + r.goldPick, 0))}</td><td style="${cell}">${f(R.reduce((a, r) => a + r.offGold, 0))}</td><td style="${cell}"></td><td style="${cell}"></td><td style="${cell}">${R.reduce((a, r) => a + r.deaths, 0)}</td></tr></table>
       <h3 style="color:#ffc53d;margin:14px 0 4px">🎁 戰利品（5 組合計，數量多→少）</h3><div style="columns:3 180px">${Object.entries(all).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div>${k} <b style="color:#49e3a3">×${f(v)}</b></div>`).join('') || '（還沒有資料）'}</div>
       <h3 style="color:#ffc53d;margin:14px 0 4px">🧪 用掉的消耗品（離線戰報）</h3>${R.map(r => Object.keys(r.used).length ? `<div><b>${r.name}</b>：${Object.entries(r.used).map(([k, v]) => k + ' ' + f(v)).join('、')}</div>` : '').join('') || '（還沒有資料）'}
-      <p style="color:#8b94a1;font-size:12px">線上經驗＝畫面飄出的 +EXP 加總；離線經驗／天幣／消耗品＝每次重新登入時「你離開的這段時間」戰報；獲得金幣、戰利品＝聊天框「掉落」訊息（直接進背包的「給你 X」和撿起來的都算）。等級和天幣每 3 分鐘記一次。統計從安裝 v2.5.0 之後開始累積。</p>`;
+      <p style="color:#ffc53d">📱 手機通知：手機裝 ntfy App，訂閱主題 <b style="user-select:all">${TOPIC}</b>（或手機瀏覽器開 https://ntfy.sh/${TOPIC} ）。某一組異常超過 10 分鐘、以及恢復時都會通知。</p><p style="color:#8b94a1;font-size:12px">線上經驗＝畫面飄出的 +EXP 加總；離線經驗／天幣／消耗品＝每次重新登入時「你離開的這段時間」戰報；獲得金幣、戰利品＝聊天框「掉落」訊息（直接進背包的「給你 X」和撿起來的都算）。等級和天幣每 3 分鐘記一次。統計從安裝 v2.5.0 之後開始累積。</p>`;
       box.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { pi = +b.dataset.p; draw(); });
       box.querySelector('#pipiX').onclick = () => box.remove();
     };
@@ -501,6 +503,41 @@
       box.style.display = 'none';            // 按不到就直接藏起來
     }
   }, 2000);
+
+  // ════════ 手機通知（ntfy，免費、免註冊）════════
+  let TOPIC = GM_getValue('ntfyTopic', '');
+  if (!TOPIC) { TOPIC = 'pipi-' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 8); GM_setValue('ntfyTopic', TOPIC); }
+  function notify(title, msg, prio) {
+    try {
+      GM_xmlhttpRequest({ method: 'POST', url: 'https://ntfy.sh/', headers: { 'Content-Type': 'application/json' },
+        data: JSON.stringify({ topic: TOPIC, title, message: msg, priority: prio || 3, tags: [prio >= 4 ? 'warning' : 'white_check_mark'] }) });
+    } catch (e) { console.warn('[pipi] 通知失敗', e); }
+  }
+  GM_registerMenuCommand('📱 測試手機通知', () => { notify('皮皮天堂 測試通知', '收到這則就代表手機通知設定成功', 3); alert('已送出，請看手機'); });
+  // 由「目前還活著、編號最小」的視窗負責檢查並發通知，避免 5 個視窗重複發
+  setInterval(() => {
+    const hb = GM_getValue('hb', {}) || {}, now = Date.now();
+    const alive = Object.keys(hb).filter(k => now - hb[k][0] < 2 * 60000).map(Number).sort((a, b) => a - b);
+    if (alive[0] !== +slot) return;
+    const al = GM_getValue('alerts', {}) || {};
+    for (let i = 1; i <= SLOTS; i++) {
+      const h = hb[i], age = h ? now - h[0] : Infinity;
+      const st = !h ? '無資料' : age > 5 * 60000 ? `${Math.round(age / 60000)} 分鐘沒回報` : h[1];
+      const ok = h && age <= 5 * 60000 && /✅/.test(h[1]);
+      const a = al[i] || (al[i] = { badSince: 0, sent: false });
+      if (ok) {
+        if (a.sent) notify(`✅ 第${i}組 ${DEFAULTS[i - 1][1]} 恢復掛機`, '已自動恢復正常', 3);
+        al[i] = { badSince: 0, sent: false };
+      } else {
+        if (!a.badSince) a.badSince = now;
+        if (!a.sent && now - a.badSince > 10 * 60000) {
+          notify(`⚠ 第${i}組 ${DEFAULTS[i - 1][1]} 異常`, `狀態：${st}，已持續 ${Math.round((now - a.badSince) / 60000)} 分鐘。腳本會繼續自動重試；如果一直沒恢復，回到電腦點那個視窗的 ⟳。`, 4);
+          a.sent = true;
+        }
+      }
+    }
+    GM_setValue('alerts', al);
+  }, 60 * 1000);
 
   // ════════ 定時重整 ════════
   const jitter = (+slot - 1) * 60 * 1000;

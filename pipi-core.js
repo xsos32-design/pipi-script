@@ -1,31 +1,50 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.14.0';
+const CORE_VERSION = '2.15.0';
 (function () {
   'use strict';
 
-  // ════════ 全部停止／開啟（5 個視窗共用一個開關）════════
+  // ════════ 全部停止／開啟（5 個視窗共用）════════
+  // paused: false＝正常｜'script'＝停止腳本（遊戲 ATS 照跑）｜'hunt'＝停止掛機（連遊戲 ATS 也停，方便手動調整角色）
+  const _si = window.setInterval.bind(window), _st = window.setTimeout.bind(window);
+  let PAUSE = GM_getValue('paused', false) || false; if (PAUSE === true) PAUSE = 'script';
+  const setInterval = (fn, ms) => _si(() => { if (!PAUSE) return fn(); }, ms);   // 停止時所有定時工作都不做事（不用重整頁面）
+  const setTimeout = (fn, ms) => _st(() => { if (!PAUSE) return fn(); }, ms);
   {
-    const paused = !!GM_getValue('paused', false);
-    const btn = document.createElement('button');
-    btn.textContent = paused ? '▶ 全部開啟腳本' : '⏸ 全部停止腳本';
-    btn.style.cssText = 'position:fixed;left:4px;top:calc(60px + env(safe-area-inset-top,0px));z-index:2147483647;padding:6px 10px;border-radius:8px;border:0;font:bold 13px sans-serif;cursor:pointer;color:#fff;background:' + (paused ? '#1f8f3a' : '#9b1c1c');
-    btn.onclick = () => {
-      const p = !GM_getValue('paused', false);
-      if (p && !confirm('全部 5 個視窗都停止腳本？（不會再自動重整、登入、按 ATS；遊戲本身的 ATS 照常）')) return;
-      GM_setValue('paused', p); location.reload();
+    const root = document.body || document.documentElement;
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;left:4px;top:calc(60px + env(safe-area-inset-top,0px));z-index:2147483647;display:flex;gap:4px';
+    const tag = document.createElement('div');
+    tag.style.cssText = 'position:fixed;left:0;right:0;top:0;padding-top:env(safe-area-inset-top,0px);z-index:2147483646;background:rgba(155,28,28,.9);color:#fff;font:bold 13px sans-serif;text-align:center;pointer-events:none;display:none';
+    root.appendChild(wrap); root.appendChild(tag);
+    const mk = (txt, bg, fn) => { const b = document.createElement('button'); b.textContent = txt; b.style.cssText = 'padding:6px 10px;border-radius:8px;border:0;font:bold 13px sans-serif;cursor:pointer;color:#fff;background:' + bg; b.onclick = fn; wrap.appendChild(b); };
+    const stopAts = () => { let n = 0; const t = _si(() => {   // 按遊戲右下的「停止」把 ATS 停掉
+      const b = [...document.querySelectorAll('button.mobile-ats')].find(x => x.getClientRects().length && (/^停止$/.test((x.innerText || '').trim()) || x.dataset.running === 'true'));
+      if (b) { b.click(); clearInterval(t); } else if (++n > 5) clearInterval(t);
+    }, 1000); };
+    const paint = () => {
+      wrap.innerHTML = '';
+      if (PAUSE) {
+        mk('▶ 全部開啟（腳本＋掛機）', '#1f8f3a', () => { GM_setValue('paused', false); });
+        tag.textContent = PAUSE === 'hunt' ? '⏹ 已全部停止掛機（ATS 已停、腳本不動作，可以手動調整角色）' : '⏸ 已全部停止腳本（遊戲 ATS 照常，腳本不動作）';
+        tag.style.display = '';
+      } else {
+        mk('⏸ 停止腳本', '#9b1c1c', () => { GM_setValue('paused', 'script'); });
+        mk('⏹ 停止掛機', '#7a3b00', () => { GM_setValue('paused', 'hunt'); });
+        tag.style.display = 'none';
+      }
     };
-    (document.body || document.documentElement).appendChild(btn);
-    GM_registerMenuCommand(paused ? '▶ 全部開啟腳本' : '⏸ 全部停止腳本', () => btn.onclick());
-    // 別的視窗按了開關 → 這個視窗 5 秒內跟著切換
-    setInterval(() => { if (!!GM_getValue('paused', false) !== paused) location.reload(); }, 5000);
-    if (paused) {
-      const tag = document.createElement('div');
-      tag.textContent = '⏸ 皮皮腳本已全部停止（按左上綠色按鈕開啟）';
-      tag.style.cssText = 'position:fixed;left:0;right:0;top:0;padding-top:env(safe-area-inset-top,0px);z-index:2147483646;background:rgba(155,28,28,.9);color:#fff;font:bold 13px sans-serif;text-align:center;pointer-events:none';
-      (document.body || document.documentElement).appendChild(tag);
-      document.title = document.title.replace(/^\[\d\][^\s]*\s+/, '') ;
-      return;
-    }
+    paint();
+    const loadedPaused = !!PAUSE;
+    // 任何一個視窗按了 → 全部視窗 2 秒內跟著切換
+    _si(() => {
+      let v = GM_getValue('paused', false) || false; if (v === true) v = 'script';
+      if (v === PAUSE) return;
+      const was = PAUSE; PAUSE = v;
+      if (!v) { sessionStorage.setItem('pipiRetry', '0'); location.reload(); return; }   // 開啟：重整，從頭跑登入／ATS／寵物流程
+      if (v === 'hunt' && was !== 'hunt') stopAts();
+      paint();
+    }, 2000);
+    if (loadedPaused) return;   // 停止狀態下開的頁面：腳本完全不啟動
   }
 
   // 密碼不寫在腳本裡：請用 Tampermonkey 選單「🔑 設定共用密碼」輸入一次（存在你自己的瀏覽器，更新腳本不會洗掉）

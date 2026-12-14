@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.15.0';
+const CORE_VERSION = '2.16.0';
 (function () {
   'use strict';
 
@@ -12,10 +12,21 @@ const CORE_VERSION = '2.15.0';
   {
     const root = document.body || document.documentElement;
     const wrap = document.createElement('div');
-    wrap.style.cssText = 'position:fixed;left:4px;top:calc(60px + env(safe-area-inset-top,0px));z-index:2147483647;display:flex;gap:4px';
+    wrap.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap';
+    // 所有按鈕收進一顆小小的「☰」，平常不擋遊戲畫面
+    const mb = document.createElement('button'); mb.id = 'pipiMB'; mb.textContent = '☰';
+    mb.style.cssText = 'position:fixed;left:2px;top:calc(2px + env(safe-area-inset-top,0px));z-index:2147483647;padding:3px 8px;border-radius:8px;border:0;font:bold 12px sans-serif;cursor:pointer;color:#fff;background:#333;opacity:.8';
+    const menu = document.createElement('div'); menu.id = 'pipiMenu';
+    menu.style.cssText = 'position:fixed;left:2px;top:calc(28px + env(safe-area-inset-top,0px));z-index:2147483647;display:none;flex-direction:column;align-items:flex-start;gap:6px;padding:8px;border-radius:10px;background:rgba(11,15,20,.95);border:1px solid #33435a;max-width:92vw';
+    mb.onclick = () => { menu.style.display = menu.style.display === 'none' ? 'flex' : 'none'; };
+    root.appendChild(mb); root.appendChild(menu); menu.appendChild(wrap);
+    _si(() => {   // ☰ 上直接顯示幾組在掛機
+      try { const hb = GM_getValue('hb', {}) || {}, now = Date.now(); const ok = Object.keys(hb).filter(k => now - hb[k][0] < 60000 && /✅/.test(hb[k][1])).length;
+        mb.textContent = PAUSE ? '☰ ⏸' : `☰ ${ok}/5`; mb.style.background = PAUSE ? '#9b1c1c' : ok >= 5 ? '#1f8f3a' : '#b35c00'; } catch (e) {}
+    }, 4000);
     const tag = document.createElement('div');
     tag.style.cssText = 'position:fixed;left:0;right:0;top:0;padding-top:env(safe-area-inset-top,0px);z-index:2147483646;background:rgba(155,28,28,.9);color:#fff;font:bold 13px sans-serif;text-align:center;pointer-events:none;display:none';
-    root.appendChild(wrap); root.appendChild(tag);
+    root.appendChild(tag);
     const mk = (txt, bg, fn) => { const b = document.createElement('button'); b.textContent = txt; b.style.cssText = 'padding:6px 10px;border-radius:8px;border:0;font:bold 13px sans-serif;cursor:pointer;color:#fff;background:' + bg; b.onclick = fn; wrap.appendChild(b); };
     const stopAts = () => { let n = 0; const t = _si(() => {   // 按遊戲右下的「停止」把 ATS 停掉
       const b = [...document.querySelectorAll('button.mobile-ats')].find(x => x.getClientRects().length && (/^停止$/.test((x.innerText || '').trim()) || x.dataset.running === 'true'));
@@ -724,7 +735,7 @@ const CORE_VERSION = '2.15.0';
     let box = document.getElementById('pipiCon'); if (box) { box.remove(); return; }
     box = document.createElement('div'); box.id = 'pipiCon';
     box.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:#0b0f14;color:#e8edf3;font:13px/1.5 "Microsoft JhengHei",sans-serif;overflow:auto;padding:calc(10px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))';
-    box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="color:#ffc53d;font-size:18px">🎮 掛機控制台</b><span id="pcClock" style="color:#8b94a1"></span><button id="pcX" style="margin-left:auto;padding:6px 14px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div id="pcGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px"></div>';
+    box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">🎮 掛機控制台</b><span id="pcClock" style="color:#8b94a1"></span><b id="pcGold" style="color:#ffc53d"></b><button id="pcS1" style="padding:6px 10px;background:#9b1c1c;color:#fff;border:0;border-radius:6px;cursor:pointer">⏸ 停止腳本</button><button id="pcS2" style="padding:6px 10px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">⏹ 停止掛機</button><button id="pcX" style="margin-left:auto;padding:6px 14px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div id="pcGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px"></div>';
     document.documentElement.appendChild(box);
     const grid = box.querySelector('#pcGrid'), sel = {};
     const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -743,6 +754,7 @@ const CORE_VERSION = '2.15.0';
     const paint = () => {
       if (!box.isConnected) { clearInterval(tm); return; }
       const now = Date.now(); box.querySelector('#pcClock').textContent = new Date().toLocaleTimeString();
+      { let g = 0; for (let i = 1; i <= SLOTS; i++) g += num((GM_getValue('st' + i, {}) || {}).gold); box.querySelector('#pcGold').textContent = '💰 5 組合計 ' + g.toLocaleString(); }
       for (let i = 1; i <= SLOTS; i++) {
         const st = GM_getValue('st' + i, null), c = sel[i], age = st ? now - st.t : Infinity, live = age < 20000;
         const state = !st ? '無資料' : !live ? `⚫ ${Math.round(age / 60000)} 分鐘沒回報` : st.state;
@@ -757,10 +769,12 @@ const CORE_VERSION = '2.15.0';
     };
     const tm = setInterval(paint, 2000); paint();
     box.querySelector('#pcX').onclick = () => box.remove();
+    box.querySelector('#pcS1').onclick = () => GM_setValue('paused', 'script');
+    box.querySelector('#pcS2').onclick = () => GM_setValue('paused', 'hunt');
   }
   GM_registerMenuCommand('🎮 掛機控制台', showConsole);
   {
-    const cb = document.createElement('button'); cb.textContent = '🎮 控制台';
+    const cb = document.createElement('button'); cb.id = 'pipiConBtn'; cb.textContent = '🎮 控制台';
     cb.style.cssText = 'position:fixed;left:4px;top:calc(30px + env(safe-area-inset-top,0px));z-index:2147483644;padding:6px 10px;border-radius:8px;border:0;font:bold 13px sans-serif;cursor:pointer;color:#000;background:#ffc53d';
     cb.onclick = showConsole; document.documentElement.appendChild(cb);
   }
@@ -819,5 +833,25 @@ const CORE_VERSION = '2.15.0';
         log('📄 自動匯出紀錄');
       }
     }, 60 * 1000);
+  }
+  // ════════ 快速打開「自動販賣」清單（賣出無法恢復，所以加入／刪除的最後確認仍由你在遊戲畫面上按）════════
+  async function openSell() {
+    const wait = ms => new Promise(r => _st(r, ms));
+    closePopups(); await wait(400);
+    const b = [...document.querySelectorAll('button')].find(x => visible(x) && /掛機設定/.test(x.innerText || '')); if (!b) return;
+    b.click(); await wait(1200);
+    const cats = document.querySelector('.er-rs-cats'); if (!cats) return;
+    const t = [...cats.querySelectorAll('button')].find(x => (x.innerText || '').trim() === '自動販賣'); if (t) t.click();
+    document.getElementById('pipiMenu').style.display = 'none';
+  }
+  // 把散在畫面上的按鈕全部收進 ☰ 選單
+  {
+    const menu = document.getElementById('pipiMenu');
+    const sellBtn = document.createElement('button'); sellBtn.textContent = '🛒 販賣清單（增加／刪除）';
+    sellBtn.style.cssText = 'padding:6px 10px;border-radius:8px;border:0;font:bold 13px sans-serif;cursor:pointer;color:#fff;background:#375a9e';
+    sellBtn.onclick = openSell;
+    const cbtn = document.getElementById('pipiConBtn');
+    for (const el of [cbtn, sb, sellBtn, dbg]) { if (!el) continue; el.style.position = 'static'; el.style.borderRadius = '8px'; menu.appendChild(el); }
+    if (cbtn) { const f = cbtn.onclick; cbtn.onclick = () => { menu.style.display = 'none'; f(); }; }
   }
 })();

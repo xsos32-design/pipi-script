@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.43.1';
+const CORE_VERSION = '2.43.2';
 (function () {
   'use strict';
 
@@ -1049,6 +1049,11 @@ const CORE_VERSION = '2.43.1';
   function ruiSnap(msg) {
     ruiEls = []; const out = []; let title = '主畫面';
     const all = ruiAll(), news = ruiBase ? all.filter(e => !ruiBase.has(e) && !ruiSig.has(ruiSigOf(e)) && !/^靠近 /.test(e.getAttribute('aria-label') || cfgTxt(e)) && !/er-drop-monster-link|er-announcement-monster|monster-card/.test(e.className || '')) : [];
+    const modal = [...document.querySelectorAll('dialog[open]')].filter(d => visible(d) && !d.closest(RUI_SKIP)).pop();
+    if (modal && ruiBase) {   // 遊戲跳出確認框：底下的東西這時都按不到，只顯示這個框
+      out.push({ t: '⚠ 遊戲跳出的確認視窗', b: 1 }, { br: 1 }); ruiWalk(modal, out);
+      GM_setValue('rui' + slot, { t: Date.now(), title: '確認視窗', items: out, msg: msg || '', home: false }); return;
+    }
     if (!news.length) { ruiBase = new Set(all); ruiSig = new Set(all.map(ruiSigOf)); all.forEach(e => { if (!e.closest('.er-companion-card') && !/er-drop-monster-link|er-announcement-monster|monster-card/.test(e.className || '')) ruiCtl(e, out); }); }
     else {
       let root = news[0].parentElement; while (root && !news.every(e => root.contains(e))) root = root.parentElement;
@@ -1057,7 +1062,7 @@ const CORE_VERSION = '2.43.1';
       else {   // 同時開了好幾層（例如設定視窗上面又跳出確認框）：一層一層抄，最上面那層排最前面，文字才不會不見
         const base = root || document.body, layers = [];
         news.forEach(e => { let x = e; while (x.parentElement && x.parentElement !== base) x = x.parentElement; if (x.parentElement === base && !layers.includes(x)) layers.push(x); });
-        if (layers.length && layers.length <= 5 && !layers.some(l => l.matches(RUI_CT))) layers.reverse().forEach((l, n) => { if (n === 0 && layers.length > 1) out.push({ t: '⚠ 最上層視窗', b: 1 }, { br: 1 }); ruiWalk(l, out); if (n === 0 && layers.length > 1) out.push({ br: 1 }, { t: '── 底下的視窗 ──', b: 1 }, { br: 1 }); });
+        if (layers.length && layers.length <= 8) layers.reverse().forEach((l, n) => { if (l.matches(RUI_CT)) { ruiCtl(l, out); return; } ruiWalk(l, out); if (n < layers.length - 1) out.push({ br: 1 }); });
         else news.forEach(e => ruiCtl(e, out));
       }
       title = '已開啟的視窗';

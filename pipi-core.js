@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.43.2';
+const CORE_VERSION = '2.43.3';
 (function () {
   'use strict';
 
@@ -1033,11 +1033,12 @@ const CORE_VERSION = '2.43.2';
     else { it.k = 'B'; if (e.getAttribute('aria-pressed') === 'true' || e.getAttribute('aria-selected') === 'true' || /(^|\s)(on|active|selected|is-active)(\s|$)/.test(e.className || '')) it.on = 1; }
     out.push(it);
   }
+  let ruiLen = false;   // 抄確認框時放寬「看不看得到」的判斷
   function ruiWalk(node, out) {
     if (out.length > 900) return;
-    if (node.nodeType === 3) { const t = node.textContent.replace(/\s+/g, ' ').trim(); if (t && node.parentElement && (visible(node.parentElement) || getComputedStyle(node.parentElement).display === 'contents')) out.push({ t: t.slice(0, 300) }); return; }
+    if (node.nodeType === 3) { const t = node.textContent.replace(/\s+/g, ' ').trim(); if (t && node.parentElement && (ruiLen || visible(node.parentElement) || getComputedStyle(node.parentElement).display === 'contents')) out.push({ t: t.slice(0, 300) }); return; }
     if (node.nodeType !== 1 || (node.closest && node.closest(RUI_SKIP))) return;
-    if (node.matches(RUI_CT)) { if (visible(node)) ruiCtl(node, out); return; }
+    if (node.matches(RUI_CT)) { if (ruiLen ? getComputedStyle(node).display !== 'none' : visible(node)) ruiCtl(node, out); return; }
     { const cs = getComputedStyle(node); if (cs.display === 'none' || cs.visibility === 'hidden' || node.hidden) return; }   // 外框只看有沒有被隱藏，不看大小：確認框的外層常常是 0×0，裡面才是浮在畫面上的內容   // display:contents 的外框沒有大小但裡面的按鈕看得到（「新增 →」就包在這種框裡）
     if (/^(SCRIPT|STYLE|SVG|IMG|CANVAS)$/i.test(node.tagName)) return;
     const blk = /^(DIV|P|LI|UL|OL|SECTION|ARTICLE|HEADER|FOOTER|H[1-6]|TR|TABLE|FORM|LABEL|DL|DT|DD|FIELDSET|NAV)$/.test(node.tagName), hd = /^(H[1-6]|B|STRONG|LEGEND|TH)$/.test(node.tagName);
@@ -1049,9 +1050,9 @@ const CORE_VERSION = '2.43.2';
   function ruiSnap(msg) {
     ruiEls = []; const out = []; let title = '主畫面';
     const all = ruiAll(), news = ruiBase ? all.filter(e => !ruiBase.has(e) && !ruiSig.has(ruiSigOf(e)) && !/^靠近 /.test(e.getAttribute('aria-label') || cfgTxt(e)) && !/er-drop-monster-link|er-announcement-monster|monster-card/.test(e.className || '')) : [];
-    const modal = [...document.querySelectorAll('dialog[open]')].filter(d => visible(d) && !d.closest(RUI_SKIP)).pop();
+    const modal = [...document.querySelectorAll('dialog[open]')].filter(d => !d.closest(RUI_SKIP) && getComputedStyle(d).display !== 'none' && d.querySelector(RUI_CT)).pop();   // 不看大小：背景視窗裡確認框量不到尺寸
     if (modal && ruiBase) {   // 遊戲跳出確認框：底下的東西這時都按不到，只顯示這個框
-      out.push({ t: '⚠ 遊戲跳出的確認視窗', b: 1 }, { br: 1 }); ruiWalk(modal, out);
+      out.push({ t: '⚠ 遊戲跳出的確認視窗', b: 1 }, { br: 1 }); ruiLen = true; try { ruiWalk(modal, out); } finally { ruiLen = false; }
       GM_setValue('rui' + slot, { t: Date.now(), title: '確認視窗', items: out, msg: msg || '', home: false }); return;
     }
     if (!news.length) { ruiBase = new Set(all); ruiSig = new Set(all.map(ruiSigOf)); all.forEach(e => { if (!e.closest('.er-companion-card') && !/er-drop-monster-link|er-announcement-monster|monster-card/.test(e.className || '')) ruiCtl(e, out); }); }
@@ -1090,6 +1091,7 @@ const CORE_VERSION = '2.43.2';
           if (c.op === 'click') { if (c.dbl) e.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); else e.click(); log(`🖥 遠端操作：按「${ruiLabel(e).slice(0, 20)}」`); }
           else if (c.op === 'set') { if (e.tagName === 'SELECT') { const o = [...e.options].find(o => o.text === c.v); if (o) { e.value = o.value; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } } else if (e.type === 'checkbox') { if (e.checked !== !!c.v) e.click(); } else { setVal(e, String(c.v)); e.dispatchEvent(new Event('blur', { bubbles: true })); if (c.enter) e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true })); } }
           await cfgWait(1100);
+          if (c.op === 'click') { const dn = document.querySelectorAll('dialog[open]').length; if (dn) msg = msg || `遊戲跳出了確認視窗（${dn}）`; }
         }
       }
       ruiSnap(msg);

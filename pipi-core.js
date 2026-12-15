@@ -1,10 +1,32 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.26.0';
+const CORE_VERSION = '2.27.0';
 (function () {
   'use strict';
 
   // ════════ 全部停止／開啟（5 個視窗共用）════════
   // paused: false＝正常｜'script'＝停止腳本（遊戲 ATS 照跑）｜'hunt'＝停止掛機（連遊戲 ATS 也停，方便手動調整角色）
+  // 背景視窗也照常跑畫面：Chrome 對被蓋住的視窗會停掉畫面更新(requestAnimationFrame)並回報「隱藏」，
+  // 遊戲因此在背景載入不完（找不到 ATS 按鈕）。這裡讓遊戲以為視窗一直看得到，並用 Worker 代替畫面更新的節拍。
+  try {
+    if (!/pipiConsole=1/.test(location.search) && !document.getElementById('pipiBgFix')) {
+      const sc = document.createElement('script'); sc.id = 'pipiBgFix';
+      sc.textContent = '(' + function () {
+        if (window.__pipiBg) return; window.__pipiBg = 1;
+        var d = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState'), real = function () { try { return d.get.call(document); } catch (e) { return 'visible'; } };
+        try { Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return 'visible'; } }); Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return false; } }); } catch (e) {}
+        var stop = function (e) { e.stopImmediatePropagation(); };
+        document.addEventListener('visibilitychange', stop, true); window.addEventListener('visibilitychange', stop, true);
+        var nraf = window.requestAnimationFrame.bind(window), ncaf = window.cancelAnimationFrame.bind(window), q = new Map(), id = 1;
+        window.requestAnimationFrame = function (cb) { var my = id++, nid = nraf(function (t) { if (q.delete(my)) cb(t); }); q.set(my, [cb, nid]); return my; };
+        window.cancelAnimationFrame = function (my) { var e = q.get(my); if (e) { q.delete(my); ncaf(e[1]); } };
+        try {
+          var w = new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},50)'], { type: 'text/javascript' })));
+          w.onmessage = function () { if (real() === 'visible' || !q.size) return; var run = Array.from(q); q.clear(); var t = performance.now(); run.forEach(function (e) { ncaf(e[1][1]); try { e[1][0](t); } catch (err) { console.error(err); } }); };
+        } catch (e) {}
+      } + ')();';
+      (document.head || document.documentElement).appendChild(sc);
+    }
+  } catch (e) {}
   // 計時器改由 Worker 代打：Chrome 會把被蓋住／背景視窗的計時器壓到一分鐘才醒一次，Worker 不受這個限制
   const _wsi = window.setInterval.bind(window), _wst = window.setTimeout.bind(window);
   const _wcb = new Map(); let _wid = 1e9, _wk = null;
@@ -932,7 +954,14 @@ const CORE_VERSION = '2.26.0';
   }
   let cfgBusy = false;
   _si(async () => {
-    const q = GM_getValue('cfgq' + slot, []) || []; if (!q.length || cfgBusy || CONSOLE_ONLY || !document.querySelector('button.mobile-ats')) return;
+    const q = GM_getValue('cfgq' + slot, []) || []; if (!q.length || cfgBusy || CONSOLE_ONLY) return;
+    if (!document.querySelector('button.mobile-ats')) {   // 遊戲畫面沒載入：回報原因，不要讓中控一直空等
+      if (document.querySelector('#username') || document.querySelector('#selectScreen')) return;   // 還在登入，等一下
+      GM_setValue('cfgq' + slot, []); const c0 = GM_getValue('cfg' + slot, null) || { tabs: [] }; c0.t = Date.now(); c0.res = ['✗ 這一組的遊戲畫面在背景沒有載入完，沒辦法代按；已叫它重整，約 1 分鐘後再按一次重新讀取']; GM_setValue('cfg' + slot, c0);
+      if (q.some(c => c.bag)) GM_setValue('bag' + slot, { t: Date.now(), items: {}, err: '這一組的遊戲畫面在背景沒有載入完，已叫它重整，約 1 分鐘後再按重新讀取' });
+      if (Date.now() - (+sessionStorage.getItem('pipiBgReload') || 0) > 5 * 60000) { sessionStorage.setItem('pipiBgReload', Date.now()); log('🔄 背景畫面沒載入完，重整'); location.reload(); }
+      return;
+    }
     if (whBusy || supplyBusy || cmdBusy || petBusy) return;
     cfgBusy = true; GM_setValue('cfgq' + slot, []);
     if (q.some(c => c.bag)) {   // 讀背包給中控
@@ -1037,6 +1066,7 @@ const CORE_VERSION = '2.26.0';
         const bag = GM_getValue('bag' + i, null);
         if (!bag || !bag.items) { m.querySelector('[data-body]').innerHTML = '<div style="color:#8b94a1">正在讀取這一組的背包…（約 10 秒）</div>'; if (!asked) ask(); return; }
         if (!force && bag.t === seenT) return; seenT = bag.t;
+        if (bag.err) { m.querySelector('[data-t]').textContent = ''; m.querySelector('[data-body]').innerHTML = `<div style="color:#ff8a8a">${esc(bag.err)}</div>`; return; }
         m.querySelector('[data-t]').textContent = `讀取時間 ${new Date(bag.t).toLocaleTimeString()}　負重 ${bag.weight}%`;
         const eqs = bag.eq || {}, worn = Object.keys(bag.items).filter(n => eqs[n]), names = Object.keys(bag.items).filter(n => n !== '天幣' && !eqs[n]), put = names.filter(n => !whIsKeep(n)), keep = names.filter(n => whIsKeep(n));
         const row = (n, on) => `<label style="display:flex;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid #1b2431"><input type="checkbox" data-n="${esc(n)}" ${on ? 'checked' : ''} style="width:18px;height:18px"><span>${esc(n)}</span><b style="color:#49e3a3;margin-left:auto">×${Number(bag.items[n]).toLocaleString()}</b></label>`;

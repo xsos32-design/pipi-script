@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.42.0';
+const CORE_VERSION = '2.43.0';
 (function () {
   'use strict';
 
@@ -873,7 +873,7 @@ const CORE_VERSION = '2.42.0';
       }
       if (put.length) { [...d.querySelectorAll('button')].find(b => visible(b) && (b.innerText || '').trim() === '確認存入').click(); await wait(3000); }
       closePopups(); await wait(800);
-      if (Object.keys(inv).length) GM_setValue('whInv', { t: Date.now(), by: acc.c, items: inv });
+      if (Object.keys(inv).length) GM_setValue('whInv' + slot, { t: Date.now(), by: acc.c, items: inv });
       const w1 = hudWeight();
       log(put.length ? `📦 已存入倉庫 ${put.length} 種：${put.join('、')}｜負重 ${w0}% → ${w1}%` : '📦 沒有可以存的東西（剩下的都是必備品）');
       const th = +GM_getValue('whAt', 40);
@@ -1053,7 +1053,13 @@ const CORE_VERSION = '2.42.0';
     else {
       let root = news[0].parentElement; while (root && !news.every(e => root.contains(e))) root = root.parentElement;
       const big = !root || root === document.body || root === document.documentElement || [...root.querySelectorAll(RUI_CT)].filter(visible).length > news.length * 2 + 40;
-      if (big) news.forEach(e => ruiCtl(e, out)); else ruiWalk(root, out);
+      if (!big) ruiWalk(root, out);
+      else {   // 同時開了好幾層（例如設定視窗上面又跳出確認框）：一層一層抄，最上面那層排最前面，文字才不會不見
+        const base = root || document.body, layers = [];
+        news.forEach(e => { let x = e; while (x.parentElement && x.parentElement !== base) x = x.parentElement; if (x.parentElement === base && !layers.includes(x)) layers.push(x); });
+        if (layers.length && layers.length <= 5 && !layers.some(l => l.matches(RUI_CT))) layers.reverse().forEach((l, n) => { if (n === 0 && layers.length > 1) out.push({ t: '⚠ 最上層視窗', b: 1 }, { br: 1 }); ruiWalk(l, out); if (n === 0 && layers.length > 1) out.push({ br: 1 }, { t: '── 底下的視窗 ──', b: 1 }, { br: 1 }); });
+        else news.forEach(e => ruiCtl(e, out));
+      }
       title = '已開啟的視窗';
     }
     GM_setValue('rui' + slot, { t: Date.now(), title, items: out, msg: msg || '', home: !news.length });
@@ -1091,7 +1097,7 @@ const CORE_VERSION = '2.42.0';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'whInv', 'alerts', LOG_KEY], RS = ['st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 10000) return;   // 手機沒在看：10 秒才問一次，而且不上傳資料
@@ -1101,7 +1107,7 @@ const CORE_VERSION = '2.42.0';
       if (watch) {
         const big = Date.now() - bigAt > 30000; if (big) bigAt = Date.now();
         const keys = [...RG]; for (let i = 1; i <= SLOTS; i++) RS.forEach(p => keys.push(p + i));
-        for (const k of keys) { if (!big && (/^stats\d$/.test(k) || k === LOG_KEY || k === 'whInv')) continue; const j = JSON.stringify(GM_getValue(k, null)); if (sent[k] !== j) { set[k] = JSON.parse(j); sent[k] = j; } }
+        for (const k of keys) { if (!big && (/^stats\d$/.test(k) || k === LOG_KEY || /^whInv\d$/.test(k))) continue; const j = JSON.stringify(GM_getValue(k, null)); if (sent[k] !== j) { set[k] = JSON.parse(j); sent[k] = j; } }
       }
       try {
         const r = await fetch(RELAY + '/pc/' + key, { method: 'POST', body: JSON.stringify({ set }) }).then(r => r.json());
@@ -1373,8 +1379,10 @@ const CORE_VERSION = '2.42.0';
           const rate = gain / hrs, left = (100 - b[2]) / rate; box._eta[i] = `每小時 +${rate.toFixed(2)}% 經驗，照這個速度約 ${left < 1 ? Math.round(left * 60) + ' 分鐘' : left.toFixed(1) + ' 小時'}後升 Lv.${b[1] + 1}（推估）`; }
       }
       {   // 共用倉庫
-        const wi = GM_getValue('whInv', null), el = box.querySelector('#pcWh');
-        el.innerHTML = '<b style="color:#ffc53d;font-size:15px">🏦 共用倉庫</b>' + (wi && wi.items ? ` <span style="color:#5d6878;font-size:12px">${new Date(wi.t).toLocaleString()} 由 ${esc(wi.by)} 存倉時看到的（領出每種 30 天幣）</span><div style="columns:3 170px;margin-top:6px">${Object.entries(wi.items).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div>${esc(k)} <b style="color:#49e3a3">×${f(v)}</b></div>`).join('')}</div>` : '<div style="color:#5d6878;margin-top:4px">還沒有資料：下一次有角色自動存倉（或你按卡片上的「📦 回村存倉庫」）之後就會顯示。</div>');
+        const el = box.querySelector('#pcWh'); let h = '<b style="color:#ffc53d;font-size:15px">🏦 倉庫（每個帳號各自一個，不互通）</b>';
+        for (let i = 1; i <= SLOTS; i++) { const wi = GM_getValue('whInv' + i, null), ks = wi && wi.items ? Object.keys(wi.items).sort((x, y) => wi.items[y] - wi.items[x]) : [];
+          h += `<details style="margin-top:8px;border-top:1px solid #2a3340;padding-top:6px" ${ks.length ? 'open' : ''}><summary style="cursor:pointer"><b>${esc(DEFAULTS[i - 1][1])}</b>　${ks.length ? `${ks.length} 種　<span style="color:#8b949e;font-size:12px">${new Date(wi.t).toLocaleString()} 存倉時看到的</span>` : '<span style="color:#8b949e">還沒有資料（下次存倉後顯示）</span>'}</summary>${ks.length ? `<div style="columns:3 150px;margin-top:6px">${ks.map(k => `<div>${esc(k)} <b style="color:#49e3a3">×${f(wi.items[k])}</b></div>`).join('')}</div>` : ''}</details>`; }
+        el.innerHTML = h + '<div style="color:#8b949e;font-size:12px;margin-top:8px">領出每種 30 天幣。</div>';
       }
       for (let i = 1; i <= SLOTS; i++) { const e = earnBy(i, since); for (const z in e) if (e[z].ms >= 10 * 60000) rows.push({ i, z, h: e[z].ms / 3600e3, g: e[z].gold / (e[z].ms / 3600e3), x: e[z].exp / (e[z].ms / 3600e3) }); }
       rows.sort((a, b) => a.i - b.i || b.g - a.g);

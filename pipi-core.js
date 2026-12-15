@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.29.0';
+const CORE_VERSION = '2.30.0';
 (function () {
   'use strict';
 
@@ -59,6 +59,7 @@ const CORE_VERSION = '2.29.0';
     wrap.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap';
     // 所有按鈕收進一顆小小的「☰」，平常不擋遊戲畫面
     const mb = document.createElement('button'); mb.id = 'pipiMB'; mb.textContent = '☰';
+    if (location.hostname !== 'pipilineage.com') { const hs = document.createElement('style'); hs.textContent = '#pipiMB,#pipiMenu{display:none!important}'; document.documentElement.appendChild(hs); }   // 手機中控頁不需要這顆選單鈕，會擋到標題
     mb.style.cssText = 'position:fixed;left:2px;top:calc(2px + env(safe-area-inset-top,0px));z-index:2147483647;padding:3px 8px;border-radius:8px;border:0;font:bold 12px sans-serif;cursor:pointer;color:#fff;background:#333;opacity:.8';
     const menu = document.createElement('div'); menu.id = 'pipiMenu';
     menu.style.cssText = 'position:fixed;left:2px;top:calc(28px + env(safe-area-inset-top,0px));z-index:2147483647;display:none;flex-direction:column;align-items:flex-start;gap:6px;padding:8px;border-radius:10px;background:rgba(11,15,20,.95);border:1px solid #33435a;max-width:92vw';
@@ -1062,9 +1063,12 @@ const CORE_VERSION = '2.29.0';
         if (c.op === 'home') { for (let k = 0; k < 4; k++) { const b = [...document.querySelectorAll('button[aria-label="關閉此視窗"],button.er3411-close,button[class*="close"]')].filter(x => visible(x) && !x.closest(RUI_SKIP)).pop() || [...document.querySelectorAll('button')].filter(x => visible(x) && !x.closest(RUI_SKIP) && /^(關閉|×|✕)$/.test(cfgTxt(x))).pop(); if (!b) break; b.click(); await cfgWait(450); } ruiBase = null; if (c.quiet) ruiUntil = 0; }
         else if (c.op === 'back') { const b = [...document.querySelectorAll('button[aria-label="關閉此視窗"],button.er3411-close,button[class*="close"]')].filter(x => visible(x) && !x.closest(RUI_SKIP) && !(ruiBase && ruiBase.has(x))).pop() || [...document.querySelectorAll('button')].filter(x => visible(x) && !x.closest(RUI_SKIP) && !(ruiBase && ruiBase.has(x)) && /^(關閉|×|✕|取消|返回)$/.test(cfgTxt(x))).pop(); if (b) { b.click(); await cfgWait(700); } else msg = '沒有可以關的視窗'; }
         else if (c.op === 'snap') { /* 只重讀 */ }
+        else if (c.op === 'open') { const b = c.sel === 'button.mobile-ats-settings' ? [...document.querySelectorAll(c.sel)].find(visible) : null; if (b) { if (!ruiBase) ruiSnap(''); b.click(); await cfgWait(1300); } else msg = '✗ 找不到這個功能的按鈕'; }
         else {
-          const e = ruiEls[c.c];
-          if (!e || !e.isConnected || ruiLabel(e).slice(0, 6) !== String(c.label || '').slice(0, 6) && c.k === 'B') { msg = '✗ 畫面已經變了，請再按一次'; continue; }
+          let e = ruiEls[c.c];
+          // 遊戲常常把按鈕整顆重畫：原本那顆不在了就用名稱再找一次
+          if (!e || !e.isConnected || (c.k === 'B' && ruiLabel(e) !== c.label)) { const want = String(c.label || ''), all = ruiAll(); e = c.k === 'B' ? (all.find(x => ruiLabel(x) === want) || all.find(x => want.length > 1 && ruiLabel(x).replace(/[\d,]+/g, '#') === want.replace(/[\d,]+/g, '#'))) : null; }
+          if (!e) { msg = '✗ 畫面已經變了，已重新讀取，請再按一次'; continue; }
           if (RUI_BLOCK.test(ruiLabel(e))) { msg = '🔒 這個功能先鎖住（做了收不回）'; continue; }
           if (c.op === 'click') { if (c.dbl) e.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); else e.click(); log(`🖥 遠端操作：按「${ruiLabel(e).slice(0, 20)}」`); }
           else if (c.op === 'set') { if (e.tagName === 'SELECT') { const o = [...e.options].find(o => o.text === c.v); if (o) { e.value = o.value; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } } else if (e.type === 'checkbox') { if (e.checked !== !!c.v) e.click(); } else { setVal(e, String(c.v)); e.dispatchEvent(new Event('blur', { bubbles: true })); if (c.enter) e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true })); } }
@@ -1080,12 +1084,13 @@ const CORE_VERSION = '2.29.0';
   const RELAY = 'https://pipi-relay.xsos32.workers.dev';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
-    const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false;
+    const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
     const RG = ['paused', 'hb', 'latestVer', 'whAt', 'whKeep', 'whRule', 'whInv', 'alerts', LOG_KEY], RS = ['st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
+      if (!watch && Date.now() - lastAt < 10000) return;   // 手機沒在看：10 秒才問一次，而且不上傳資料
       const lead = GM_getValue('relayLead', null); if (lead && lead.id !== RID && Date.now() - lead.t < 15000) return;
-      GM_setValue('relayLead', { id: RID, t: Date.now() }); busy = true;
+      GM_setValue('relayLead', { id: RID, t: Date.now() }); busy = true; lastAt = Date.now();
       const set = {};
       if (watch) {
         const big = Date.now() - bigAt > 30000; if (big) bigAt = Date.now();
@@ -1126,7 +1131,7 @@ const CORE_VERSION = '2.29.0';
         const list = MAPS.filter(n => all || ac == null || ac <= ZONE_AC[n]);
         sel0.innerHTML = `<option value="">— 選擇要去的地圖${ac == null ? '' : '（角色防禦 ' + ac + '，只列防禦夠的 ' + list.length + ' 張）'} —</option>` + list.map(n => `<option value="${esc(n)}">${ac != null && ac > ZONE_AC[n] ? '⚠ ' : ''}${esc(n)}（怪 Lv.${ZONE_LV[n]}／建議防禦 ${ZONE_AC[n]}）</option>`).join(''); sel0.value = cur; c.dataset.ac = String(ac); };
       c._fill = fillMaps; fillMaps(); c.querySelector('[data-allmaps]').onchange = fillMaps;
-      c.querySelector('[data-cfg]').onclick = () => openCfg(i);
+      c.querySelector('[data-cfg]').onclick = () => openRui(i, 'button.mobile-ats-settings');
       c.querySelector('[data-rui]').onclick = () => openRui(i);
       c.querySelector('[data-bag]').onclick = () => openBag(i);
       c.querySelector('[data-wh]').onclick = () => GM_setValue('cmd' + i, { t: Date.now(), type: 'wh' });
@@ -1166,7 +1171,7 @@ const CORE_VERSION = '2.29.0';
       m.querySelector('[data-new]').onclick = () => { GM_setValue('relayKey', ''); m.remove(); ph.click(); };
     }; }
     // 遠端操作視窗：遊戲裡開著什麼就顯示什麼，按鈕／欄位都能直接按
-    const openRui = i => {
+    const openRui = (i, startSel) => {
       const old = document.getElementById('pcRui'); if (old) old.remove();
       const m = document.createElement('div'); m.id = 'pcRui';
       m.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.6);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 8px calc(12px + env(safe-area-inset-bottom,0px))';
@@ -1202,7 +1207,7 @@ const CORE_VERSION = '2.29.0';
       m.querySelector('[data-back]').onclick = () => push({ op: 'back' });
       m.querySelector('[data-snap]').onclick = () => push({ op: 'snap' });
       const tmr = _si(() => { if (!m.isConnected) { clearInterval(tmr); return; } draw(); }, 800);
-      m.querySelector('[data-body]').innerHTML = '<div style="color:#8b94a1">正在讀取這一組的畫面…</div>'; push({ op: 'home' });
+      m.querySelector('[data-body]').innerHTML = '<div style="color:#8b94a1">正在讀取這一組的畫面…</div>'; push({ op: 'home' }); if (startSel) push({ op: 'open', sel: startSel });
     };
     // 背包視窗：看這一組身上有什麼，逐項勾「要存倉」，可以馬上叫它回村存
     const openBag = i => {

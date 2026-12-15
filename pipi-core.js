@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.46.0';
+const CORE_VERSION = '2.47.0';
 (function () {
   'use strict';
 
@@ -457,7 +457,8 @@ const CORE_VERSION = '2.46.0';
   let ST = GM_getValue(SKEY, null) || S0();
   let stDirty = false;
   const num = t => +String(t || '').replace(/[,\s]/g, '').replace('−', '-') || 0;
-  function ev(type, name, n) { ST.ev.push([Date.now(), type, name, n]); stDirty = true; }
+  function ev(type, name, n) { ST.ev.push([Date.now(), type, name, n]); stDirty = true;
+    if (type === 'death' && slot !== '?') { try { const d = new Date(), dk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), D = GM_getValue('day' + slot, {}) || {}; if (D[dk]) { D[dk].d = (D[dk].d || 0) + 1; GM_setValue('day' + slot, D); } } catch (e) {} } }
   setInterval(() => {
     if (!stDirty) return;
     const cut = Date.now() - WEEK;
@@ -530,6 +531,14 @@ const CORE_VERSION = '2.46.0';
     const gd = (document.querySelector('.mobile-gold b') || {}).textContent || '';
     const lv = +(lvT.match(/Lv\.(\d+)/) || [])[1], xpc = parseFloat((xp.match(/([\d.]+)%/) || [])[1]);
     if (lv) { ST.samples.push([Date.now(), lv, xpc || 0, num(gd), (typeof curZone === 'function' ? curZone() : '') || '']); stDirty = true; }
+    // 每日結算帳本：每天一筆（當天第一次看到的天幣／等級，和最後一次的），留 90 天，不會跟著 7 天的明細一起被清掉
+    if (lv && step === 'done' && slot !== '?') { try {
+      const d = new Date(), dk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), D = GM_getValue('day' + slot, {}) || {}, g = num(gd);
+      let r = D[dk]; if (!r) { const prev = Object.keys(D).sort().pop(), pr = prev && D[prev]; r = D[dk] = { g0: pr && Date.now() - pr.t < 36 * 3600000 ? pr.g1 : g, lv0: pr ? pr.lv1 : lv, e0: pr ? pr.e1 : (xpc || 0), d: 0, m: 0 }; }
+      r.g1 = g; r.lv1 = lv; r.e1 = xpc || 0; r.t = Date.now(); r.m = (r.m || 0) + 1; r.z = (typeof curZone === 'function' ? curZone() : '') || r.z || '';
+      const ks = Object.keys(D).sort(); while (ks.length > 90) delete D[ks.shift()];
+      GM_setValue('day' + slot, D);
+    } catch (e) {} }
   }, 60 * 1000);
 
   // 受傷速度：每秒讀一次 HP／MP，算「5 秒內最多掉多少血」，用來算補血門檻
@@ -1187,7 +1196,7 @@ const CORE_VERSION = '2.46.0';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 10000) return;   // 手機沒在看：10 秒才問一次，而且不上傳資料
@@ -1409,7 +1418,7 @@ const CORE_VERSION = '2.46.0';
       {   // 總覽：幾組在掛、今天淨賺、需要你處理的事
         let ok = 0, net = 0; const todo = [], t0 = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
         for (let i = 1; i <= SLOTS; i++) {
-          const st = GM_getValue('st' + i, null), nm = (st && st.name) || DEFAULTS[i - 1][1], live = st && now - st.t < 20000;
+          const st = GM_getValue('st' + i, null), nm = (st && st.name) || DEFAULTS[i - 1][1], live = st && now - st.t < 45000;
           if (live && /✅/.test(st.state)) ok++;
           const sm = ((GM_getValue('stats' + i, null) || {}).samples || []).filter(e => e[0] >= t0); if (sm.length > 1) net += sm[sm.length - 1][3] - sm[0][3];
           if (!live) todo.push(`[${i}] ${nm}：視窗沒在回報（按卡片上的 🔄，或到那個視窗看一下）`);
@@ -1489,7 +1498,18 @@ const CORE_VERSION = '2.46.0';
           const now = Date.now(), R = range(since, now + 1), wk = '日一二三四五六', days = [];
           for (let d = 0; d < 7; d++) { const st = new Date(); st.setHours(0, 0, 0, 0); st.setDate(st.getDate() - d); const t0 = st.getTime(), r = range(t0, t0 + 864e5); if (!r.gold && !r.ak.length) continue;
             days.push(`<details style="margin-top:4px;border-top:1px solid #1b2431;padding-top:4px"><summary style="cursor:pointer"><b>${st.getMonth() + 1}/${st.getDate()}（${wk[st.getDay()]}）${d === 0 ? ' 今天' : ''}</b>　金幣 <b style="color:#49e3a3">${f(r.gold)}</b>　物品 ${r.ak.length} 種 ${f(r.ak.reduce((x, k) => x + r.all[k], 0))} 個</summary>${items(r)}<div style="margin-top:4px;color:#8b94a1">各角色：</div>${r.per.join('')}</details>`); }
-          return `<div style="margin-top:10px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#ffc53d">🎁 戰利品（上面選的期間）</b><span>怪物給的金幣 <b style="color:#49e3a3">${f(R.gold)}</b></span><button id="pcLootClr" style="margin-left:auto;padding:3px 10px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">🗑 清除紀錄</button></div>${from0 ? `<div style="color:#8b94a1;font-size:12px">從 ${new Date(from0).toLocaleString()} 清除後重新算起</div>` : ''}${items(R)}<div style="margin-top:8px"><b style="color:#ffc53d">📅 每天的紀錄（最近 7 天）</b></div>${days.join('') || '<div style="color:#5d6878">還沒有紀錄</div>'}</div>`;
+          const led = (() => {   // 每日結算
+            const days = new Set(), P = []; for (let i = 1; i <= SLOTS; i++) { const D = GM_getValue('day' + i, {}) || {}; P.push(D); Object.keys(D).forEach(k => days.add(k)); }
+            const ks = [...days].sort().reverse().slice(0, 30); if (!ks.length) return '<div style="margin-top:12px"><b style="color:#ffc53d">🧾 每日結算</b><div style="color:#5d6878">從今天開始記，明天起這裡會一天一筆</div></div>';
+            const wkd = '日一二三四五六', sg = v => `<b style="color:${v >= 0 ? '#49e3a3' : '#ff6b6b'}">${v >= 0 ? '+' : ''}${f(v)}</b>`;
+            const rows = ks.map(k => { let net = 0, dth = 0, mins = 0; const ups = [], per = [];
+              P.forEach((D, n) => { const r = D[k]; if (!r) return; const g = (r.g1 || 0) - (r.g0 || 0); net += g; dth += r.d || 0; mins += r.m || 0; if (r.lv1 > r.lv0) ups.push(`${esc(DEFAULTS[n][1].replace(/^大嶼山/, ''))} ${r.lv0}→${r.lv1}`);
+                per.push(`<div style="margin-top:2px"><b style="color:#b8c2cf">${esc(DEFAULTS[n][1])}</b>　${sg(g)}　Lv.${r.lv0}（${(+r.e0).toFixed(1)}%）→ Lv.${r.lv1}（${(+r.e1).toFixed(1)}%）　掛 ${(r.m / 60).toFixed(1)} 小時${r.d ? `　<span style="color:#ff8f88">死亡 ${r.d}</span>` : ''}${r.z ? `　<span style="color:#8b949e">${esc(r.z)}</span>` : ''}</div>`); });
+              const dt = new Date(k + 'T00:00:00');
+              return `<details style="margin-top:4px;border-top:1px solid #1b2431;padding-top:4px"><summary style="cursor:pointer"><b>${dt.getMonth() + 1}/${dt.getDate()}（${wkd[dt.getDay()]}）</b>　淨賺 ${sg(net)}${ups.length ? `　⏫ ${ups.join('、')}` : ''}${dth ? `　<span style="color:#ff8f88">死亡 ${dth}</span>` : ''}　<span style="color:#8b949e;font-size:12px">共掛 ${(mins / 60).toFixed(1)} 小時</span></summary>${per.join('')}</details>`; }).join('');
+            return `<div style="margin-top:12px"><b style="color:#ffc53d">🧾 每日結算（最近 30 天）</b>${rows}<div style="color:#5d6878;font-size:12px;margin-top:4px">淨賺＝當天最後的天幣－當天一開始的天幣（已含補給、傳送、販售）。只算遊戲視窗開著時看到的數字。</div></div>`;
+          })();
+          return led + `<div style="margin-top:10px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#ffc53d">🎁 戰利品（上面選的期間）</b><span>怪物給的金幣 <b style="color:#49e3a3">${f(R.gold)}</b></span><button id="pcLootClr" style="margin-left:auto;padding:3px 10px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">🗑 清除紀錄</button></div>${from0 ? `<div style="color:#8b94a1;font-size:12px">從 ${new Date(from0).toLocaleString()} 清除後重新算起</div>` : ''}${items(R)}<div style="margin-top:8px"><b style="color:#ffc53d">📅 每天的紀錄（最近 7 天）</b></div>${days.join('') || '<div style="color:#5d6878">還沒有紀錄</div>'}</div>`;
         })() +
         '<div style="color:#5d6878;font-size:12px;margin-top:4px">天幣＝實際餘額變化（已扣掉自動補給、傳送費）；經驗＝畫面飄出的 +EXP 加總。只計算遊戲視窗開著的時間。</div>';
       box.querySelectorAll('[data-eh]').forEach(b => b.onclick = () => { earnH = +b.dataset.eh; paintEarn(); });

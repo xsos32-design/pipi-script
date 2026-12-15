@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.22.0';
+const CORE_VERSION = '2.23.0';
 (function () {
   'use strict';
 
@@ -409,6 +409,7 @@ const CORE_VERSION = '2.22.0';
       const t = (n.title || n.innerText || n.textContent || '').replace(/^\d{1,2}:\d{2}:\d{2}\s*/, '').trim();
       const cat = n.dataset.category;
       if ((cat === '戰鬥' || cat === '掉落') && !/^隊員\s/.test(t) && typeof feedPush === 'function') feedPush(cat, t);
+      { const sp = t.match(/支付\s*([\d,]+)\s*天幣/); if (sp) ev('spend', /補給/.test(t) ? '自動補給' : t.split(/[：:，,\s]/)[0].slice(0, 10), num(sp[1])); }
       let g;
       // 掉落：「布拉伯 給你 元素石」「給你 金幣 (10)」是直接進背包；「你撿起／獲得 X」是撿到的，兩種都算
       if (cat === '掉落' && ((g = t.match(/^(.+?)\s+給你\s+(.+?)(?:\s*[(（]\s*(\d[\d,]*)\s*[)）])?$/)) ||
@@ -598,7 +599,7 @@ const CORE_VERSION = '2.22.0';
     if (rows && rows.length) {
       const z = pickZone(rows);
       if (!z) { log('⚠ 傳送清單裡沒有可選的地圖｜' + snapshot()); return 'busy'; }
-      press(z.b); hunt.picked = Date.now(); log('🧭 傳送到：' + z.name);
+      press(z.b); hunt.picked = Date.now(); log('🧭 傳送到：' + z.name); ev('spend', '傳送', z.cost || 0);
       return 'busy';
     }
     // 打開傳送視窗：點地圖面板裡任一張地圖
@@ -722,7 +723,7 @@ const CORE_VERSION = '2.22.0';
   setInterval(() => {
     try {
       if (!document.querySelector('button.mobile-ats')) { GM_setValue('st' + slot, { t: Date.now(), state: stateOf(), name: acc.c, feed: FEED }); return; }
-      const w = document.querySelector('[data-weight-state]'), pe = document.getElementById('er-pet-entry');
+      const w = (document.querySelector('.mobile-hud-stat.weight') || document.querySelector('[data-weight-state]')), pe = document.getElementById('er-pet-entry');
       GM_setValue('st' + slot, {
         t: Date.now(), state: stateOf(), name: acc.c,
         lv: (document.querySelector('.mobile-id-stack small') || document.querySelector('.mobile-id-stack') || {}).innerText?.split('\n')[0] || '',
@@ -742,6 +743,7 @@ const CORE_VERSION = '2.22.0';
     cmdBusy = true;
     const wait = ms => new Promise(r => setTimeout(r, ms));
     try {
+      if (c.type === 'wh') { GM_setValue('cmd' + slot, { ...c, done: 'ok' }); cmdBusy = false; goWarehouse('中控指令'); return; }
       if (c.type === 'reload') { GM_setValue('cmd' + slot, { ...c, done: 'ok' }); log('🎮 控制台指令：重整這一組'); sessionStorage.setItem('pipiRetry', '0'); location.reload(); return; }
       log('🎮 控制台指令：傳送到「' + c.map + '」');
       closePopups(); await wait(500);
@@ -754,6 +756,7 @@ const CORE_VERSION = '2.22.0';
       const key = c.map.replace(/\s+/g, '').replace('－', '');
       const row = d && [...d.querySelectorAll('button')].find(b => norm(b).replace('－', '').startsWith(key + '（') && /天幣/.test(norm(b)));
       if (!row) { log('⚠ 控制台：傳送清單裡找不到「' + c.map + '」'); GM_setValue('cmd' + slot, { ...c, done: 'fail' }); closePopups(); cmdBusy = false; return; }
+      { const cm = norm(row).match(/（\s*(\d[\d,]*)\s*天幣/); if (cm) ev('spend', '傳送', num(cm[1])); }
       press(row); GM_setValue('zone' + slot, c.map); GM_setValue('cmd' + slot, { ...c, done: 'ok' });
       await wait(4000);
       log('🎮 已傳送到「' + c.map + '」，重整後開始掛機'); sessionStorage.setItem('pipiRetry', '0'); location.reload();
@@ -769,7 +772,7 @@ const CORE_VERSION = '2.22.0';
   }, 30000);
   // 負重到 45% → 手機通知（每 3 小時最多一次），賣或存由你決定
   setInterval(() => {
-    const w = document.querySelector('[data-weight-state]'), pc = w ? parseInt(w.innerText, 10) : 0;
+    const w = (document.querySelector('.mobile-hud-stat.weight') || document.querySelector('[data-weight-state]')), pc = w ? parseInt(w.innerText, 10) : 0;
     if (pc >= 45 && Date.now() - GM_getValue('wAlert' + slot, 0) > 3 * 3600e3) { GM_setValue('wAlert' + slot, Date.now()); log(`🎒 負重 ${pc}%，發通知`); notify(`🎒 第${slot}組 ${acc.c} 負重 ${pc}%`, '到 50% 回血回魔會停止。請整理背包（賣掉或存倉庫）。', 4); }
   }, 5 * 60000);
   // 死亡保護：同一張地圖 30 分鐘內死 2 次 → 固定地圖自動降一階，並通知
@@ -785,20 +788,81 @@ const CORE_VERSION = '2.22.0';
     log(`🛡 死亡保護：固定地圖從「${z}」降到「${lower}」`);
     notify(`💀 第${slot}組 ${acc.c} 在「${z}」連死 2 次`, `已自動改掛「${lower}」（怪物平均 Lv.${ZONE_LV[lower]}）。想改回去請到中控重新傳送。`, 5);
   }
+  // ════════ 自動存倉庫：負重到門檻 → 回村 → 把「必備品以外」的東西全部存進倉庫（存入免費、帳號共用，領出每種 30 天幣）→ 傳回固定地圖 ════════
+  const WH_KEEP = /天幣|藥水|卷軸|箭$|肉$|胡蘿蔔|水果|骨頭碎片|^蛋$|糖果|烤薄餅|餅乾|項圈|精靈玉|魔法寶石|新手指南|燈籠|召喚石|磨刀石|惡魔之血|伊娃的祝福|安特的樹枝|水晶|通行證|口哨|娃娃/;
+  const whKeepExtra = () => String(GM_getValue('whKeep', '') || '').split(/[,，、\s]+/).filter(Boolean);
+  const hudWeight = () => { const w = document.querySelector('.mobile-hud-stat.weight') || document.querySelector('[data-weight-state]'); return w ? parseInt(w.innerText, 10) || 0 : 0; };
+  let whBusy = false;
+  async function goWarehouse(reason) {
+    if (whBusy || PAUSE) return; whBusy = true; GM_setValue('whLast' + slot, Date.now());
+    const wait = ms => new Promise(r => _st(r, ms)), btn = re => [...document.querySelectorAll('button')].find(b => visible(b) && re.test((b.innerText || '').trim()));
+    const w0 = hudWeight();
+    try {
+      log(`📦 存倉庫開始（${reason}，負重 ${w0}%）`);
+      closePopups(); await wait(500);
+      if (!leaf(/安全區休息中/)) { const rb = [...document.querySelectorAll('button.mobile-return-town')].find(visible) || btn(/^回村$/); if (!rb) throw new Error('找不到「回村」'); rb.click(); await wait(4500); }
+      { const c = btn(/繼續我的冒險/); if (c) { c.click(); await wait(1200); } }
+      if (!leaf(/安全區休息中/)) throw new Error('沒有回到村莊');
+      const nb = document.querySelector('button.mobile-find-npc'); if (nb) nb.click(); await wait(1500);
+      const row = [...document.querySelectorAll('button.er-rs-npc-row')].find(b => /倉庫/.test(b.innerText || '') && !/旅館|血盟/.test(b.innerText || '')); if (!row) throw new Error('這個村莊找不到倉庫 NPC');
+      row.click(); await wait(2500);
+      const main = [...document.querySelectorAll('.er-whs-main')].find(visible); if (!main) throw new Error('倉庫對話沒打開');
+      [...main.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '存放物品').click(); await wait(2000);
+      const d = [...document.querySelectorAll('section.er-wh2')].find(visible); if (!d) throw new Error('存入畫面沒打開');
+      const all = [...d.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '全部'); if (all) { all.click(); await wait(600); }
+      const extra = whKeepExtra(), put = [];
+      for (const b of [...d.querySelectorAll('.er-wh2-item')].filter(visible)) {
+        const n = (b.querySelector('.er-wh2-name') || b).textContent.trim();
+        if (WH_KEEP.test(n) || extra.some(k => n.includes(k))) continue;
+        if (b.getAttribute('aria-pressed') !== 'true') { b.click(); await wait(150); }
+        put.push(n + ((b.querySelector('.er-wh2-count') || {}).textContent || '').replace('持有 ', '×'));
+      }
+      if (put.length) { [...d.querySelectorAll('button')].find(b => visible(b) && (b.innerText || '').trim() === '確認存入').click(); await wait(3000); }
+      closePopups(); await wait(800);
+      const w1 = hudWeight();
+      log(put.length ? `📦 已存入倉庫 ${put.length} 種：${put.join('、')}｜負重 ${w0}% → ${w1}%` : '📦 沒有可以存的東西（剩下的都是必備品）');
+      const th = +GM_getValue('whAt', 40);
+      if (th && w1 >= th) notify(`🎒 第${slot}組 ${acc.c} 存倉後負重還有 ${w1}%`, '剩下的都是必備品（藥水、卷軸、箭、食物）。請手動整理，或調整中控的保留清單。', 4);
+    } catch (e) { log('⚠ 存倉庫失敗：' + e.message); closePopups(); }
+    whBusy = false;
+    if (leaf(/安全區休息中/)) { step = 'hunt'; }   // 交給「在村莊 → 傳送回固定地圖」接手
+  }
+  setInterval(() => {
+    const th = +GM_getValue('whAt', 40); if (!th || step !== 'done' || whBusy) return;
+    if (hudWeight() >= th && Date.now() - GM_getValue('whLast' + slot, 0) > 20 * 60000) goWarehouse('負重達 ' + th + '%');
+  }, 60000);
+
+  // ════════ 自動找最賺的地圖：候選地圖輪流各掛一段時間，結束後固定掛每小時天幣最高的那張 ════════
+  setInterval(() => {
+    const ab = GM_getValue('ab' + slot, null); if (!ab || !ab.maps || step !== 'done') return;
+    const now = Date.now(); if (now - ab.start < ab.dur) return;
+    if (ab.idx + 1 < ab.maps.length) {
+      const m = ab.maps[ab.idx + 1]; GM_setValue('ab' + slot, { ...ab, idx: ab.idx + 1, start: now }); GM_setValue('home' + slot, m); GM_setValue('cmd' + slot, { t: now, map: m });
+      log(`🔍 找最賺地圖：換到第 ${ab.idx + 2}/${ab.maps.length} 張「${m}」`); return;
+    }
+    const e = earnBy(slot, ab.t0), rank = ab.maps.filter(m => e[m] && e[m].ms >= 30 * 60000).map(m => [m, e[m].gold / (e[m].ms / 3600e3)]).sort((a, b) => b[1] - a[1]);
+    GM_setValue('ab' + slot, null);
+    if (!rank.length) { log('🔍 找最賺地圖：資料不足，沒有結論'); return; }
+    GM_setValue('home' + slot, rank[0][0]); GM_setValue('cmd' + slot, { t: now, map: rank[0][0] });
+    const txt = rank.map(r => `${r[0]} ${r[1] >= 0 ? '+' : ''}${Math.round(r[1]).toLocaleString()}／時`).join('、');
+    log(`🔍 找最賺地圖結果：${txt} → 固定掛「${rank[0][0]}」`);
+    notify(`🔍 第${slot}組 ${acc.c} 最賺的是「${rank[0][0]}」`, txt, 3);
+  }, 60000);
+
   // 面板
   const MAPS = Object.keys(ZONE_AC).filter(n => ZONE_LV[n] != null).sort((a, b) => ZONE_LV[a] - ZONE_LV[b]);
   function showConsole() {
     let box = document.getElementById('pipiCon'); if (box) { box.remove(); return; }
     box = document.createElement('div'); box.id = 'pipiCon';
     box.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:#0b0f14;color:#e8edf3;font:13px/1.5 "Microsoft JhengHei",sans-serif;overflow:auto;padding:calc(10px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))';
-    box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">🎮 掛機控制台</b><span id="pcClock" style="color:#8b94a1"></span><b id="pcGold" style="color:#ffc53d"></b><select id="pcAllMap" style="padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px;max-width:200px"><option value="">全部 5 組去…</option></select><button id="pcAllGo" style="padding:6px 10px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">全部傳送</button><button id="pcS1" style="padding:6px 10px;background:#9b1c1c;color:#fff;border:0;border-radius:6px;cursor:pointer">⏸ 停止腳本</button><button id="pcS2" style="padding:6px 10px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">⏹ 停止掛機</button><button id="pcX" style="margin-left:auto;padding:6px 14px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div id="pcSum" style="margin-bottom:8px;padding:8px 10px;background:#121922;border:1px solid #243041;border-radius:10px"></div><div id="pcGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px"></div><div id="pcEarn" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div>';
+    box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">🎮 掛機控制台</b><span id="pcClock" style="color:#8b94a1"></span><b id="pcGold" style="color:#ffc53d"></b><select id="pcAllMap" style="padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px;max-width:200px"><option value="">全部 5 組去…</option></select><button id="pcAllGo" style="padding:6px 10px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">全部傳送</button><button id="pcS1" style="padding:6px 10px;background:#9b1c1c;color:#fff;border:0;border-radius:6px;cursor:pointer">⏸ 停止腳本</button><button id="pcS2" style="padding:6px 10px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">⏹ 停止掛機</button><button id="pcX" style="margin-left:auto;padding:6px 14px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div id="pcSum" style="margin-bottom:8px;padding:8px 10px;background:#121922;border:1px solid #243041;border-radius:10px"></div><div id="pcGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px"></div><div id="pcEarn" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div><div id="pcSet" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div><div id="pcLog" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div>';
     document.documentElement.appendChild(box);
     const grid = box.querySelector('#pcGrid'), sel = {};
     const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const bar = (txt, color) => { const m = (txt || '').match(/(\d+)\s*\/\s*(\d+)/); const pc = m ? Math.round(m[1] / m[2] * 100) : 0; return `<div style="background:#1b2431;border-radius:4px;overflow:hidden;position:relative;height:18px;margin:2px 0"><div style="width:${pc}%;height:100%;background:${color}"></div><span style="position:absolute;inset:0;text-align:center;font-size:12px;line-height:18px">${esc(txt || '—')}</span></div>`; };
     for (let i = 1; i <= SLOTS; i++) {
       const c = document.createElement('div'); c.style.cssText = 'background:#121922;border:1px solid #243041;border-radius:10px;padding:10px';
-      c.innerHTML = `<div data-top></div><div data-now style="margin-top:6px;padding:6px 8px;background:#1b2431;border-radius:6px;font-weight:bold"></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"><option value="">— 選擇要去的地圖 —</option>${MAPS.map(n => `<option value="${esc(n)}">${esc(n)}（怪 Lv.${ZONE_LV[n]}／防 ${ZONE_AC[n]}）</option>`).join('')}</select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button><button data-rl title="這一組重新整理、重新登入掛機" style="padding:6px 10px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔄</button></div><div data-home style="color:#8b94a1;font-size:12px"></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div style="display:flex;gap:6px;align-items:center;font-size:12px;color:#8b94a1">⏰ 每天 <input data-hm type="time" style="padding:3px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"> 去上面選的地圖 <button data-add style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">＋排程</button></div><div data-sched style="font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
+      c.innerHTML = `<div data-top></div><div data-now style="margin-top:6px;padding:6px 8px;background:#1b2431;border-radius:6px;font-weight:bold"></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"></select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button><button data-rl title="這一組重新整理、重新登入掛機" style="padding:6px 10px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔄</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:#8b94a1;margin-bottom:4px"><label><input type="checkbox" data-allmaps> 顯示防禦不夠的地圖</label><button data-wh style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">📦 回村存倉庫</button><button data-ab style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔍 自動找最賺地圖</button></div><div data-ab-st style="font-size:12px;color:#ffc53d"></div><div data-home style="color:#8b94a1;font-size:12px"></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div style="display:flex;gap:6px;align-items:center;font-size:12px;color:#8b94a1">⏰ 每天 <input data-hm type="time" style="padding:3px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"> 去上面選的地圖 <button data-add style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">＋排程</button></div><div data-sched style="font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
       grid.appendChild(c); sel[i] = c;
       c.querySelector('[data-go]').onclick = () => {
         const m = c.querySelector('[data-map]').value; if (!m) return;
@@ -806,6 +870,22 @@ const CORE_VERSION = '2.22.0';
         if (ac != null && ZONE_AC[m] != null && ac > ZONE_AC[m] && !confirm(`${st.name || '第' + i + '組'} 防禦 ${ac}，沒達到「${m}」的建議防禦 ${ZONE_AC[m]}，還是要去？`)) return;
         GM_setValue('cmd' + i, { t: Date.now(), map: m }); GM_setValue('home' + i, m);
       };
+      const fillMaps = () => { const ac = GM_getValue('ac' + i, null), all = c.querySelector('[data-allmaps]').checked, sel0 = c.querySelector('[data-map]'), cur = sel0.value;
+        const list = MAPS.filter(n => all || ac == null || ac <= ZONE_AC[n]);
+        sel0.innerHTML = `<option value="">— 選擇要去的地圖${ac == null ? '' : '（角色防禦 ' + ac + '，只列防禦夠的 ' + list.length + ' 張）'} —</option>` + list.map(n => `<option value="${esc(n)}">${ac != null && ac > ZONE_AC[n] ? '⚠ ' : ''}${esc(n)}（怪 Lv.${ZONE_LV[n]}／建議防禦 ${ZONE_AC[n]}）</option>`).join(''); sel0.value = cur; c.dataset.ac = String(ac); };
+      c._fill = fillMaps; fillMaps(); c.querySelector('[data-allmaps]').onchange = fillMaps;
+      c.querySelector('[data-wh]').onclick = () => GM_setValue('cmd' + i, { t: Date.now(), type: 'wh' });
+      c.querySelector('[data-ab]').onclick = () => {
+        const st = GM_getValue('st' + i, {}) || {}, ac = GM_getValue('ac' + i, null), lv = +((st.lv || '').match(/(\d+)/) || [0, 0])[1];
+        if (ac == null || !lv) { alert('還讀不到這一組的等級或防禦，等它登入掛機後再按'); return; }
+        const cand = MAPS.filter(n => ac <= ZONE_AC[n] && !AVOID.test(n) && ZONE_LV[n] <= lv).sort((a, b) => ZONE_LV[b] - ZONE_LV[a]).slice(0, 4);
+        const pick = prompt(`自動找最賺地圖（${st.name || ''} Lv.${lv} 防禦 ${ac}）\n下面是防禦夠、怪物等級不超過你的前幾張，每張掛 2 小時後比較每小時天幣，最後固定掛最賺的。\n\n可以直接改這份清單（用「、」分隔，地圖名稱要跟下拉選單一樣）：`, cand.join('、'));
+        if (pick == null) return;
+        const maps = pick.split(/[、,，]+/).map(x => x.trim()).filter(n => ZONE_AC[n] != null);
+        if (maps.length < 2) { alert('至少要 2 張有效的地圖'); return; }
+        GM_setValue('ab' + i, { maps, idx: 0, t0: Date.now(), start: Date.now(), dur: 2 * 3600e3 }); GM_setValue('home' + i, maps[0]); GM_setValue('cmd' + i, { t: Date.now(), map: maps[0] }); paint();
+      };
+      c.querySelector('[data-ab-st]').onclick = e => { if (e.target.dataset && 'abx' in e.target.dataset) { GM_setValue('ab' + i, null); paint(); } };
       c.querySelector('[data-rl]').onclick = () => GM_setValue('cmd' + i, { t: Date.now(), type: 'reload' });
       c.querySelector('[data-home]').onclick = e => { if (e.target.dataset && 'unhome' in e.target.dataset) { GM_setValue('home' + i, ''); paint(); } };
       c.querySelector('[data-add]').onclick = () => {
@@ -859,9 +939,11 @@ const CORE_VERSION = '2.22.0';
         else doing = '🚶 移動／找怪中';
         c.querySelector('[data-now]').textContent = doing;
         const cmd = GM_getValue('cmd' + i, null);
+        if (c.dataset.ac !== String(GM_getValue('ac' + i, null)) && document.activeElement !== c.querySelector('[data-map]')) c._fill();
+        { const ab = GM_getValue('ab' + i, null); c.querySelector('[data-ab-st]').innerHTML = ab && ab.maps ? `🔍 找最賺地圖中 ${ab.idx + 1}/${ab.maps.length}：${esc(ab.maps[ab.idx])}（這張還剩 ${Math.max(0, Math.round((ab.dur - (now - ab.start)) / 60000))} 分）　清單：${esc(ab.maps.join('、'))} <b data-abx style="color:#ff6b6b;cursor:pointer">✕ 取消</b>` : ''; }
         const hm0 = GM_getValue('home' + i, '');
         c.querySelector('[data-home]').innerHTML = hm0 ? `📌 固定地圖：<b style="color:#ffc53d">${esc(hm0)}</b>（回村後自動回這裡） <b data-unhome style="color:#ff6b6b;cursor:pointer">✕ 取消固定</b>` : '📌 沒有固定地圖：回村後依等級自動挑（降兩階）';
-        c.querySelector('[data-cmd]').textContent = cmd && now - cmd.t < 10 * 60000 ? `指令：${cmd.type === 'reload' ? '重整這一組' : '傳送到「' + cmd.map + '」'} — ${cmd.done === 'ok' ? '已完成' : cmd.done === 'fail' ? '失敗（清單找不到這張地圖）' : '等待執行…'}` : '';
+        c.querySelector('[data-cmd]').textContent = cmd && now - cmd.t < 10 * 60000 ? `指令：${cmd.type === 'reload' ? '重整這一組' : cmd.type === 'wh' ? '回村存倉庫' : '傳送到「' + cmd.map + '」'} — ${cmd.done === 'ok' ? '已完成' : cmd.done === 'fail' ? '失敗（清單找不到這張地圖）' : '等待執行…'}` : '';
         c.querySelector('[data-sched]').innerHTML = (GM_getValue('sched' + i, []) || []).map(e => `<span style="display:inline-block;margin:2px 4px 0 0;padding:2px 6px;background:#1b2431;border-radius:6px">${esc(e.hm)} → ${esc(e.map)} <b data-del="${esc(e.hm)}" style="color:#ff6b6b;cursor:pointer">✕</b></span>`).join('');
         c.querySelector('[data-feed]').innerHTML = (st && st.feed || []).slice().reverse().map(f => `<div style="color:${f[1] === '掉落' ? '#ffc53d' : '#b8c2cf'}"><span style="color:#5d6878">${f[0]}</span> ${f[1] === '掉落' ? '🎁' : '⚔'} ${esc(f[2])}</div>`).join('') || '<span style="color:#5d6878">（還沒有戰鬥／掉落訊息）</span>';
       }
@@ -875,10 +957,28 @@ const CORE_VERSION = '2.22.0';
       const td = 'padding:3px 8px;border-bottom:1px solid #1b2431;text-align:right';
       box.querySelector('#pcEarn').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#ffc53d;font-size:15px">💹 收益分析（每張地圖每小時）</b>${[6, 24, 168].map(h => `<button data-eh="${h}" style="padding:3px 10px;border:0;border-radius:6px;cursor:pointer;background:${h === earnH ? '#ffc53d' : '#1b2431'};color:${h === earnH ? '#000' : '#e8edf3'}">${h === 168 ? '7 天' : h + ' 小時'}</button>`).join('')}</div>` +
         (rows.length ? `<table style="width:100%;border-collapse:collapse;margin-top:6px"><tr style="color:#8b94a1"><td style="padding:3px 8px">角色</td><td style="padding:3px 8px">地圖</td><td style="${td}">掛了幾小時</td><td style="${td}">天幣／小時</td><td style="${td}">經驗／小時</td></tr>${rows.map((r, n) => `<tr><td style="padding:3px 8px;border-bottom:1px solid #1b2431">${rows[n - 1] && rows[n - 1].i === r.i ? '' : esc(DEFAULTS[r.i - 1][1])}</td><td style="padding:3px 8px;border-bottom:1px solid #1b2431">${esc(r.z)}</td><td style="${td}">${r.h.toFixed(1)}</td><td style="${td};color:${r.g >= 0 ? '#49e3a3' : '#ff6b6b'}">${r.g >= 0 ? '+' : ''}${f(r.g)}</td><td style="${td}">${f(r.x)}</td></tr>`).join('')}</table>` : '<div style="color:#5d6878;margin-top:6px">還沒有足夠資料（每張地圖至少要掛滿 10 分鐘才會列出來）</div>') +
+        (() => { const o = []; for (let i = 1; i <= SLOTS; i++) { const sp = {}; ((GM_getValue('stats' + i, null) || {}).ev || []).filter(e => e[0] >= since && e[1] === 'spend').forEach(e => sp[e[2]] = (sp[e[2]] || 0) + e[3]); const k = Object.keys(sp); if (k.length) o.push(`<div>${esc(DEFAULTS[i - 1][1])}：${k.map(n => esc(n) + ' ' + f(sp[n])).join('、')}（合計 ${f(k.reduce((a, n) => a + sp[n], 0))}）</div>`); } return `<div style="margin-top:8px"><b style="color:#ffc53d">💸 花費明細（同一段期間）</b>${o.join('') || '<div style="color:#5d6878">還沒有記到花費（傳送費、自動補給會記在這裡）</div>'}</div>`; })() +
         '<div style="color:#5d6878;font-size:12px;margin-top:4px">天幣＝實際餘額變化（已扣掉自動補給、傳送費）；經驗＝畫面飄出的 +EXP 加總。只計算遊戲視窗開著的時間。</div>';
       box.querySelectorAll('[data-eh]').forEach(b => b.onclick = () => { earnH = +b.dataset.eh; paintEarn(); });
     };
     _si(paintEarn, 30000); paintEarn();
+    // 設定：自動存倉庫
+    box.querySelector('#pcSet').innerHTML = `<b style="color:#ffc53d;font-size:15px">⚙ 自動存倉庫</b>
+      <div style="margin-top:6px">負重到 <select id="pcWhAt" style="padding:4px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px">${[0, 30, 35, 40, 45].map(v => `<option value="${v}">${v ? v + '%' : '關閉（不自動存）'}</option>`).join('')}</select> 就自動回村，把必備品以外的東西全部存進倉庫，再傳回固定地圖。存入免費、5 個帳號共用倉庫；領出每種 30 天幣。</div>
+      <div style="margin-top:6px;color:#8b94a1;font-size:12px">一定會留在身上的：天幣、藥水、卷軸、箭、肉／胡蘿蔔／水果／骨頭碎片（食物和抓寵物用）、項圈、精靈玉、魔法寶石、安特的樹枝、精靈水晶、精靈餅乾。</div>
+      <div style="margin-top:6px">另外也要留在身上的（用「、」分隔，名稱有包含就算）：<input id="pcWhKeep" style="width:min(420px,90%);padding:4px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px" placeholder="例如：魔法書、鑽石"> <button id="pcWhSave" style="padding:4px 10px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">儲存</button> <span id="pcWhMsg" style="color:#49e3a3"></span></div>`;
+    box.querySelector('#pcWhAt').value = String(+GM_getValue('whAt', 40)); box.querySelector('#pcWhKeep').value = GM_getValue('whKeep', '') || '';
+    box.querySelector('#pcWhAt').onchange = e => GM_setValue('whAt', +e.target.value);
+    box.querySelector('#pcWhSave').onclick = () => { GM_setValue('whKeep', box.querySelector('#pcWhKeep').value.trim()); box.querySelector('#pcWhMsg').textContent = '已儲存'; };
+    // 事件紀錄
+    box.querySelector('#pcLog').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#ffc53d;font-size:15px">📜 事件紀錄（最近 24 小時）</b><select id="pcLogSlot" style="padding:4px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"><option value="">全部 5 組</option>${DEFAULTS.map((d, n) => `<option value="${n + 1}">[${n + 1}] ${esc(d[1])}</option>`).join('')}</select><label style="color:#8b94a1"><input type="checkbox" id="pcLogImp" checked> 只看重要的</label></div><div id="pcLogList" style="margin-top:6px;max-height:360px;overflow:auto;font-size:12px"></div>`;
+    const paintLog = () => {
+      if (!box.isConnected) return;
+      const sl = box.querySelector('#pcLogSlot').value, imp = box.querySelector('#pcLogImp').checked;
+      const rows = (GM_getValue(LOG_KEY, []) || []).filter(e => (!sl || String(e[1]) === sl) && (!imp || !/巡檢|➡ 步驟|頁面載入|已填帳號|點角色|按〔確定〕|🟢/.test(e[2]))).slice(-200).reverse();
+      box.querySelector('#pcLogList').innerHTML = rows.map(e => { const d = new Date(e[0]); return `<div style="border-bottom:1px solid #1b2431;padding:2px 0;color:${/❌|⚠|💀|💥/.test(e[2]) ? '#ff8a8a' : '#b8c2cf'}"><span style="color:#5d6878">${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}</span> [${esc(e[1])}] ${esc(e[2]).slice(0, 220)}</div>`; }).join('') || '<span style="color:#5d6878">沒有紀錄</span>';
+    };
+    box.querySelector('#pcLogSlot').onchange = paintLog; box.querySelector('#pcLogImp').onchange = paintLog; _si(paintLog, 15000); paintLog();
     const tm = _si(paint, 2000); paint();
     box.querySelector('#pcX').onclick = () => box.remove();
     box.querySelector('#pcAllMap').innerHTML += MAPS.map(n => `<option value="${n}">${n}（怪 Lv.${ZONE_LV[n]}／防 ${ZONE_AC[n]}）</option>`).join('');
@@ -886,7 +986,7 @@ const CORE_VERSION = '2.22.0';
     box.querySelector('#pcS1').onclick = () => GM_setValue('paused', 'script');
     box.querySelector('#pcS2').onclick = () => GM_setValue('paused', 'hunt');
   }
-  GM_registerMenuCommand('🎮 掛機控制台', showConsole);
+  GM_registerMenuCommand('🎮 掛機控制台', () => window.open('https://pipilineage.com/?pipiConsole=1', 'pipiConsole'));
   {
     const cb = document.createElement('button'); cb.id = 'pipiConBtn'; cb.textContent = '🎮 控制台';
     cb.style.cssText = 'position:fixed;left:4px;top:calc(30px + env(safe-area-inset-top,0px));z-index:2147483644;padding:6px 10px;border-radius:8px;border:0;font:bold 13px sans-serif;cursor:pointer;color:#000;background:#ffc53d';
@@ -1012,8 +1112,8 @@ const CORE_VERSION = '2.22.0';
     const tabBtn = document.createElement('button'); tabBtn.textContent = '🖥 中控開成獨立分頁';
     tabBtn.style.cssText = sellBtn.style.cssText; tabBtn.onclick = () => window.open('https://pipilineage.com/?pipiConsole=1', 'pipiConsole');
     const supBtn = document.createElement('button'); supBtn.textContent = '🧺 套用標準補給（這個帳號）'; supBtn.style.cssText = sellBtn.style.cssText; supBtn.onclick = () => { menu.style.display = 'none'; applySupply(true); };
-    for (const el of [cbtn, tabBtn, sb, sellBtn, supBtn, dbg]) { if (!el) continue; el.style.position = 'static'; el.style.borderRadius = '8px'; menu.appendChild(el); }
-    if (cbtn) { const f = cbtn.onclick; cbtn.onclick = () => { menu.style.display = 'none'; f(); }; }
+    for (const el of [cbtn, sb, sellBtn, supBtn, dbg]) { if (!el) continue; el.style.position = 'static'; el.style.borderRadius = '8px'; menu.appendChild(el); }
+    if (cbtn) cbtn.onclick = () => { menu.style.display = 'none'; window.open('https://pipilineage.com/?pipiConsole=1', 'pipiConsole'); };   // 中控一律開成新分頁，不蓋住遊戲畫面
   }
   if (CONSOLE_ONLY) { document.title = '🎮 皮皮中控'; _si(() => { if (document.title !== '🎮 皮皮中控') document.title = '🎮 皮皮中控'; }, 3000); showConsole(); const x = document.querySelector('#pcX'); if (x) x.style.display = 'none'; }
 })();

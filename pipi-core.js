@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.28.0';
+const CORE_VERSION = '2.28.1';
 (function () {
   'use strict';
 
@@ -1010,7 +1010,8 @@ const CORE_VERSION = '2.28.0';
   const RUI_BLOCK = /銷毀|封印|PVP|與玩家交易|確認分配|離開遊戲/;   // 做了收不回的，先鎖住
   const RUI_CT = 'button,select,input:not([type=hidden]),textarea,[role=button]';
   const RUI_SKIP = '#pipiMenu,#pipiMB,#pipiStats,#pipiCon,.mobile-log-lines';
-  let ruiBase = null, ruiEls = [], ruiBusy = false;
+  let ruiBase = null, ruiSig = null, ruiEls = [], ruiBusy = false;
+  const ruiSigOf = e => e.tagName + '|' + (e.className || '') + '|' + (cfgTxt(e) || e.getAttribute('aria-label') || '').replace(/[\d,]+/g, '#');
   const ruiAll = () => [...document.querySelectorAll(RUI_CT)].filter(e => visible(e) && !e.closest(RUI_SKIP));
   function ruiLabel(e) {
     if (e.classList.contains('bag-tile')) { const n = e.dataset.itemKey || e.title || ''; const al = e.getAttribute('aria-label') || '', tx = cfgTxt(e); const c = (al.match(/數量\s*([\d,]+)/) || tx.match(/([\d,]+)\s*$/) || [])[1]; return n ? n + (c && c !== '1' ? ' ×' + c : '') + (/(^|\s)ON(\s|$)/.test(tx) ? '（穿著）' : '') : (tx || al || '物品'); }
@@ -1040,8 +1041,8 @@ const CORE_VERSION = '2.28.0';
   }
   function ruiSnap(msg) {
     ruiEls = []; const out = []; let title = '主畫面';
-    const all = ruiAll(), news = ruiBase ? all.filter(e => !ruiBase.has(e)) : [];
-    if (!news.length) { ruiBase = new Set(all); all.forEach(e => { if (!e.closest('.er-companion-card') && !/er-drop-monster-link|er-announcement-monster|monster-card/.test(e.className || '')) ruiCtl(e, out); }); }
+    const all = ruiAll(), news = ruiBase ? all.filter(e => !ruiBase.has(e) && !ruiSig.has(ruiSigOf(e)) && !/^靠近 /.test(e.getAttribute('aria-label') || cfgTxt(e)) && !/er-drop-monster-link|er-announcement-monster|monster-card/.test(e.className || '')) : [];
+    if (!news.length) { ruiBase = new Set(all); ruiSig = new Set(all.map(ruiSigOf)); all.forEach(e => { if (!e.closest('.er-companion-card') && !/er-drop-monster-link|er-announcement-monster|monster-card/.test(e.className || '')) ruiCtl(e, out); }); }
     else {
       let root = news[0].parentElement; while (root && !news.every(e => root.contains(e))) root = root.parentElement;
       const big = !root || root === document.body || root === document.documentElement || [...root.querySelectorAll(RUI_CT)].filter(visible).length > news.length * 2 + 40;

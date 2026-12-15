@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.51.0';
+const CORE_VERSION = '2.51.1';
 (function () {
   'use strict';
 
@@ -1486,7 +1486,7 @@ const CORE_VERSION = '2.51.0';
           const sm = ((GM_getValue('stats' + i, null) || {}).samples || []).filter(e => e[0] >= t0); if (sm.length > 1) net += sm[sm.length - 1][3] - sm[0][3];
           { const t6 = now - 6 * 3600000, E = ((GM_getValue('stats' + i, null) || {}).ev || []).filter(e => e[0] >= t6); let sp = 0, gd = 0; E.forEach(e => { if (e[1] === 'spend') sp += e[3]; else if (e[1] === 'gold') gd += e[3]; });
             if (gd > 5000 && sp > gd * 0.4) todo.push(`[${i}] ${nm}：最近 6 小時補給／傳送花了 ${sp.toLocaleString()}，是打怪金幣 ${gd.toLocaleString()} 的 ${Math.round(sp / gd * 100)}%，這張圖對它可能太吃藥水`); }
-          if (!live) todo.push(`[${i}] ${nm}：視窗沒在回報（按卡片上的 🔄，或到那個視窗看一下）`);
+          if (!live && PAUSE) { /* 停止狀態本來就不回報，不算異常 */ } else if (!live) todo.push(`[${i}] ${nm}：視窗沒在回報（按卡片上的 🔄，或到那個視窗看一下）`);
           else {
             if (/待機|卡住/.test(st.state)) todo.push(`[${i}] ${nm}：${st.state}（按 🔄 重整這一組）`);
             if (parseInt(st.weight, 10) >= 45) todo.push(`[${i}] ${nm}：負重 ${st.weight}，要賣東西或存倉庫`);
@@ -1501,7 +1501,7 @@ const CORE_VERSION = '2.51.0';
       }
       for (let i = 1; i <= SLOTS; i++) {
         const st = GM_getValue('st' + i, null), c = sel[i], age = st ? now - st.t : Infinity, live = age < 45000;
-        const state = !st ? '無資料' : !live ? `⚫ ${Math.round(age / 60000)} 分鐘沒回報` : st.state;
+        const state = !st ? '無資料' : !live ? (PAUSE ? '⏸ 已停止' : `⚫ ${Math.round(age / 60000)} 分鐘沒回報`) : st.state;
         const warn = [parseInt(st && st.food, 10) < 20 ? '飽食過低' : '', parseInt(st && st.weight, 10) >= 50 ? '負重過高' : ''].filter(Boolean).join('、');
         c.style.borderColor = !live || /待機|卡住/.test(state) || warn ? '#ff2a6d' : '';
         c.style.order = !live ? 0 : /待機|卡住/.test(state) ? 1 : warn || parseInt(st && st.weight, 10) >= 45 ? 2 : /✅/.test(state) ? 9 : 4;
@@ -1513,7 +1513,8 @@ const CORE_VERSION = '2.51.0';
         // 一句話說明現在在做什麼
         const fd = st && st.feed || [], lastB = fd.filter(f => f[1] === '戰鬥').pop(), lastD = fd.filter(f => f[1] === '掉落').pop();
         let doing = '';
-        if (!st || !live) { const ow = GM_getValue('own' + i, null), hbAge = ow ? Date.now() - ow.hb : 1e12; doing = hbAge < 60000 ? '🟠 視窗還開著、腳本活著，但流程卡住（4 分鐘內會自己重整）' : '⚫ 視窗沒有心跳：被關掉，或被瀏覽器凍結／休眠（要到電腦上點一下那個視窗）'; }
+        if ((!st || !live) && PAUSE) doing = '⏸ 你按了停止，這一組現在由你手動操作；按上面的「▶ 全部開啟」恢復';
+        else if (!st || !live) { const ow = GM_getValue('own' + i, null), hbAge = ow ? Date.now() - ow.hb : 1e12; doing = hbAge < 60000 ? '🟠 視窗還開著、腳本活著，但流程卡住（4 分鐘內會自己重整）' : '⚫ 視窗沒有心跳：被關掉，或被瀏覽器凍結／休眠（要到電腦上點一下那個視窗）'; }
         else if (/回魔/.test(st.state)) doing = '💤 魔力不足，原地休息回魔中（ATS 還在跑，回滿會繼續打）';
         else if (/村莊/.test(st.state)) doing = '🏠 在村莊安全區，等待自動傳送回練功地圖';
         else if (/待機/.test(st.state)) doing = '⚠ 狩獵待機：ATS 沒在跑';

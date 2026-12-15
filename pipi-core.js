@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.55.0';
+const CORE_VERSION = '2.55.1';
 (function () {
   'use strict';
 
@@ -1898,8 +1898,14 @@ const CORE_VERSION = '2.55.0';
   const ptyHud = () => { const e = [...document.querySelectorAll('#gameScreen *, .game-wrap *')].find(x => x.children.length === 0 && /隊伍\s*\d+\s*\/\s*\d+/.test(x.textContent || '')); const m = e && e.textContent.match(/(\d+)\s*\/\s*\d+/); return m ? +m[1] : 0; };
   _si(() => { try { if (!CONSOLE_ONLY && !DEAD && document.querySelector('button.mobile-ats')) { ptyN = ptyHud(); ptyM = ptyN ? ptyMem() : null; } } catch (e) {} }, 8000);
   async function ptyOpen(which) { const w = ms => new Promise(r => _st(r, ms)); closePopups(); await w(500);
-    const sb = [...document.querySelectorAll('button,a,div')].find(b => visible(b) && b.children.length < 4 && (b.innerText || '').trim() === '社交'); if (!sb) return false; sb.click(); await w(1400);
-    const pb = ptyBtn(which === 'friend' ? /^好友設定$/ : /^隊伍設定$/); if (!pb) return false; pb.click(); await w(1600); return (which === 'friend' ? /好友名單/ : /隊伍管理/).test(document.body.innerText || ''); }
+    const re = which === 'friend' ? /^好友設定$/ : /^隊伍設定$/, ok = () => (which === 'friend' ? /好友名單/ : /隊伍管理/).test(document.body.innerText || '');
+    if (ok()) return true;
+    for (let k = 0; k < 3; k++) {   // 「社交」是開關：選單開著再按會關掉，所以先看選單項目在不在
+      let pb = ptyBtn(re);
+      if (!pb) { const sb = [...document.querySelectorAll('button,a,div')].find(b => visible(b) && b.children.length < 4 && (b.innerText || '').trim() === '社交'); if (!sb) return false; sb.click(); await w(1400); pb = ptyBtn(re); }
+      if (pb) { pb.click(); await w(1600); if (ok()) return true; }
+    }
+    return ok(); }
   const ptyClose = () => { closePopups(); const b = ptyBtn(/^〔?關閉〕?$/); if (b) b.click(); };
   async function ptyDo(op) {
     if (partyBusy) return; partyBusy = true; const w = ms => new Promise(r => _st(r, ms)), mine = DEFAULTS.map(d => d[1]);

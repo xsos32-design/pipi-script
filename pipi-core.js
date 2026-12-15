@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.30.0';
+const CORE_VERSION = '2.30.1';
 (function () {
   'use strict';
 
@@ -41,6 +41,8 @@ const CORE_VERSION = '2.30.0';
   const _si = (fn, ms) => _wk ? _reg(fn, ms, false) : _wsi(fn, ms), _st = (fn, ms) => _wk ? _reg(fn, ms, true) : _wst(fn, ms);
   const _clr = id => { if (id >= 1e9) { _wcb.delete(id); if (_wk) _wk.postMessage(['c', id]); } else { window.clearInterval(id); window.clearTimeout(id); } };
   const clearInterval = _clr, clearTimeout = _clr;
+  // 保險：Worker 如果沒在跳（被瀏覽器停掉），改回一般計時器，免得整個腳本停擺
+  if (_wk) { let _wkBeat = Date.now(); _reg(() => { _wkBeat = Date.now(); }, 1000, false); _wsi(() => { if (_wk && Date.now() - _wkBeat > 8000) _wkDown(); }, 4000); }
   let PAUSE = GM_getValue('paused', false) || false; if (PAUSE === true) PAUSE = 'script';
   // 有任何一個視窗載到更新的版本 → 其他視窗 1 分鐘內自動重整換新版（不用等每小時重整）
   {
@@ -893,6 +895,8 @@ const CORE_VERSION = '2.30.0';
     GM_setValue('petsAt' + slot, Date.now()); petBusy = 1;
     try {
       entry.click(); await new Promise(r => _st(r, 1500));
+      for (let k = 0; k < 8 && !document.querySelector('.pet-row'); k++) await new Promise(r => _st(r, 700));   // 背景視窗畫得慢，多等一下
+      if (!document.querySelector('.pet-row') && /寵物\s*[1-9]/.test(entry.innerText || '')) { closePopups(); petBusy = 0; GM_setValue('petsAt' + slot, Date.now() - 25 * 60000); return; }   // 明明有出戰卻讀不到：不要蓋掉舊資料，5 分鐘後再試
       const list = [...document.querySelectorAll('.pet-row')].filter(r => /出戰中/.test(r.innerText || '')).map(r => { const t = (r.innerText || '').replace(/\s+/g, ' '); return [(t.match(/^(\S+)\s*Lv\.(\d+)/) || []).slice(1, 3).join(' Lv.'), (t.match(/HP\s*(\d+\s*\/\s*\d+)/) || [])[1] || '']; });
       GM_setValue('pets' + slot, { t: Date.now(), list, own: document.querySelectorAll('.pet-row').length });
       closePopups();

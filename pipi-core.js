@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.30.1';
+const CORE_VERSION = '2.31.0';
 (function () {
   'use strict';
 
@@ -1355,6 +1355,12 @@ const CORE_VERSION = '2.30.1';
       box.querySelector('#pcEarn').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#ffc53d;font-size:15px">💹 收益分析（每張地圖每小時）</b>${[6, 24, 168].map(h => `<button data-eh="${h}" style="padding:3px 10px;border:0;border-radius:6px;cursor:pointer;background:${h === earnH ? '#ffc53d' : '#1b2431'};color:${h === earnH ? '#000' : '#e8edf3'}">${h === 168 ? '7 天' : h + ' 小時'}</button>`).join('')}</div>` +
         (rows.length ? `<table style="width:100%;border-collapse:collapse;margin-top:6px"><tr style="color:#8b94a1"><td style="padding:3px 8px">角色</td><td style="padding:3px 8px">地圖</td><td style="${td}">掛了幾小時</td><td style="${td}">天幣／小時</td><td style="${td}">經驗／小時</td></tr>${rows.map((r, n) => `<tr><td style="padding:3px 8px;border-bottom:1px solid #1b2431">${rows[n - 1] && rows[n - 1].i === r.i ? '' : esc(DEFAULTS[r.i - 1][1])}</td><td style="padding:3px 8px;border-bottom:1px solid #1b2431">${esc(r.z)}</td><td style="${td}">${r.h.toFixed(1)}</td><td style="${td};color:${r.g >= 0 ? '#49e3a3' : '#ff6b6b'}">${r.g >= 0 ? '+' : ''}${f(r.g)}</td><td style="${td}">${f(r.x)}</td></tr>`).join('')}</table>` : '<div style="color:#5d6878;margin-top:6px">還沒有足夠資料（每張地圖至少要掛滿 10 分鐘才會列出來）</div>') +
         (() => { const o = []; for (let i = 1; i <= SLOTS; i++) { const sp = {}; ((GM_getValue('stats' + i, null) || {}).ev || []).filter(e => e[0] >= since && e[1] === 'spend').forEach(e => sp[e[2]] = (sp[e[2]] || 0) + e[3]); const k = Object.keys(sp); if (k.length) o.push(`<div>${esc(DEFAULTS[i - 1][1])}：${k.map(n => esc(n) + ' ' + f(sp[n])).join('、')}（合計 ${f(k.reduce((a, n) => a + sp[n], 0))}）</div>`); } return `<div style="margin-top:8px"><b style="color:#ffc53d">💸 花費明細（同一段期間）</b>${o.join('') || '<div style="color:#5d6878">還沒有記到花費（傳送費、自動補給會記在這裡）</div>'}</div>`; })() +
+        (() => {   // 戰利品：同一段期間撿到的東西（5 組合計＋各角色）
+          const all = {}, per = []; let gold = 0;
+          for (let i = 1; i <= SLOTS; i++) { let r; try { r = sumUp(i, since); } catch (e) { continue; } gold += r.goldPick || 0; const ks = Object.keys(r.loot || {}); ks.forEach(k => all[k] = (all[k] || 0) + r.loot[k]); per.push(`<div style="margin-top:3px"><b style="color:#b8c2cf">${esc(r.name)}</b>　金幣 <b style="color:#49e3a3">${f(r.goldPick || 0)}</b>${ks.length ? '　' + ks.sort((a, b) => r.loot[b] - r.loot[a]).map(k => `${esc(k)}×${f(r.loot[k])}`).join('、') : '　<span style="color:#5d6878">沒有撿到物品</span>'}</div>`); }
+          const ak = Object.keys(all).sort((a, b) => all[b] - all[a]);
+          return `<div style="margin-top:10px"><b style="color:#ffc53d">🎁 戰利品（同一段期間）</b>　怪物給的金幣合計 <b style="color:#49e3a3">${f(gold)}</b>` + (ak.length ? `<div style="columns:3 150px;margin-top:4px">${ak.map(k => `<div>${esc(k)} <b style="color:#49e3a3">×${f(all[k])}</b></div>`).join('')}</div>` : '<div style="color:#5d6878">這段期間沒有記到物品</div>') + `<details style="margin-top:4px"><summary style="cursor:pointer;color:#8b94a1">各角色明細</summary>${per.join('')}</details></div>`;
+        })() +
         '<div style="color:#5d6878;font-size:12px;margin-top:4px">天幣＝實際餘額變化（已扣掉自動補給、傳送費）；經驗＝畫面飄出的 +EXP 加總。只計算遊戲視窗開著的時間。</div>';
       box.querySelectorAll('[data-eh]').forEach(b => b.onclick = () => { earnH = +b.dataset.eh; paintEarn(); });
     };

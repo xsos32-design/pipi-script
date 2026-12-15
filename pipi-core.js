@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.43.3';
+const CORE_VERSION = '2.44.0';
 (function () {
   'use strict';
 
@@ -52,9 +52,10 @@ const CORE_VERSION = '2.43.3';
     _si(() => { if (PAUSE) return; const l = GM_getValue('latestVer', '0.0.0'); if (cmp(l, CORE_VERSION) > 0 && Date.now() - (+sessionStorage.getItem('pipiVerReload') || 0) > 10 * 60000) { sessionStorage.setItem('pipiVerReload', Date.now()); location.reload(); } }, 60000);
   }
   const CONSOLE_ONLY = /[?&]pipiConsole=1/.test(location.search);   // 中控分頁：只顯示控制台，不登入、不跑遊戲流程
+  let DEAD = false;   // 同一組被另一個比較晚開的視窗接手了：這個視窗停手，不再互踢
   let ruiUntil = 0;   // 中控「遠端操作」進行中：自動化先安靜，免得把你開的視窗關掉
-  const setInterval = (fn, ms) => _si(() => { if (!PAUSE && !CONSOLE_ONLY && Date.now() > ruiUntil) return fn(); }, ms);   // 停止時所有定時工作都不做事（不用重整頁面）
-  const setTimeout = (fn, ms) => _st(() => { if (!PAUSE && !CONSOLE_ONLY && Date.now() > ruiUntil) return fn(); }, ms);
+  const setInterval = (fn, ms) => _si(() => { if (!PAUSE && !CONSOLE_ONLY && !DEAD && Date.now() > ruiUntil) return fn(); }, ms);   // 停止時所有定時工作都不做事（不用重整頁面）
+  const setTimeout = (fn, ms) => _st(() => { if (!PAUSE && !CONSOLE_ONLY && !DEAD && Date.now() > ruiUntil) return fn(); }, ms);
   {
     const root = document.body || document.documentElement;
     const wrap = document.createElement('div');
@@ -133,6 +134,19 @@ const CORE_VERSION = '2.43.3';
   const pad = n => String(n).padStart(2, '0');
   const ts = d => `${d.getMonth() + 1}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   let slot = '?';
+  // ════════ 一組只留一個視窗：同一組開了兩個視窗會互相把對方踢下線、輪流重登。比較晚開的那個接手，早開的停手；接手的視窗關掉後，停手的那個 90 秒內自己重整接回來 ════════
+  { const WIN_ID = Math.random().toString(36).slice(2), WIN_T0 = Date.now();
+    _si(() => {
+      if (CONSOLE_ONLY || slot === '?') return;
+      const o = GM_getValue('own' + slot, null);
+      if (!DEAD) {
+        if (o && o.id !== WIN_ID && o.t0 > WIN_T0 && Date.now() - o.hb < 30000) {
+          DEAD = true; try { log('🪟 這一組已由另一個視窗接手，這個視窗停手'); } catch (e) {}
+          const bn = document.createElement('div'); bn.id = 'pipiDead'; bn.textContent = '這一組已經在另一個視窗掛機，這個視窗先停手（那個視窗關掉後，這裡會自己接回來）'; bn.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#7a3b00;color:#fff;font:14px "Microsoft JhengHei",sans-serif;padding:8px 12px;text-align:center'; document.documentElement.appendChild(bn);
+        } else GM_setValue('own' + slot, { id: WIN_ID, t0: WIN_T0, hb: Date.now() });
+      } else if (!o || Date.now() - o.hb > 90000) location.reload();
+    }, 5000);
+  }
   function log(msg) {
     try {
       const now = Date.now();
@@ -960,7 +974,7 @@ const CORE_VERSION = '2.43.3';
   }
   let cfgBusy = false;
   _si(async () => {
-    const q = GM_getValue('cfgq' + slot, []) || []; if (!q.length || cfgBusy || CONSOLE_ONLY) return;
+    const q = GM_getValue('cfgq' + slot, []) || []; if (!q.length || cfgBusy || CONSOLE_ONLY || DEAD) return;
     if (!document.querySelector('button.mobile-ats')) {   // 遊戲畫面沒載入：回報原因，不要讓中控一直空等
       if (document.querySelector('#username') || document.querySelector('#selectScreen')) return;   // 還在登入，等一下
       GM_setValue('cfgq' + slot, []); const c0 = GM_getValue('cfg' + slot, null) || { tabs: [] }; c0.t = Date.now(); c0.res = ['✗ 這一組的遊戲畫面在背景沒有載入完，沒辦法代按；已叫它重整，約 1 分鐘後再按一次重新讀取']; GM_setValue('cfg' + slot, c0);
@@ -1071,7 +1085,7 @@ const CORE_VERSION = '2.43.3';
     GM_setValue('rui' + slot, { t: Date.now(), title, items: out, msg: msg || '', home: !news.length });
   }
   _si(async () => {
-    const q = GM_getValue('ruiq' + slot, []) || []; if (!q.length || ruiBusy || CONSOLE_ONLY) return;
+    const q = GM_getValue('ruiq' + slot, []) || []; if (!q.length || ruiBusy || CONSOLE_ONLY || DEAD) return;
     if (!document.querySelector('button.mobile-ats')) { if (document.querySelector('#username') || document.querySelector('#selectScreen')) return; GM_setValue('ruiq' + slot, []); GM_setValue('rui' + slot, { t: Date.now(), title: '', items: [], msg: '✗ 這一組的遊戲畫面還沒載入完，請 1 分鐘後再試' }); return; }
     if (whBusy || supplyBusy || cmdBusy || cfgBusy) return;
     ruiBusy = true; GM_setValue('ruiq' + slot, []); let msg = '';

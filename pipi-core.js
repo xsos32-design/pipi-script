@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.55.1';
+const CORE_VERSION = '2.56.0';
 (function () {
   'use strict';
 
@@ -1249,7 +1249,7 @@ const CORE_VERSION = '2.55.1';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 10000) return;   // 手機沒在看：10 秒才問一次，而且不上傳資料
@@ -1517,10 +1517,11 @@ const CORE_VERSION = '2.55.1';
             { const pm = (st.pets || '').match(/(\d+)\/(\d+)/); if (pm && +pm[1] < +pm[2]) todo.push(`[${i}] ${nm}：寵物只出戰 ${pm[1]}/${pm[2]}（可能死掉了，腳本會自動補放；放不出來就是沒有可用的寵物）`); }
           }
         }
-        box.querySelector('#pcSum').innerHTML = `<b style="font-size:15px;color:${ok === SLOTS ? '#05ffa1' : '#fcee0a'}">${ok}/${SLOTS} 組掛機中</b>　今天掛機淨賺 <b style="color:${net >= 0 ? '#05ffa1' : '#ff5c8a'}">${net >= 0 ? '+' : ''}${net.toLocaleString()}</b> 天幣${manual ? `　<span class="pc-mu">（另外你自己花掉 ${manual.toLocaleString()}，沒算進去）</span>` : ''}　<span style="color:#4f6781">腳本 v${CORE_VERSION}</span>` +
+        box.querySelector('#pcSum').innerHTML = `<b style="font-size:15px;color:${ok === SLOTS ? '#05ffa1' : '#fcee0a'}">${ok}/${SLOTS} 組掛機中</b>　今天掛機淨賺 <b style="color:${net >= 0 ? '#05ffa1' : '#ff5c8a'}">${net >= 0 ? '+' : ''}${net.toLocaleString()}</b> 天幣${manual ? `　<span class="pc-mu">（另外你自己花掉 ${manual.toLocaleString()}，沒算進去）</span>` : ''}　<span style="color:#4f6781">腳本 v${CORE_VERSION}</span>${(() => { const g = +GM_getValue('goal', 0); if (!g) return ''; const pc = Math.max(0, Math.min(100, Math.round(net / g * 100))); return `<div style="margin-top:6px" class="pc-mu">🎯 今天的目標 ${g.toLocaleString()}：${pc}%</div><div class="pc-g" style="height:10px"><div style="width:${pc}%;background:linear-gradient(90deg,#05ffa1,#00f0ff)"></div></div>`; })()}` +
           (PAUSE ? `<div style="margin-top:8px;padding:10px;border:1px solid #ff2a6d;background:rgba(255,42,109,.10)"><b style="color:#ff5c8a">⏸ 目前是「${PAUSE === 'hunt' ? '停止掛機' : '停止腳本'}」</b>　<span style="color:#a9c4d8">${PAUSE === 'hunt' ? '角色都停手了，你可以進遊戲手動操作。' : '遊戲自己的掛機照跑，腳本不插手。'}</span><button id="pcResume" class="pb pri" style="display:flex;width:100%;margin-top:8px;min-height:46px;font-size:16px">▶ 全部開啟（5 組重新登入、繼續掛機）</button></div>` : '') +
-          (todo.length ? `<div style="margin-top:6px;color:#fcee0a"><b>⚠ 需要你處理：</b>${todo.map(t => `<div>・${esc(t)}</div>`).join('')}</div>` : '<div style="margin-top:4px;color:#05ffa1">✓ 目前沒有需要你處理的事</div>');
+          (todo.length ? `<div style="margin-top:6px;color:#fcee0a"><b>⚠ 需要你處理：</b>${todo.map(t => { const m = t.match(/^\[(\d)\]/), act = m && /待機|卡住|沒在回報/.test(t) ? `<button class="pb sm" data-fix="rl:${m[1]}" style="margin-left:6px">🔄 重整這一組</button>` : m && /負重/.test(t) ? `<button class="pb sm" data-fix="bag:${m[1]}" style="margin-left:6px">🎒 看背包</button>` : ''; return `<div style="margin-top:3px">・${esc(t)}${act}</div>`; }).join('')}</div>` : '<div style="margin-top:4px;color:#05ffa1">✓ 目前沒有需要你處理的事</div>');
         const rs = box.querySelector('#pcResume'); if (rs) rs.onclick = () => GM_setValue('paused', false);
+        box.querySelectorAll('#pcSum [data-fix]').forEach(b => b.onclick = () => { const [k, n] = b.dataset.fix.split(':'); if (k === 'rl') sendCmd(+n, { t: Date.now(), type: 'reload' }); else openBag(+n); });
       }
       for (let i = 1; i <= SLOTS; i++) {
         const st = GM_getValue('st' + i, null), c = sel[i], age = st ? now - st.t : Infinity, live = age < 45000;
@@ -1730,8 +1731,9 @@ const CORE_VERSION = '2.55.1';
         out.innerHTML = `<div class="pc-mu">讀到 ${got.length}/${SLOTS} 組背包${got.length ? '，最舊的是 ' + agoT(Math.min(...got.map(b => b.t))) : ''}。每 2 小時自動重讀一次；倉庫是上次存倉時看到的。${esc(msg)}</div>` + (ks.length ? `<table class="pc-tb"><tr><td>物品</td><td class="r">合計</td><td>在哪裡</td></tr>${ks.map(n => `<tr><td>${esc(n)}</td><td class="r" style="color:#05ffa1">${fN(tot(n))}</td><td>${idx[n].map(x => `<span style="color:${COLS[x[0] - 1]}">${esc(shortN(x[0]))}</span> ${x[1]}×${fN(x[2])}`).join('　')}</td></tr>`).join('')}</table>${all.length > ks.length ? `<div class="pc-mu">還有 ${all.length - ks.length} 種沒列出來，打字縮小範圍</div>` : ''}` : `<div class="pc-mu" style="margin-top:4px">${kw ? '找不到「' + esc(kw) + '」' : '還沒有資料，按「重新讀 5 組背包」'}</div>`); };
       const drawSug = () => { if (sug.querySelector('[data-sure]')) return; const cfgS = GM_getValue('sellAll', null), pl = GM_getValue('protect', []) || [], cnt = {};
         bags().forEach(b => { if (b) for (const n in b.items) { if (n === '天幣' || (b.eq || {})[n] || WH_KEEP.test(n) || pl.includes(n) || (cfgS && cfgS.list.includes(n))) continue; cnt[n] = (cnt[n] || 0) + (+b.items[n] || 0); } });
-        const ks = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).slice(0, 14);
-        sug.innerHTML = Hd('💡 販售建議') + '<div class="pc-mu" style="margin-top:4px">身上堆最多、還不在統一販售清單裡的東西（已排除藥水、卷軸、箭、食物這類消耗品，和穿在身上的）。我查不到每樣東西的賣價，所以只照數量排，值不值得賣由你決定。</div>' + (!cfgS ? '<div style="margin-top:6px;color:#ff5c8a">統一販售清單還沒啟用，先到下面「🛒 統一販售清單」啟用</div>' : ks.length ? `<div style="margin-top:6px">${ks.map(n => `<span class="pc-chip">${esc(n)} <b style="color:#05ffa1">×${fN(cnt[n])}</b><button data-sell="${esc(n)}" class="pb sm pri" style="min-height:26px">賣</button><button data-prot="${esc(n)}" class="pb sm" style="min-height:26px">🛡 保護</button></span>`).join('')}</div>` : '<div class="pc-mu" style="margin-top:6px">目前沒有可以建議的</div>');
+        const up = {}; { const t7 = Date.now() - 7 * 864e5, acc0 = {}; for (let i = 1; i <= SLOTS; i++) ((GM_getValue('stats' + i, null) || {}).ev || []).forEach(e => { if (e[1] === 'sell' && e[0] >= t7) { const a = acc0[e[2]] || (acc0[e[2]] = [0, 0]); a[0] += e[3]; a[1] += e[4] || 1; } }); for (const k in acc0) up[k] = acc0[k][0] / acc0[k][1]; }
+        const val = n => up[n] ? up[n] * cnt[n] : -1, ks = Object.keys(cnt).sort((a, b) => (val(b) - val(a)) || (cnt[b] - cnt[a])).slice(0, 14);
+        sug.innerHTML = Hd('💡 販售建議') + '<div class="pc-mu" style="margin-top:4px">身上堆最多、還不在統一販售清單裡的東西（已排除藥水、卷軸、箭、食物這類消耗品，和穿在身上的）。有賣過的東西會用實際賣價估算「這堆值多少」並排在前面；沒賣過的只能照數量排。值不值得賣由你決定。</div>' + (!cfgS ? '<div style="margin-top:6px;color:#ff5c8a">統一販售清單還沒啟用，先到下面「🛒 統一販售清單」啟用</div>' : ks.length ? `<div style="margin-top:6px">${ks.map(n => `<span class="pc-chip">${esc(n)} <b style="color:#05ffa1">×${fN(cnt[n])}</b>${up[n] ? `<span class="pc-mu">≈ ${fN(val(n))} 天幣</span>` : ''}<button data-sell="${esc(n)}" class="pb sm pri" style="min-height:26px">賣</button><button data-prot="${esc(n)}" class="pb sm" style="min-height:26px">🛡 保護</button></span>`).join('')}</div>` : '<div class="pc-mu" style="margin-top:6px">目前沒有可以建議的</div>');
         sug.querySelectorAll('[data-sell]').forEach(b => b.onclick = () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '確定賣？'; return; } const c = GM_getValue('sellAll', null); if (c && !c.list.includes(b.dataset.sell)) GM_setValue('sellAll', { t: Date.now(), list: [...c.list, b.dataset.sell] }); delete b.dataset.sure; drawSug(); try { paintSell(); } catch (e) {} });
         sug.querySelectorAll('[data-prot]').forEach(b => b.onclick = () => { const p = GM_getValue('protect', []) || []; if (!p.includes(b.dataset.prot)) GM_setValue('protect', [...p, b.dataset.prot]); drawSug(); drawProt(); }); };
       const drawProt = () => { if (prot.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; const pl = GM_getValue('protect', []) || [];
@@ -1763,8 +1765,10 @@ const CORE_VERSION = '2.55.1';
       const pp = () => { const tp = pc ? GM_getValue('ntfyTopic', '') : '', ao = !!GM_getValue('autoOpen', false), canOpen = typeof GM_openInTab === 'function';
         el.innerHTML = Hd('🔔 手機推播') + '<div class="pc-mu" style="margin-top:4px">會推播的事：角色死亡、連死 2 次自動降圖、某一組異常超過 10 分鐘／恢復、負重到 45%、保護名單的東西入手、升級自動換圖、遊戲改版、找最賺地圖的結果。不用開中控也收得到。</div>' +
           (pc ? `<div class="pc-row" style="margin-top:8px">手機裝「ntfy」App，訂閱這個主題：<input id="pcTp" class="pc-in" readonly value="${esc(tp)}" style="flex:1;max-width:260px"><button id="pcTpC" class="pb sm">複製</button><button id="pcTpT" class="pb sm pri">發一則測試</button></div><div id="pcTpM" class="pc-mu" style="margin-top:4px"></div>` : '<div class="pc-mu" style="margin-top:6px">訂閱用的主題名稱只在電腦的中控顯示（不經過中繼站）。</div>') +
-          `<div style="margin-top:16px">${Hd('🪟 視窗不見自動補開')}</div><label class="pc-row" style="margin-top:6px;cursor:pointer"><input type="checkbox" id="pcAO" ${ao ? 'checked' : ''}> 某一組的視窗超過 5 分鐘沒心跳（被關掉、被瀏覽器凍結），就由其他還活著的視窗自動補開一個新的</label><div class="pc-mu" style="margin-top:4px">每組每 15 分鐘最多補開一次；按了「停止腳本／停止掛機」時不會補開。你自己故意關掉某一組的話，開著這個選項它會被開回來。${pc && !canOpen ? '<br><b style="color:#ff5c8a">⚠ 這個功能要先把外掛的安裝檔更新到 3.1.0 才會動（Tampermonkey 會跳出更新頁，按「更新」）。</b>' : ''}</div>`;
+          `<div style="margin-top:16px">${Hd('🎯 每日目標・⏰ 重整間隔')}</div><div class="pc-row" style="margin-top:6px">每天 5 組合計淨賺目標 <input id="pcGoal" type="number" step="10000" min="0" class="pc-in" style="width:140px" value="${+GM_getValue('goal', 0) || ''}" placeholder="例：300000"> 天幣（達成時推播，0＝不設）</div><div class="pc-row" style="margin-top:6px">每 <select id="pcRh" class="pc-sel">${[1, 2, 3, 6].map(h => `<option value="${h}" ${(+GM_getValue('reloadH', RELOAD_HOURS) || 1) === h ? 'selected' : ''}>${h}</option>`).join('')}</select> 小時自動重整一次（重整約花 1 分鐘、會暫時掉出隊伍；間隔長一點損失少，但卡住的機會比較高。下次重整後生效）</div><div class="pc-mu" style="margin-top:4px">每天早上 8 點會推播昨天的結算（淨賺、升級、死亡）。</div>` + `<div style="margin-top:16px">${Hd('🪟 視窗不見自動補開')}</div><label class="pc-row" style="margin-top:6px;cursor:pointer"><input type="checkbox" id="pcAO" ${ao ? 'checked' : ''}> 某一組的視窗超過 5 分鐘沒心跳（被關掉、被瀏覽器凍結），就由其他還活著的視窗自動補開一個新的</label><div class="pc-mu" style="margin-top:4px">每組每 15 分鐘最多補開一次；按了「停止腳本／停止掛機」時不會補開。你自己故意關掉某一組的話，開著這個選項它會被開回來。${pc && !canOpen ? '<br><b style="color:#ff5c8a">⚠ 這個功能要先把外掛的安裝檔更新到 3.1.0 才會動（Tampermonkey 會跳出更新頁，按「更新」）。</b>' : ''}</div>`;
         el.querySelector('#pcAO').onchange = e => GM_setValue('autoOpen', e.target.checked);
+        el.querySelector('#pcGoal').onchange = e => { GM_setValue('goal', Math.max(0, +e.target.value || 0)); toast('每日目標已設定'); };
+        el.querySelector('#pcRh').onchange = e => { GM_setValue('reloadH', +e.target.value); toast(`改成每 ${e.target.value} 小時重整一次（下次重整後生效）`); };
         if (pc) { const m = el.querySelector('#pcTpM');
           el.querySelector('#pcTpC').onclick = () => { const i = el.querySelector('#pcTp'); i.select(); try { navigator.clipboard.writeText(tp); } catch (e) { document.execCommand('copy'); } m.textContent = '已複製'; };
           el.querySelector('#pcTpT').onclick = () => { try { GM_xmlhttpRequest({ method: 'POST', url: 'https://ntfy.sh/', headers: { 'Content-Type': 'application/json' }, data: JSON.stringify({ topic: tp, title: '皮皮中控 測試推播', message: '收到這則就代表手機推播是通的', priority: 3 }) }); m.textContent = '已送出，看手機有沒有收到'; } catch (e) { m.textContent = '送出失敗：' + e.message; } }; } };
@@ -1951,6 +1955,13 @@ const CORE_VERSION = '2.55.1';
     if (whBusy || cfgBusy || supplyBusy || petBusy || cmdBusy || (typeof sellBusy !== 'undefined' && sellBusy)) return;
     GM_setValue('ptyq' + slot, null); ptyDo(q.op);
   }, 3000);
+  setInterval(() => {   // 自己掉出隊伍（例如剛重整完）：直接請目前的隊長再邀一次
+    if (!GM_getValue('ptyAuto', false) || step !== 'done' || partyBusy || ptyHud()) return;
+    const now = Date.now(); if (now - GM_getValue('ptyJoin' + slot, 0) < 3 * 60000) return;
+    let lead = 0; for (let i = 1; i <= SLOTS; i++) { if (i === +slot) continue; const st = GM_getValue('st' + i, null); if (st && now - st.t < 45000 && st.ptm && st.ptm.lead && st.ptm.lead !== +slot) { lead = st.ptm.lead; break; } }
+    if (!lead) return; GM_setValue('ptyJoin' + slot, now); log(`👥 我不在隊伍裡，請隊長 ${DEFAULTS[lead - 1][1]} 邀請`);
+    GM_setValue('ptyq' + lead, { op: 'form', t: now }); GM_setValue('ptyq' + slot, { op: 'accept', t: now });
+  }, 30000);
   setInterval(() => {   // 自動維持隊伍：勾了之後，隊長（還活著、編號最小的那組）發現隊伍人數少於在線的組數，就重新邀請
     if (!GM_getValue('ptyAuto', false) || step !== 'done' || partyBusy) return;
     const hb = GM_getValue('hb', {}) || {}, now = Date.now(), alive = Object.keys(hb).filter(k => now - hb[k][0] < 2 * 60000 && /✅/.test(hb[k][1])).map(Number).sort((a, b) => a - b);
@@ -1966,9 +1977,18 @@ const CORE_VERSION = '2.55.1';
       if (g0 >= 0 && g0 - g >= 50000 && Date.now() - t0 < 120000) { const d = g0 - g; log(`💸 天幣一次少了 ${d.toLocaleString()}（${g0.toLocaleString()} → ${g.toLocaleString()}）`); notify(`💸 第${slot}組 ${acc.c} 天幣一次少了 ${d.toLocaleString()}`, `${g0.toLocaleString()} → ${g.toLocaleString()}。如果不是你自己買的東西，請馬上檢查帳號。`, 5); }
       g0 = g; t0 = Date.now(); } catch (e) {} }, 20000); }
 
+  setInterval(() => {
+    const hb = GM_getValue('hb', {}) || {}, now = Date.now(), alive = Object.keys(hb).filter(k => now - hb[k][0] < 2 * 60000).map(Number).sort((a, b) => a - b); if (alive[0] !== +slot) return;
+    const dkOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), d = new Date(), today = dkOf(d), yd = dkOf(new Date(now - 864e5));
+    const sumDay = k => { let net = 0, dth = 0; const ups = []; for (let i = 1; i <= SLOTS; i++) { const r = (GM_getValue('day' + i, {}) || {})[k]; if (!r) continue; net += (r.g1 || 0) - (r.g0 || 0); dth += r.d || 0; if (r.lv1 > r.lv0) ups.push(`${DEFAULTS[i - 1][1].replace(/^大嶼山/, '')} ${r.lv0}→${r.lv1}`); } return { net, dth, ups }; };
+    if (d.getHours() >= 8 && GM_getValue('morningSent', '') !== today) { GM_setValue('morningSent', today); const y = sumDay(yd);
+      notify(`🧾 昨天（${+yd.slice(5, 7)}/${+yd.slice(8)}）淨賺 ${y.net >= 0 ? '+' : ''}${y.net.toLocaleString()} 天幣`, `${y.ups.length ? '升級：' + y.ups.join('、') + '。' : '沒有角色升級。'}${y.dth ? '死亡 ' + y.dth + ' 次。' : '沒有死亡。'}詳細看中控「收益」的每日結算。`, 3); }
+    const goal = +GM_getValue('goal', 0); if (goal > 0 && GM_getValue('goalHit', '') !== today) { const t = sumDay(today); if (t.net >= goal) { GM_setValue('goalHit', today); notify(`🎯 今天的目標達成了`, `5 組合計淨賺 ${t.net.toLocaleString()}，目標 ${goal.toLocaleString()}。`, 3); } }
+  }, 5 * 60000);
+
   // ════════ 定時重整 ════════
   const jitter = (+slot - 1) * 60 * 1000;
-  const due = started + RELOAD_HOURS * 3600 * 1000 + jitter;
+  const due = started + (+GM_getValue('reloadH', RELOAD_HOURS) || RELOAD_HOURS) * 3600 * 1000 + jitter;
   const checkReload = () => {
     if (Date.now() >= due) { sessionStorage.setItem('pipiRetry', '0'); log('⏰ 時間到，定時重整'); location.reload(); }
   };

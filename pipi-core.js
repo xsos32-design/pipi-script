@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.45.0';
+const CORE_VERSION = '2.46.0';
 (function () {
   'use strict';
 
@@ -306,6 +306,10 @@ const CORE_VERSION = '2.45.0';
   // ════════ 流程 ════════
   let gameAt = 0, atsAt = 0, startAt = 0, atsTries = 0, contTries = 0, offTries = 0, discAt = 0, townLogged = false, townAt = 0, townTries = 0, destAt = 0, tpIdx = 0;
   let step = 'login', charClicked = 0, lastStep = '';
+  // 保險絲：登入流程超過 4 分鐘還沒進到掛機（不管卡在哪一步、為什麼），就自己重整重來；用不受暫停影響的計時器，但暫停／被別的視窗接手時不動
+  { let notDoneAt = Date.now();
+    _si(() => { if (CONSOLE_ONLY || PAUSE || DEAD || step === 'done') { notDoneAt = Date.now(); return; }
+      if (Date.now() - notDoneAt > 4 * 60000) { notDoneAt = Date.now(); try { log('🧯 登入流程卡超過 4 分鐘（步驟=' + step + '），自動重整'); } catch (e) {} location.reload(); } }, 15000); }
   stepRef = () => step;
   const started = Date.now();
   const retry = +(sessionStorage.getItem('pipiRetry') || 0);
@@ -471,17 +475,27 @@ const CORE_VERSION = '2.45.0';
       // 掉落：「布拉伯 給你 元素石」「給你 金幣 (10)」是直接進背包；「你撿起／獲得 X」是撿到的，兩種都算
       if (cat === '掉落' && ((g = t.match(/^(.+?)\s+給你\s+(.+?)(?:\s*[(（]\s*(\d[\d,]*)\s*[)）])?$/)) ||
           (g = t.match(/^()(?:你)?(?:撿起|撿到|獲得|得到)了?\s*[「【]?(.+?)[」】]?(?:\s*[(（×x]\s*(\d[\d,]*)\s*[)）]?)?$/)))) {
-        if (/金幣|天幣/.test(g[2])) ev('gold', g[2], num(g[3]) || 1); else ev('loot', g[2], num(g[3]) || 1);
+        if (/金幣|天幣/.test(g[2])) ev('gold', g[2], num(g[3]) || 1); else if (!/種物品|^\d/.test(g[2])) ev('loot', g[2], num(g[3]) || 1);
       } else if (/你死了|死亡了|被.+(殺死|擊殺|擊倒)|已經死亡/.test(t) && !/怪物|寵物/.test(t)) ev('death', t.slice(0, 40), 1);
   }
   const seen = new WeakSet();
+  // 訊息列改成「數畫面上每一句出現幾次」來記，不靠節點：遊戲會把同一句重畫成新節點、也可能同時畫在兩個清單裡，舊做法會把金幣和戰利品重複計算
+  const lineCnt = new Map(); let lineT = 0, lineFirst = true;
+  function scanLines() {
+    const boxes = [...document.querySelectorAll('.mobile-log-lines')]; if (!boxes.length) return;
+    const boxEl = boxes.find(visible) || boxes[0], cur = new Map(), nodes = new Map();
+    boxEl.querySelectorAll('.mobile-work-line[data-category]').forEach(n => { const k = (n.textContent || '').replace(/\s+/g, ' ').trim(); if (!k) return; cur.set(k, (cur.get(k) || 0) + 1); if (!nodes.has(k)) nodes.set(k, n); });
+    for (const [k, c] of cur) { const done = lineCnt.get(k) || 0; if (c > done) { if (!lineFirst) for (let i = done; i < c; i++) { try { handleLine(nodes.get(k)); } catch (e) {} } lineCnt.set(k, c); } }
+    lineFirst = false;
+    if (lineCnt.size > 3000) for (const k of [...lineCnt.keys()]) { if (lineCnt.size <= 1500) break; if (!cur.has(k)) lineCnt.delete(k); }
+  }
   new MutationObserver(ms => {
     for (const m of ms) for (const n of m.addedNodes) {
       if (!(n instanceof HTMLElement) || seen.has(n)) continue;
       seen.add(n);
       if (n.classList.contains('er-exp-float')) { const v = parseFloat((n.textContent || '').replace(/[^\d.]/g, '')); if (v) ev('exp', '線上', v); continue; }
       if (!n.classList.contains('mobile-work-line')) continue;
-      _st(() => { try { handleLine(n); } catch (e) {} }, 250);   // 遊戲先插入空白列再填字，晚一點再讀
+      if (!lineT) lineT = _st(() => { lineT = 0; try { scanLines(); } catch (e) {} }, 300);   // 遊戲先插入空白列再填字，晚一點再讀
     }
   }).observe(document.documentElement, { childList: true, subtree: true });
   // 死亡時會出現「死亡返回村莊」
@@ -850,7 +864,8 @@ const CORE_VERSION = '2.45.0';
   const whKeepExtra = () => String(GM_getValue('whKeep', '') || '').split(/[,，、\s]+/).filter(Boolean);
   const hudWeight = () => { const w = document.querySelector('.mobile-hud-stat.weight') || document.querySelector('[data-weight-state]'); return w ? +(((w.innerText || w.textContent || '').match(/(\d+)\s*%/) || [])[1] || 0) : 0; };
   // 存倉規則：你在中控「🎒 背包」逐項勾選的優先；沒勾過的照內建必備品清單
-  const whIsKeep = n => { if (/^天幣$/.test(n)) return true; const r = (GM_getValue('whRule', {}) || {})[n]; if (r === 'keep') return true; if (r === 'put') return false; return WH_KEEP.test(n) || whKeepExtra().some(k => n.includes(k)); };
+  const whIsKeep = n => /^天幣$/.test(n) || (GM_getValue('whRule', {}) || {})[n] !== 'put';   // 預設全部留在身上；只有你在中控「背包」打勾的才存倉庫
+  const whAnyPut = () => Object.values(GM_getValue('whRule', {}) || {}).includes('put');
   let whBusy = false;
   async function goWarehouse(reason) {
     if (whBusy || PAUSE) return; whBusy = true; GM_setValue('whLast' + slot, Date.now());
@@ -897,7 +912,7 @@ const CORE_VERSION = '2.45.0';
     if (leaf(/安全區休息中/)) { step = 'hunt'; }   // 交給「在村莊 → 傳送回固定地圖」接手
   }
   setInterval(() => {
-    const th = +GM_getValue('whAt', 40); if (!th || step !== 'done' || whBusy) return;
+    const th = +GM_getValue('whAt', 40); if (!th || step !== 'done' || whBusy || !whAnyPut()) return;   // 沒有勾任何要存的東西就不用白跑一趟
     if (hudWeight() >= th && Date.now() - GM_getValue('whLast' + slot, 0) > 20 * 60000) goWarehouse('負重達 ' + th + '%');
   }, 60000);
 
@@ -1172,7 +1187,7 @@ const CORE_VERSION = '2.45.0';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 10000) return;   // 手機沒在看：10 秒才問一次，而且不上傳資料
@@ -1423,7 +1438,7 @@ const CORE_VERSION = '2.45.0';
         // 一句話說明現在在做什麼
         const fd = st && st.feed || [], lastB = fd.filter(f => f[1] === '戰鬥').pop(), lastD = fd.filter(f => f[1] === '掉落').pop();
         let doing = '';
-        if (!st || !live) doing = '⚫ 這個視窗沒在回報（關掉了、卡住或腳本已停止）';
+        if (!st || !live) { const ow = GM_getValue('own' + i, null), hbAge = ow ? Date.now() - ow.hb : 1e12; doing = hbAge < 60000 ? '🟠 視窗還開著、腳本活著，但流程卡住（4 分鐘內會自己重整）' : '⚫ 視窗沒有心跳：被關掉，或被瀏覽器凍結／休眠（要到電腦上點一下那個視窗）'; }
         else if (/回魔/.test(st.state)) doing = '💤 魔力不足，原地休息回魔中（ATS 還在跑，回滿會繼續打）';
         else if (/村莊/.test(st.state)) doing = '🏠 在村莊安全區，等待自動傳送回練功地圖';
         else if (/待機/.test(st.state)) doing = '⚠ 狩獵待機：ATS 沒在跑';
@@ -1503,13 +1518,19 @@ const CORE_VERSION = '2.45.0';
       const ad = el.querySelector('#pcSellAdd'); if (ad) ad.onclick = () => { const v = el.querySelector('#pcSellNew').value.trim(); if (v && !cfgS.list.includes(v)) save([...cfgS.list, v]); };
     };
     _si(() => { if (!box.isConnected) return; if (box.querySelector('#pcSell [data-sure]')) return; paintSell(); }, 5000); paintSell();
-    box.querySelector('#pcSet').innerHTML = `<b style="color:#ffc53d;font-size:15px">⚙ 自動存倉庫</b>
-      <div style="margin-top:6px">負重到 <select id="pcWhAt" style="padding:4px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px">${[0, 30, 35, 40, 45].map(v => `<option value="${v}">${v ? v + '%' : '關閉（不自動存）'}</option>`).join('')}</select> 就自動回村，把必備品以外的東西全部存進倉庫，再傳回固定地圖。存入免費、5 個帳號共用倉庫；領出每種 30 天幣。</div>
-      <div style="margin-top:6px;color:#8b94a1;font-size:12px">一定會留在身上的：天幣、藥水、卷軸、箭、肉／胡蘿蔔／水果／骨頭碎片（食物和抓寵物用）、項圈、精靈玉、魔法寶石、安特的樹枝、精靈水晶、精靈餅乾。</div>
-      <div style="margin-top:6px">另外也要留在身上的（用「、」分隔，名稱有包含就算）：<input id="pcWhKeep" style="width:min(420px,90%);padding:4px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px" placeholder="例如：魔法書、鑽石"> <button id="pcWhSave" style="padding:4px 10px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">儲存</button> <span id="pcWhMsg" style="color:#49e3a3"></span></div>`;
-    box.querySelector('#pcWhAt').value = String(+GM_getValue('whAt', 40)); box.querySelector('#pcWhKeep').value = GM_getValue('whKeep', '') || '';
-    box.querySelector('#pcWhAt').onchange = e => GM_setValue('whAt', +e.target.value);
-    box.querySelector('#pcWhSave').onclick = () => { GM_setValue('whKeep', box.querySelector('#pcWhKeep').value.trim()); box.querySelector('#pcWhMsg').textContent = '已儲存'; };
+    const paintSet = () => {
+      const el = box.querySelector('#pcSet'); if (el.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
+      const rule = GM_getValue('whRule', {}) || {}, puts = Object.keys(rule).filter(k => rule[k] === 'put');
+      el.innerHTML = `<b style="color:#ffc53d;font-size:15px">⚙ 自動存倉庫</b>
+        <div style="margin-top:6px">負重到 <select id="pcWhAt" class="pc-sel" style="min-height:32px">${[0, 30, 35, 40, 45].map(v => `<option value="${v}">${v ? v + '%' : '關閉（不自動存）'}</option>`).join('')}</select> 就自動回村，把下面這些存進倉庫，再傳回固定地圖。</div>
+        <div style="margin-top:8px"><b>會存進倉庫的物品（${puts.length} 種，5 組共用這份規則）</b></div>
+        <div style="margin-top:4px">${puts.map(n => `<span style="display:inline-flex;align-items:center;gap:6px;background:var(--sf2);border:1px solid var(--bd);border-radius:999px;padding:4px 6px 4px 12px;margin:3px 6px 3px 0;font-weight:600">${esc(n)}<button data-unput="${esc(n)}" class="pb sm" style="min-height:24px;padding:0 8px;border-radius:999px">✕</button></span>`).join('') || '<span style="color:#ff8f88">目前一樣都沒勾，所以不會自動存倉。到角色卡的「🎒 背包」把要存的打勾。</span>'}</div>
+        <div style="margin-top:6px;color:var(--mu);font-size:12px">預設全部留在身上，只有打勾過的才會存。存入免費，領出每種 30 天幣；每個帳號的倉庫各自獨立。</div>`;
+      el.querySelector('#pcWhAt').value = String(+GM_getValue('whAt', 40));
+      el.querySelector('#pcWhAt').onchange = e => GM_setValue('whAt', +e.target.value);
+      el.querySelectorAll('[data-unput]').forEach(bn => bn.onclick = () => { const r = GM_getValue('whRule', {}) || {}; delete r[bn.dataset.unput]; GM_setValue('whRule', r); paintSet(); });
+    };
+    _si(() => { if (box.isConnected) paintSet(); }, 8000); paintSet();
     // 事件紀錄
     box.querySelector('#pcLog').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#ffc53d;font-size:15px">📜 事件紀錄（最近 24 小時）</b><select id="pcLogSlot" style="padding:4px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"><option value="">全部 5 組</option>${DEFAULTS.map((d, n) => `<option value="${n + 1}">[${n + 1}] ${esc(d[1])}</option>`).join('')}</select><label style="color:#8b94a1"><input type="checkbox" id="pcLogImp" checked> 只看重要的</label></div><div id="pcLogList" style="margin-top:6px;max-height:360px;overflow:auto;font-size:12px"></div>`;
     const paintLog = () => {

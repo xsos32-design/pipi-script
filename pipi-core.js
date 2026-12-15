@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.23.0';
+const CORE_VERSION = '2.24.0';
 (function () {
   'use strict';
 
@@ -368,7 +368,11 @@ const CORE_VERSION = '2.23.0';
         if (atsTries >= 5 || offTries >= 6) { giveUp(`ATS 按了 ${atsTries} 次仍沒開始`); return; }
         if (!atsAt || Date.now() - atsAt > 8000) {
           const ats = [...document.querySelectorAll('button.mobile-ats')].find(visible) || btnByText('ATS掛機') || leaf(/^ATS掛機$/);
-          if (!ats) { if (Date.now() - gameAt > 60000) giveUp('找不到 ATS 按鈕'); return; }
+          if (!ats) {
+            // 視窗在背景時遊戲畫面可能載不完、ATS 按鈕不出現，但倒數旁寫「掛機中登入補滿3小時」＝伺服器端其實正在掛機 → 不算卡住
+            if (Date.now() - gameAt > 25000 && leaf(/掛機中登入補滿/)) { finishOk('伺服器顯示掛機中（畫面在背景未完全載入）'); return; }
+            if (Date.now() - gameAt > 60000) giveUp('找不到 ATS 按鈕'); return;
+          }
           const t = norm(ats);
           if (!idle && (t === '停止' || ats.dataset.running === 'true')) { finishOk('ATS 按鈕顯示停止'); return; }
           press(ats); atsAt = Date.now(); startAt = 0; atsTries++;
@@ -810,15 +814,25 @@ const CORE_VERSION = '2.23.0';
       [...main.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '存放物品').click(); await wait(2000);
       const d = [...document.querySelectorAll('section.er-wh2')].find(visible); if (!d) throw new Error('存入畫面沒打開');
       const all = [...d.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '全部'); if (all) { all.click(); await wait(600); }
+      const inv = {};   // 先看「領出」頁，記下共用倉庫現在有什麼
+      try {
+        const out = [...d.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '領出');
+        if (out) { out.click(); await wait(1200);
+          [...d.querySelectorAll('.er-wh2-item')].forEach(b => { const n = (b.querySelector('.er-wh2-name') || b).textContent.trim(), c = num(((b.querySelector('.er-wh2-count') || {}).textContent || '').replace(/[^\d,]/g, '')); if (n) inv[n] = (inv[n] || 0) + c; });
+          const inb = [...d.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '存入'); if (inb) { inb.click(); await wait(900); }
+          const all2 = [...d.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '全部'); if (all2) { all2.click(); await wait(500); } }
+      } catch (e) {}
       const extra = whKeepExtra(), put = [];
       for (const b of [...d.querySelectorAll('.er-wh2-item')].filter(visible)) {
         const n = (b.querySelector('.er-wh2-name') || b).textContent.trim();
         if (WH_KEEP.test(n) || extra.some(k => n.includes(k))) continue;
         if (b.getAttribute('aria-pressed') !== 'true') { b.click(); await wait(150); }
         put.push(n + ((b.querySelector('.er-wh2-count') || {}).textContent || '').replace('持有 ', '×'));
+        inv[n] = (inv[n] || 0) + num(((b.querySelector('.er-wh2-count') || {}).textContent || '').replace(/[^\d,]/g, ''));
       }
       if (put.length) { [...d.querySelectorAll('button')].find(b => visible(b) && (b.innerText || '').trim() === '確認存入').click(); await wait(3000); }
       closePopups(); await wait(800);
+      if (Object.keys(inv).length) GM_setValue('whInv', { t: Date.now(), by: acc.c, items: inv });
       const w1 = hudWeight();
       log(put.length ? `📦 已存入倉庫 ${put.length} 種：${put.join('、')}｜負重 ${w0}% → ${w1}%` : '📦 沒有可以存的東西（剩下的都是必備品）');
       const th = +GM_getValue('whAt', 40);
@@ -830,6 +844,21 @@ const CORE_VERSION = '2.23.0';
   setInterval(() => {
     const th = +GM_getValue('whAt', 40); if (!th || step !== 'done' || whBusy) return;
     if (hudWeight() >= th && Date.now() - GM_getValue('whLast' + slot, 0) > 20 * 60000) goWarehouse('負重達 ' + th + '%');
+  }, 60000);
+
+  // ════════ 寵物狀態：每 30 分鐘打開寵物視窗看一眼出戰中的寵物（等級、血量），給中控顯示 ════════
+  setInterval(async () => {
+    if (step !== 'done' || petBusy || whBusy || supplyBusy || cmdBusy || Date.now() - GM_getValue('petsAt' + slot, 0) < 30 * 60000) return;
+    if ([...document.querySelectorAll('button[aria-label="關閉此視窗"], button.er3411-close')].some(visible)) return;   // 你正在開別的視窗就不打擾
+    const entry = document.getElementById('er-pet-entry'); if (!visible(entry)) return;
+    GM_setValue('petsAt' + slot, Date.now()); petBusy = 1;
+    try {
+      entry.click(); await new Promise(r => _st(r, 1500));
+      const list = [...document.querySelectorAll('.pet-row')].filter(r => /出戰中/.test(r.innerText || '')).map(r => { const t = (r.innerText || '').replace(/\s+/g, ' '); return [(t.match(/^(\S+)\s*Lv\.(\d+)/) || []).slice(1, 3).join(' Lv.'), (t.match(/HP\s*(\d+\s*\/\s*\d+)/) || [])[1] || '']; });
+      GM_setValue('pets' + slot, { t: Date.now(), list, own: document.querySelectorAll('.pet-row').length });
+      closePopups();
+    } catch (e) {}
+    petBusy = 0;
   }, 60000);
 
   // ════════ 自動找最賺的地圖：候選地圖輪流各掛一段時間，結束後固定掛每小時天幣最高的那張 ════════
@@ -855,14 +884,14 @@ const CORE_VERSION = '2.23.0';
     let box = document.getElementById('pipiCon'); if (box) { box.remove(); return; }
     box = document.createElement('div'); box.id = 'pipiCon';
     box.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:#0b0f14;color:#e8edf3;font:13px/1.5 "Microsoft JhengHei",sans-serif;overflow:auto;padding:calc(10px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))';
-    box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">🎮 掛機控制台</b><span id="pcClock" style="color:#8b94a1"></span><b id="pcGold" style="color:#ffc53d"></b><select id="pcAllMap" style="padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px;max-width:200px"><option value="">全部 5 組去…</option></select><button id="pcAllGo" style="padding:6px 10px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">全部傳送</button><button id="pcS1" style="padding:6px 10px;background:#9b1c1c;color:#fff;border:0;border-radius:6px;cursor:pointer">⏸ 停止腳本</button><button id="pcS2" style="padding:6px 10px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">⏹ 停止掛機</button><button id="pcX" style="margin-left:auto;padding:6px 14px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div id="pcSum" style="margin-bottom:8px;padding:8px 10px;background:#121922;border:1px solid #243041;border-radius:10px"></div><div id="pcGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px"></div><div id="pcEarn" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div><div id="pcSet" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div><div id="pcLog" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div>';
+    box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">🎮 掛機控制台</b><span id="pcClock" style="color:#8b94a1"></span><b id="pcGold" style="color:#ffc53d"></b><select id="pcAllMap" style="padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px;max-width:200px"><option value="">全部 5 組去…</option></select><button id="pcAllGo" style="padding:6px 10px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">全部傳送</button><button id="pcS1" style="padding:6px 10px;background:#9b1c1c;color:#fff;border:0;border-radius:6px;cursor:pointer">⏸ 停止腳本</button><button id="pcS2" style="padding:6px 10px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">⏹ 停止掛機</button><button id="pcX" style="margin-left:auto;padding:6px 14px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div id="pcSum" style="margin-bottom:8px;padding:8px 10px;background:#121922;border:1px solid #243041;border-radius:10px"></div><div id="pcGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px"></div><div id="pcEarn" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div><div id="pcWh" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div><div id="pcSet" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div><div id="pcLog" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div>';
     document.documentElement.appendChild(box);
     const grid = box.querySelector('#pcGrid'), sel = {};
     const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const bar = (txt, color) => { const m = (txt || '').match(/(\d+)\s*\/\s*(\d+)/); const pc = m ? Math.round(m[1] / m[2] * 100) : 0; return `<div style="background:#1b2431;border-radius:4px;overflow:hidden;position:relative;height:18px;margin:2px 0"><div style="width:${pc}%;height:100%;background:${color}"></div><span style="position:absolute;inset:0;text-align:center;font-size:12px;line-height:18px">${esc(txt || '—')}</span></div>`; };
     for (let i = 1; i <= SLOTS; i++) {
       const c = document.createElement('div'); c.style.cssText = 'background:#121922;border:1px solid #243041;border-radius:10px;padding:10px';
-      c.innerHTML = `<div data-top></div><div data-now style="margin-top:6px;padding:6px 8px;background:#1b2431;border-radius:6px;font-weight:bold"></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"></select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button><button data-rl title="這一組重新整理、重新登入掛機" style="padding:6px 10px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔄</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:#8b94a1;margin-bottom:4px"><label><input type="checkbox" data-allmaps> 顯示防禦不夠的地圖</label><button data-wh style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">📦 回村存倉庫</button><button data-ab style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔍 自動找最賺地圖</button></div><div data-ab-st style="font-size:12px;color:#ffc53d"></div><div data-home style="color:#8b94a1;font-size:12px"></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div style="display:flex;gap:6px;align-items:center;font-size:12px;color:#8b94a1">⏰ 每天 <input data-hm type="time" style="padding:3px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"> 去上面選的地圖 <button data-add style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">＋排程</button></div><div data-sched style="font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
+      c.innerHTML = `<div data-top></div><div data-extra style="font-size:12px;color:#8b94a1;margin-top:2px"></div><div data-now style="margin-top:6px;padding:6px 8px;background:#1b2431;border-radius:6px;font-weight:bold"></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"></select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button><button data-rl title="這一組重新整理、重新登入掛機" style="padding:6px 10px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔄</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:#8b94a1;margin-bottom:4px"><label><input type="checkbox" data-allmaps> 顯示防禦不夠的地圖</label><button data-wh style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">📦 回村存倉庫</button><button data-ab style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔍 自動找最賺地圖</button></div><div data-ab-st style="font-size:12px;color:#ffc53d"></div><div data-home style="color:#8b94a1;font-size:12px"></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div style="display:flex;gap:6px;align-items:center;font-size:12px;color:#8b94a1">⏰ 每天 <input data-hm type="time" style="padding:3px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"> 去上面選的地圖 <button data-add style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">＋排程</button></div><div data-sched style="font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
       grid.appendChild(c); sel[i] = c;
       c.querySelector('[data-go]').onclick = () => {
         const m = c.querySelector('[data-map]').value; if (!m) return;
@@ -909,7 +938,7 @@ const CORE_VERSION = '2.23.0';
             if (/待機|卡住/.test(st.state)) todo.push(`[${i}] ${nm}：${st.state}（按 🔄 重整這一組）`);
             if (parseInt(st.weight, 10) >= 45) todo.push(`[${i}] ${nm}：負重 ${st.weight}，要賣東西或存倉庫`);
             if (parseInt(st.food, 10) < 20) todo.push(`[${i}] ${nm}：飽食度 ${st.food}，身上沒食物`);
-            if (/^0\//.test(st.pets || '')) todo.push(`[${i}] ${nm}：沒有寵物出戰`);
+            { const pm = (st.pets || '').match(/(\d+)\/(\d+)/); if (pm && +pm[1] < +pm[2]) todo.push(`[${i}] ${nm}：寵物只出戰 ${pm[1]}/${pm[2]}（可能死掉了，腳本會自動補放；放不出來就是沒有可用的寵物）`); }
           }
         }
         box.querySelector('#pcSum').innerHTML = `<b style="font-size:15px;color:${ok === SLOTS ? '#49e3a3' : '#ffc53d'}">${ok}/${SLOTS} 組掛機中</b>　今天淨賺 <b style="color:${net >= 0 ? '#49e3a3' : '#ff6b6b'}">${net >= 0 ? '+' : ''}${net.toLocaleString()}</b> 天幣　<span style="color:#5d6878">腳本 v${CORE_VERSION}</span>` +
@@ -925,6 +954,8 @@ const CORE_VERSION = '2.23.0';
         c.querySelector('[data-top]').innerHTML = `<div style="display:flex;justify-content:space-between;gap:6px"><b style="font-size:15px">[${i}] ${esc(st && st.name || DEFAULTS[i - 1][1])}</b><b style="color:${/✅/.test(state) ? '#49e3a3' : '#ff6b6b'}">${esc(state)}</b></div>` +
           `<div style="color:#8b94a1">${esc(st && st.lv || '')}　📍${esc(st && st.zone || '？')}　${esc(st && st.exp || '')}</div>` + bar(st && st.hp, '#a12626') + bar(st && st.mp, '#1f5fa8') +
           `<div>💰${esc(st && st.gold || '—')}　🍖${esc(st && st.food || '—')}　🎒${esc(st && st.weight || '—')}　🐾${esc(st && st.pets || '—')}${warn ? `　<b style="color:#ff6b6b">⚠${warn}（回血回魔停止）</b>` : parseInt(st && st.weight, 10) >= 45 ? '　<b style="color:#ffc53d">⚠負重快到 50%，該整理背包了</b>' : ''}</div>`;
+        { const pp = GM_getValue('pets' + i, null), et = (box._eta || {})[i];
+          c.querySelector('[data-extra]').innerHTML = (et ? `⏫ ${esc(et)}` : '') + (pp && pp.list ? `${et ? '<br>' : ''}🐾 ${pp.list.length ? pp.list.map(x => esc(x[0]) + (x[1] ? ' ' + esc(x[1]) : '')).join('、') : '沒有寵物出戰'}（擁有 ${pp.own} 隻，${Math.round((now - pp.t) / 60000)} 分鐘前）` : ''); }
         // 一句話說明現在在做什麼
         const fd = st && st.feed || [], lastB = fd.filter(f => f[1] === '戰鬥').pop(), lastD = fd.filter(f => f[1] === '掉落').pop();
         let doing = '';
@@ -952,6 +983,16 @@ const CORE_VERSION = '2.23.0';
     const paintEarn = () => {
       if (!box.isConnected) return;
       const since = Date.now() - earnH * 3600e3, rows = [], f = n => Math.round(n).toLocaleString();
+      {   // 升級預估：用最近 60 分鐘的經驗% 變化推算
+        box._eta = {}; const t1 = Date.now() - 3600e3;
+        for (let i = 1; i <= SLOTS; i++) { const sm = ((GM_getValue('stats' + i, null) || {}).samples || []).filter(e => e[0] >= t1); if (sm.length < 5) continue;
+          const a = sm[0], b = sm[sm.length - 1], hrs = (b[0] - a[0]) / 3600e3, gain = (b[1] - a[1]) * 100 + (b[2] - a[2]); if (hrs < 0.15 || gain <= 0) continue;
+          const rate = gain / hrs, left = (100 - b[2]) / rate; box._eta[i] = `每小時 +${rate.toFixed(2)}% 經驗，照這個速度約 ${left < 1 ? Math.round(left * 60) + ' 分鐘' : left.toFixed(1) + ' 小時'}後升 Lv.${b[1] + 1}（推估）`; }
+      }
+      {   // 共用倉庫
+        const wi = GM_getValue('whInv', null), el = box.querySelector('#pcWh');
+        el.innerHTML = '<b style="color:#ffc53d;font-size:15px">🏦 共用倉庫</b>' + (wi && wi.items ? ` <span style="color:#5d6878;font-size:12px">${new Date(wi.t).toLocaleString()} 由 ${esc(wi.by)} 存倉時看到的（領出每種 30 天幣）</span><div style="columns:3 170px;margin-top:6px">${Object.entries(wi.items).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div>${esc(k)} <b style="color:#49e3a3">×${f(v)}</b></div>`).join('')}</div>` : '<div style="color:#5d6878;margin-top:4px">還沒有資料：下一次有角色自動存倉（或你按卡片上的「📦 回村存倉庫」）之後就會顯示。</div>');
+      }
       for (let i = 1; i <= SLOTS; i++) { const e = earnBy(i, since); for (const z in e) if (e[z].ms >= 10 * 60000) rows.push({ i, z, h: e[z].ms / 3600e3, g: e[z].gold / (e[z].ms / 3600e3), x: e[z].exp / (e[z].ms / 3600e3) }); }
       rows.sort((a, b) => a.i - b.i || b.g - a.g);
       const td = 'padding:3px 8px;border-bottom:1px solid #1b2431;text-align:right';
@@ -986,7 +1027,7 @@ const CORE_VERSION = '2.23.0';
     box.querySelector('#pcS1').onclick = () => GM_setValue('paused', 'script');
     box.querySelector('#pcS2').onclick = () => GM_setValue('paused', 'hunt');
   }
-  GM_registerMenuCommand('🎮 掛機控制台', () => window.open('https://pipilineage.com/?pipiConsole=1', 'pipiConsole'));
+  GM_registerMenuCommand('🎮 掛機控制台', () => window.open('https://pipilineage.com/robots.txt?pipiConsole=1', 'pipiConsole'));
   {
     const cb = document.createElement('button'); cb.id = 'pipiConBtn'; cb.textContent = '🎮 控制台';
     cb.style.cssText = 'position:fixed;left:4px;top:calc(30px + env(safe-area-inset-top,0px));z-index:2147483644;padding:6px 10px;border-radius:8px;border:0;font:bold 13px sans-serif;cursor:pointer;color:#000;background:#ffc53d';
@@ -1093,7 +1134,7 @@ const CORE_VERSION = '2.23.0';
         out.push(`${+a.value === lo && +z.value === hi ? '✓' : '✗'} ${name} ${a.value}→${z.value}`);
       }
       const ok = out.every(t => !t.startsWith('✗'));
-      if (ok) GM_setValue('supply' + slot, SUPPLY_VER);
+      GM_setValue('supply' + slot, SUPPLY_VER);   // 有項目加不進去也不再重試（會寫在紀錄）
       log('🧺 標準補給：' + out.join('、'));
       if (manual) alert('標準補給\n' + out.join('\n')); else closePopups();
     } catch (e) { log('⚠ 標準補給沒套用：' + e.message); if (manual) alert('沒套用：' + e.message); }
@@ -1110,10 +1151,10 @@ const CORE_VERSION = '2.23.0';
     sellBtn.onclick = openSell;
     const cbtn = document.getElementById('pipiConBtn');
     const tabBtn = document.createElement('button'); tabBtn.textContent = '🖥 中控開成獨立分頁';
-    tabBtn.style.cssText = sellBtn.style.cssText; tabBtn.onclick = () => window.open('https://pipilineage.com/?pipiConsole=1', 'pipiConsole');
+    tabBtn.style.cssText = sellBtn.style.cssText; tabBtn.onclick = () => window.open('https://pipilineage.com/robots.txt?pipiConsole=1', 'pipiConsole');
     const supBtn = document.createElement('button'); supBtn.textContent = '🧺 套用標準補給（這個帳號）'; supBtn.style.cssText = sellBtn.style.cssText; supBtn.onclick = () => { menu.style.display = 'none'; applySupply(true); };
     for (const el of [cbtn, sb, sellBtn, supBtn, dbg]) { if (!el) continue; el.style.position = 'static'; el.style.borderRadius = '8px'; menu.appendChild(el); }
-    if (cbtn) cbtn.onclick = () => { menu.style.display = 'none'; window.open('https://pipilineage.com/?pipiConsole=1', 'pipiConsole'); };   // 中控一律開成新分頁，不蓋住遊戲畫面
+    if (cbtn) cbtn.onclick = () => { menu.style.display = 'none'; window.open('https://pipilineage.com/robots.txt?pipiConsole=1', 'pipiConsole'); };   // 中控一律開成新分頁，不蓋住遊戲畫面
   }
   if (CONSOLE_ONLY) { document.title = '🎮 皮皮中控'; _si(() => { if (document.title !== '🎮 皮皮中控') document.title = '🎮 皮皮中控'; }, 3000); showConsole(); const x = document.querySelector('#pcX'); if (x) x.style.display = 'none'; }
 })();

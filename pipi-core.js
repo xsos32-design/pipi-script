@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.43.0';
+const CORE_VERSION = '2.43.1';
 (function () {
   'use strict';
 
@@ -1035,10 +1035,10 @@ const CORE_VERSION = '2.43.0';
   }
   function ruiWalk(node, out) {
     if (out.length > 900) return;
-    if (node.nodeType === 3) { const t = node.textContent.replace(/\s+/g, ' ').trim(); if (t) out.push({ t: t.slice(0, 300) }); return; }
+    if (node.nodeType === 3) { const t = node.textContent.replace(/\s+/g, ' ').trim(); if (t && node.parentElement && (visible(node.parentElement) || getComputedStyle(node.parentElement).display === 'contents')) out.push({ t: t.slice(0, 300) }); return; }
     if (node.nodeType !== 1 || (node.closest && node.closest(RUI_SKIP))) return;
     if (node.matches(RUI_CT)) { if (visible(node)) ruiCtl(node, out); return; }
-    if (!visible(node)) { const cs = getComputedStyle(node); if (cs.display !== 'contents') return; }   // display:contents 的外框沒有大小但裡面的按鈕看得到（「新增 →」就包在這種框裡）
+    { const cs = getComputedStyle(node); if (cs.display === 'none' || cs.visibility === 'hidden' || node.hidden) return; }   // 外框只看有沒有被隱藏，不看大小：確認框的外層常常是 0×0，裡面才是浮在畫面上的內容   // display:contents 的外框沒有大小但裡面的按鈕看得到（「新增 →」就包在這種框裡）
     if (/^(SCRIPT|STYLE|SVG|IMG|CANVAS)$/i.test(node.tagName)) return;
     const blk = /^(DIV|P|LI|UL|OL|SECTION|ARTICLE|HEADER|FOOTER|H[1-6]|TR|TABLE|FORM|LABEL|DL|DT|DD|FIELDSET|NAV)$/.test(node.tagName), hd = /^(H[1-6]|B|STRONG|LEGEND|TH)$/.test(node.tagName);
     if (blk && out.length && !out[out.length - 1].br) out.push({ br: 1 });

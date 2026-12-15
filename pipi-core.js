@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.48.0';
+const CORE_VERSION = '2.49.0';
 (function () {
   'use strict';
 
@@ -1520,29 +1520,35 @@ const CORE_VERSION = '2.48.0';
     };
     _si(() => { if (box.querySelector('#pcEarn details[open]') || (box.querySelector('#pcLootClr') || {dataset:{}}).dataset.sure) return; paintEarn(); }, 30000); paintEarn();
     // 設定：自動存倉庫
-    // 複製掛機設定：把一組的掛機設定照抄到其他組（只抄「同一個位置、同一個名稱」的選項，對不上的跳過）
-    { const el = box.querySelector('#pcCopy'); let src = 1, tg = new Set(), askT = 0, diffs = null, msg = '';
-      const SKIPT = /^自動補給|^自動販賣/;
-      const calc = () => { const A = GM_getValue('cfg' + src, null); if (!A || !A.tabs || A.t < askT) return null; const out = {};
-        for (const j of tg) { const B = GM_getValue('cfg' + j, null); if (!B || !B.tabs || B.t < askT) return null; const L = [];
+    // 掛機設定依職業統一：同職業的角色選一隻當標準，其他隻照抄（只抄「同一個位置、同一個名稱」的選項，對不上的跳過）
+    { const el = box.querySelector('#pcCopy'), SKIPT = /^自動補給|^自動販賣/, CLS0 = ['妖精', '法師', '法師', '妖精', '法師'], S = {};
+      const clsOf = i => { const st = GM_getValue('st' + i, null), m = st && st.lv && String(st.lv).match(/Lv\.\d+\s*(\S+)/); return (m && m[1]) || CLS0[i - 1] || '其他'; };
+      const vtx = v => v === true ? '開' : v === false ? '關' : (v === '' ? '（空）' : v);
+      const calc = g => { const A = GM_getValue('cfg' + g.src, null); if (!A || !A.tabs || A.t < g.askT) return null; const out = {};
+        for (const j of g.mem.filter(x => x !== g.src)) { const B = GM_getValue('cfg' + j, null); if (!B || !B.tabs || B.t < g.askT) return null; const L = [];
           A.tabs.forEach(ta => { if (SKIPT.test(ta.name)) return; const tb = B.tabs.find(x => x.name === ta.name); if (!tb) return;
             ta.items.forEach(a => { const b = tb.items.find(x => x.i === a.i); if (!b || b.k !== a.k || b.dis || a.dis || (b.label || '') !== (a.label || '') || (b.rl || '') !== (a.rl || '') || String(b.v) === String(a.v)) return; if (a.k === 'S' && !(b.opts || []).includes(a.v)) return;
-              L.push({ tab: ta.name, i: a.i, k: a.k, label: a.label, v: a.v, show: `${ta.name}｜${a.sec || ''}${a.rl ? '｜' + a.rl : ''}｜${a.label || ''}：${b.v === true ? '開' : b.v === false ? '關' : b.v} → ${a.v === true ? '開' : a.v === false ? '關' : a.v}` }); }); });
+              const nm = [a.sec, a.rl && a.rl.length < 16 ? a.rl : '', (a.pre || '') + (a.k === 'N' || a.k === 'S' ? '＿' : (a.label || '').slice(0, 20)) + (a.post || '')].filter(Boolean).join('｜');
+              L.push({ tab: ta.name, i: a.i, k: a.k, label: a.label, v: a.v, show: `${ta.name}｜${nm}：${vtx(b.v)} → ${vtx(a.v)}` }); }); });
           out[j] = L; } return out; };
       const paintCopy = () => {
         if (el.contains(document.activeElement) && /SELECT|INPUT/.test(document.activeElement.tagName)) return;
-        if (askT && !diffs) { diffs = calc(); if (!diffs && Date.now() - askT > 120000) { msg = '✗ 等太久沒讀到（那幾組要在遊戲畫面裡），請再按一次'; askT = 0; } }
-        let h = '<b style="color:#ffc53d;font-size:15px">📋 複製掛機設定</b><div style="color:var(--mu);font-size:12px;margin-top:4px">把一組的掛機設定（補血、戰鬥、狩獵、寵物、高寵）照抄到其他組。只抄兩邊「同一個位置、同一個名稱」的選項；對不上的（例如對方沒學那個魔法）會跳過。補貨清單和販售清單不在這裡。</div>' +
-          `<div class="pc-row" style="margin-top:8px">來源 <select id="pcCpSrc" class="pc-sel" style="min-height:32px">${DEFAULTS.map((d, n) => `<option value="${n + 1}" ${src === n + 1 ? 'selected' : ''}>${esc(d[1])}</option>`).join('')}</select></div><div class="pc-row" style="margin-top:6px">套用到 ${DEFAULTS.map((d, n) => n + 1 === src ? '' : `<label style="margin-right:8px"><input type="checkbox" data-tg="${n + 1}" ${tg.has(n + 1) ? 'checked' : ''}> ${esc(d[1].replace(/^大嶼山/, ''))}</label>`).join('')}</div><div class="pc-row" style="margin-top:8px"><button id="pcCpGo" class="pb">① 讀取並比較</button><span style="color:var(--ac)">${askT && !diffs ? '⏳ 正在讀取這幾組的設定（每組約 20 秒）…' : esc(msg)}</span></div>`;
-        if (diffs) for (const j of Object.keys(diffs)) { const L = diffs[j]; h += `<details style="margin-top:8px;border-top:1px solid var(--bd);padding-top:6px" open><summary style="cursor:pointer"><b>${esc(DEFAULTS[j - 1][1])}</b>　${L.length ? `有 ${L.length} 項不一樣` : '<span style="color:#56d364">✓ 已經一樣</span>'}</summary>${L.map(x => `<div style="font-size:12px;color:#b8c2cf">${esc(x.show)}</div>`).join('')}${L.length ? `<button data-apply="${j}" class="pb pri sm" style="margin-top:6px">② 套用這 ${L.length} 項到 ${esc(DEFAULTS[j - 1][1].replace(/^大嶼山/, ''))}</button>` : ''}</details>`; }
+        const groups = {}; for (let i = 1; i <= SLOTS; i++) { const c = clsOf(i); (groups[c] = groups[c] || []).push(i); }
+        let h = '<b style="color:#ffc53d;font-size:15px">📋 掛機設定依職業統一</b><div style="color:var(--mu);font-size:12px;margin-top:4px">同職業選一隻當標準，其他隻的補血、戰鬥、狩獵、寵物、高寵設定照它的改。只抄兩邊「同一個位置、同一個名稱」的選項，對不上的（例如沒學那個魔法）會跳過。補貨清單和販售清單不在這裡。</div>';
+        Object.keys(groups).forEach(c => { const mem = groups[c], g = S[c] = S[c] || { src: mem[0], askT: 0, diffs: null, msg: '' }; g.mem = mem; if (!mem.includes(g.src)) g.src = mem[0];
+          if (g.askT && !g.diffs) { g.diffs = calc(g); if (!g.diffs && Date.now() - g.askT > 150000) { g.msg = '✗ 等太久沒讀到（那幾組要在遊戲畫面裡），請再按一次'; g.askT = 0; } }
+          h += `<div style="margin-top:12px;border-top:1px solid var(--bd);padding-top:10px"><b style="font-size:15px">${esc(c)}</b>　<span style="color:var(--mu)">${mem.map(i => esc(DEFAULTS[i - 1][1].replace(/^大嶼山/, ''))).join('、')}</span>`;
+          if (mem.length < 2) { h += '<div style="color:var(--mu);margin-top:4px">這個職業只有一隻，不用統一</div></div>'; return; }
+          h += `<div class="pc-row" style="margin-top:6px">以 <select data-src="${esc(c)}" class="pc-sel" style="min-height:32px">${mem.map(i => `<option value="${i}" ${g.src === i ? 'selected' : ''}>${esc(DEFAULTS[i - 1][1])}</option>`).join('')}</select> 為準　<button data-go="${esc(c)}" class="pb">① 讀取並比較</button></div><div style="color:var(--ac);margin-top:4px">${g.askT && !g.diffs ? '⏳ 正在讀取這幾隻的設定（每隻約 20 秒）…' : esc(g.msg)}</div>`;
+          if (g.diffs) for (const j of Object.keys(g.diffs)) { const L = g.diffs[j]; h += `<details style="margin-top:6px" open><summary style="cursor:pointer"><b>${esc(DEFAULTS[j - 1][1])}</b>　${L.length ? `有 ${L.length} 項跟標準不一樣` : '<span style="color:#56d364">✓ 已經一樣</span>'}</summary>${L.map(x => `<div style="font-size:12px;color:#b8c2cf;padding:1px 0">${esc(x.show)}</div>`).join('')}${L.length ? `<button data-apply="${esc(c)}|${j}" class="pb pri sm" style="margin-top:6px">② 把這 ${L.length} 項改成跟標準一樣</button>` : ''}</details>`; }
+          h += '</div>'; });
         el.innerHTML = h;
-        el.querySelector('#pcCpSrc').onchange = e => { src = +e.target.value; tg.delete(src); diffs = null; askT = 0; msg = ''; paintCopy(); };
-        el.querySelectorAll('[data-tg]').forEach(c => c.onchange = () => { c.checked ? tg.add(+c.dataset.tg) : tg.delete(+c.dataset.tg); diffs = null; askT = 0; });
-        el.querySelector('#pcCpGo').onclick = () => { if (!tg.size) { msg = '先勾要套用到哪幾組'; paintCopy(); return; } msg = ''; diffs = null; askT = Date.now(); [src, ...tg].forEach(j => { const q = GM_getValue('cfgq' + j, []) || []; q.push({ scan: 1 }); GM_setValue('cfgq' + j, q); }); paintCopy(); };
-        el.querySelectorAll('[data-apply]').forEach(b => b.onclick = () => { const j = +b.dataset.apply, L = diffs[j]; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再按一次確定套用'; return; }
-          const q = GM_getValue('cfgq' + j, []) || []; L.forEach(x => q.push({ tab: x.tab, i: x.i, k: x.k, label: x.label, v: x.v })); q.push({ scan: 1 }); GM_setValue('cfgq' + j, q); msg = `已送出 ${L.length} 項到 ${DEFAULTS[j - 1][1]}，約 ${Math.ceil(L.length * 1.5 + 25)} 秒後再按「① 讀取並比較」確認`; diffs = null; askT = 0; paintCopy(); });
+        el.querySelectorAll('[data-src]').forEach(se => se.onchange = () => { const g = S[se.dataset.src]; g.src = +se.value; g.diffs = null; g.askT = 0; g.msg = ''; paintCopy(); });
+        el.querySelectorAll('[data-go]').forEach(bn => bn.onclick = () => { const g = S[bn.dataset.go]; g.msg = ''; g.diffs = null; g.askT = Date.now(); g.mem.forEach(j => { const q = GM_getValue('cfgq' + j, []) || []; q.push({ scan: 1 }); GM_setValue('cfgq' + j, q); }); paintCopy(); });
+        el.querySelectorAll('[data-apply]').forEach(bn => bn.onclick = () => { const [c, js] = bn.dataset.apply.split('|'), j = +js, g = S[c], L = g.diffs[j]; if (!bn.dataset.sure) { bn.dataset.sure = 1; bn.textContent = '再按一次確定套用'; return; }
+          const q = GM_getValue('cfgq' + j, []) || []; L.forEach(x => q.push({ tab: x.tab, i: x.i, k: x.k, label: x.label, v: x.v })); q.push({ scan: 1 }); GM_setValue('cfgq' + j, q); g.msg = `已送出 ${L.length} 項到 ${DEFAULTS[j - 1][1]}，約 ${Math.ceil(L.length * 1.5 + 25)} 秒後再按「① 讀取並比較」確認有沒有都改到`; delete g.diffs[j]; paintCopy(); });
       };
-      _si(() => { if (!box.isConnected || el.querySelector('[data-sure]')) return; if (askT && !diffs) paintCopy(); }, 3000); paintCopy();
+      _si(() => { if (!box.isConnected || el.querySelector('[data-sure]')) return; if (Object.values(S).some(g => g.askT && !g.diffs)) paintCopy(); }, 3000); paintCopy();
     }
     // 統一販售清單
     const paintSell = () => {

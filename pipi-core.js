@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.24.0';
+const CORE_VERSION = '2.25.0';
 (function () {
   'use strict';
 
@@ -796,6 +796,8 @@ const CORE_VERSION = '2.24.0';
   const WH_KEEP = /天幣|藥水|卷軸|箭$|肉$|胡蘿蔔|水果|骨頭碎片|^蛋$|糖果|烤薄餅|餅乾|項圈|精靈玉|魔法寶石|新手指南|燈籠|召喚石|磨刀石|惡魔之血|伊娃的祝福|安特的樹枝|水晶|通行證|口哨|娃娃/;
   const whKeepExtra = () => String(GM_getValue('whKeep', '') || '').split(/[,，、\s]+/).filter(Boolean);
   const hudWeight = () => { const w = document.querySelector('.mobile-hud-stat.weight') || document.querySelector('[data-weight-state]'); return w ? parseInt(w.innerText, 10) || 0 : 0; };
+  // 存倉規則：你在中控「🎒 背包」逐項勾選的優先；沒勾過的照內建必備品清單
+  const whIsKeep = n => { if (/^天幣$/.test(n)) return true; const r = (GM_getValue('whRule', {}) || {})[n]; if (r === 'keep') return true; if (r === 'put') return false; return WH_KEEP.test(n) || whKeepExtra().some(k => n.includes(k)); };
   let whBusy = false;
   async function goWarehouse(reason) {
     if (whBusy || PAUSE) return; whBusy = true; GM_setValue('whLast' + slot, Date.now());
@@ -825,7 +827,7 @@ const CORE_VERSION = '2.24.0';
       const extra = whKeepExtra(), put = [];
       for (const b of [...d.querySelectorAll('.er-wh2-item')].filter(visible)) {
         const n = (b.querySelector('.er-wh2-name') || b).textContent.trim();
-        if (WH_KEEP.test(n) || extra.some(k => n.includes(k))) continue;
+        if (whIsKeep(n)) continue;
         if (b.getAttribute('aria-pressed') !== 'true') { b.click(); await wait(150); }
         put.push(n + ((b.querySelector('.er-wh2-count') || {}).textContent || '').replace('持有 ', '×'));
         inv[n] = (inv[n] || 0) + num(((b.querySelector('.er-wh2-count') || {}).textContent || '').replace(/[^\d,]/g, ''));
@@ -878,6 +880,84 @@ const CORE_VERSION = '2.24.0';
     notify(`🔍 第${slot}組 ${acc.c} 最賺的是「${rank[0][0]}」`, txt, 3);
   }, 60000);
 
+  // ════════ 遠端掛機設定：把遊戲「掛機設定」每一頁的選項抄給中控，中控改了再回來代按 ════════
+  const CFG_SKIP = /^自動販賣|新增物品$/;   // 自動販賣（賣了收不回）留在遊戲裡由你決定；「新增物品」是挑選清單不是設定
+  const cfgWait = ms => new Promise(r => _st(r, ms));
+  const cfgTxt = e => ((e && (e.innerText || e.textContent)) || '').replace(/\s+/g, ' ').trim();
+  function cfgItems(R) {
+    const body = R.querySelector('.er-ats-body'), out = []; if (!body) return out; let sec = '', i = 0;
+    body.querySelectorAll('h2,h3,h4,legend,[class*=title],input:not([type=hidden]),select,button[aria-pressed]').forEach(e => {
+      if (!visible(e)) return;
+      const tg = e.tagName;
+      if (tg !== 'INPUT' && tg !== 'SELECT' && tg !== 'BUTTON') { const t = cfgTxt(e); if (t && t.length < 24 && e.children.length < 2) sec = t; return; }
+      if (tg === 'INPUT' && (e.type === 'search' || e.type === 'radio')) { i++; return; }
+      const it = { i: i++, sec, dis: !!e.disabled };
+      if (tg === 'SELECT') { it.k = 'S'; it.v = (e.options[e.selectedIndex] || {}).text || ''; it.opts = [...e.options].map(o => o.text); it.label = cfgTxt(e.parentElement).slice(0, 30); }
+      else if (tg === 'BUTTON') { it.k = 'T'; it.v = e.getAttribute('aria-pressed') === 'true'; it.label = cfgTxt(e) || e.getAttribute('aria-label') || e.title || ((e.querySelector('img') || {}).alt) || '（圖示）'; }
+      else if (e.type === 'checkbox') { it.k = 'C'; it.v = e.checked; it.label = cfgTxt(e.closest('label') || e.parentElement).slice(0, 60); }
+      else { it.k = 'N'; it.v = e.value; let p = e.parentElement; for (let n = 0; n < 3 && p && cfgTxt(p).length < 4; n++) p = p.parentElement; it.label = cfgTxt(p).slice(0, 40); const row = e.closest('.er-supply-row'); if (row) it.label = cfgTxt(row).split(' ')[0] + '｜' + it.label; }
+      out.push(it);
+    });
+    return out;
+  }
+  const cfgCtl = R => [...R.querySelector('.er-ats-body').querySelectorAll('input:not([type=hidden]),select,button[aria-pressed]')].filter(visible);
+  async function cfgOpen() {
+    let R = [...document.querySelectorAll('section.er-ats-window')].find(visible);
+    if (!R) { closePopups(); await cfgWait(400); const b = [...document.querySelectorAll('button')].find(x => visible(x) && /掛機設定/.test(x.innerText || '')); if (!b) return null; b.click(); await cfgWait(1300); R = [...document.querySelectorAll('section.er-ats-window')].find(visible); }
+    return R || null;
+  }
+  async function cfgGo(R, name) {
+    const [c, sub] = name.split(' / ');
+    const cb = [...R.querySelectorAll('.er-rs-cats button')].find(b => cfgTxt(b) === c); if (!cb) return false; cb.click(); await cfgWait(650);
+    if (sub) { const sb = [...R.querySelectorAll('.er-rs-subs button')].find(b => visible(b) && cfgTxt(b) === sub); if (!sb) return false; sb.click(); await cfgWait(650); }
+    return true;
+  }
+  let cfgBusy = false;
+  _si(async () => {
+    const q = GM_getValue('cfgq' + slot, []) || []; if (!q.length || cfgBusy || CONSOLE_ONLY || !document.querySelector('button.mobile-ats')) return;
+    if (whBusy || supplyBusy || cmdBusy || petBusy) return;
+    cfgBusy = true; GM_setValue('cfgq' + slot, []);
+    if (q.some(c => c.bag)) {   // 讀背包給中控
+      try {
+        closePopups(); await cfgWait(400);
+        const bb = [...document.querySelectorAll('button,a,div')].find(b => visible(b) && b.children.length < 4 && cfgTxt(b) === '背包'); if (bb) { bb.click(); await cfgWait(1400); }
+        const items = {};
+        document.querySelectorAll('button.bag-tile').forEach(t => { const n = t.dataset.itemKey || t.title; if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1] || cfgTxt(t)) || 1; items[n] = (items[n] || 0) + c; });
+        GM_setValue('bag' + slot, { t: Date.now(), items, weight: hudWeight() });
+        closePopups(); await cfgWait(400);
+      } catch (e) { log('⚠ 讀背包失敗：' + e.message); }
+      if (!q.some(c => !c.bag)) { cfgBusy = false; return; }
+    }
+    try {
+      const R = await cfgOpen(); if (!R) throw new Error('打不開掛機設定');
+      const cfg = GM_getValue('cfg' + slot, null) || { t: 0, tabs: [] }, touched = new Set(), res = [];
+      for (const c of q) {
+        if (c.scan || c.bag) continue;
+        if (!(await cfgGo(R, c.tab))) { res.push(`✗ ${c.tab} 找不到`); continue; }
+        const e = cfgCtl(R)[c.i], now = cfgItems(R).find(x => x.i === c.i);
+        if (!e || !now || now.k !== c.k || (now.label || '').slice(0, 8) !== (c.label || '').slice(0, 8)) { res.push(`✗ ${c.tab}「${c.label}」位置變了，請按重新讀取`); touched.add(c.tab); continue; }
+        if (c.k === 'N') setVal(e, String(c.v)), e.dispatchEvent(new Event('blur', { bubbles: true }));
+        else if (c.k === 'C') { if (e.checked !== !!c.v) e.click(); }
+        else if (c.k === 'T') { if ((e.getAttribute('aria-pressed') === 'true') !== !!c.v) e.click(); }
+        else if (c.k === 'S') { const o = [...e.options].find(o => o.text === c.v); if (o) { e.value = o.value; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } }
+        await cfgWait(500); touched.add(c.tab); res.push(`✓ ${c.tab}「${(c.label || '').slice(0, 16)}」→ ${c.v}`);
+      }
+      if (q.some(c => c.scan)) {
+        const tabs = [];
+        for (const cb of [...R.querySelectorAll('.er-rs-cats button')]) {
+          const cn = cfgTxt(cb); cb.click(); await cfgWait(650);
+          const subs = [...R.querySelectorAll('.er-rs-subs button')].filter(visible).map(cfgTxt);
+          for (const sn of (subs.length ? subs : [''])) { const name = sn ? cn + ' / ' + sn : cn; if (CFG_SKIP.test(name) || /新增物品$/.test(sn)) continue; if (!(await cfgGo(R, name))) continue; tabs.push({ name, items: cfgItems(R) }); }
+        }
+        cfg.tabs = tabs;
+      } else for (const name of touched) { if (await cfgGo(R, name)) { const t = cfg.tabs.find(x => x.name === name); if (t) t.items = cfgItems(R); } }
+      cfg.t = Date.now(); cfg.res = res; GM_setValue('cfg' + slot, cfg);
+      if (res.length) log('⚙ 中控改掛機設定：' + res.join('、'));
+      const cl = [...R.querySelectorAll('footer button')].find(b => cfgTxt(b) === '關閉'); if (cl) cl.click(); else closePopups();
+    } catch (e) { log('⚠ 遠端設定失敗：' + e.message); const c0 = GM_getValue('cfg' + slot, null) || { tabs: [] }; c0.t = Date.now(); c0.res = ['✗ ' + e.message]; GM_setValue('cfg' + slot, c0); }
+    cfgBusy = false;
+  }, 3000);
+
   // 面板
   const MAPS = Object.keys(ZONE_AC).filter(n => ZONE_LV[n] != null).sort((a, b) => ZONE_LV[a] - ZONE_LV[b]);
   function showConsole() {
@@ -891,7 +971,7 @@ const CORE_VERSION = '2.24.0';
     const bar = (txt, color) => { const m = (txt || '').match(/(\d+)\s*\/\s*(\d+)/); const pc = m ? Math.round(m[1] / m[2] * 100) : 0; return `<div style="background:#1b2431;border-radius:4px;overflow:hidden;position:relative;height:18px;margin:2px 0"><div style="width:${pc}%;height:100%;background:${color}"></div><span style="position:absolute;inset:0;text-align:center;font-size:12px;line-height:18px">${esc(txt || '—')}</span></div>`; };
     for (let i = 1; i <= SLOTS; i++) {
       const c = document.createElement('div'); c.style.cssText = 'background:#121922;border:1px solid #243041;border-radius:10px;padding:10px';
-      c.innerHTML = `<div data-top></div><div data-extra style="font-size:12px;color:#8b94a1;margin-top:2px"></div><div data-now style="margin-top:6px;padding:6px 8px;background:#1b2431;border-radius:6px;font-weight:bold"></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"></select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button><button data-rl title="這一組重新整理、重新登入掛機" style="padding:6px 10px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔄</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:#8b94a1;margin-bottom:4px"><label><input type="checkbox" data-allmaps> 顯示防禦不夠的地圖</label><button data-wh style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">📦 回村存倉庫</button><button data-ab style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔍 自動找最賺地圖</button></div><div data-ab-st style="font-size:12px;color:#ffc53d"></div><div data-home style="color:#8b94a1;font-size:12px"></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div style="display:flex;gap:6px;align-items:center;font-size:12px;color:#8b94a1">⏰ 每天 <input data-hm type="time" style="padding:3px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"> 去上面選的地圖 <button data-add style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">＋排程</button></div><div data-sched style="font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
+      c.innerHTML = `<div data-top></div><div data-extra style="font-size:12px;color:#8b94a1;margin-top:2px"></div><div data-now style="margin-top:6px;padding:6px 8px;background:#1b2431;border-radius:6px;font-weight:bold"></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"></select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button><button data-rl title="這一組重新整理、重新登入掛機" style="padding:6px 10px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔄</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:#8b94a1;margin-bottom:4px"><label><input type="checkbox" data-allmaps> 顯示防禦不夠的地圖</label><button data-wh style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">📦 回村存倉庫</button><button data-bag style="padding:3px 8px;background:#375a9e;color:#fff;border:0;border-radius:6px;cursor:pointer">🎒 背包／存倉</button><button data-cfg style="padding:3px 8px;background:#375a9e;color:#fff;border:0;border-radius:6px;cursor:pointer">⚙ 掛機設定</button><button data-ab style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔍 自動找最賺地圖</button></div><div data-ab-st style="font-size:12px;color:#ffc53d"></div><div data-home style="color:#8b94a1;font-size:12px"></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div style="display:flex;gap:6px;align-items:center;font-size:12px;color:#8b94a1">⏰ 每天 <input data-hm type="time" style="padding:3px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"> 去上面選的地圖 <button data-add style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">＋排程</button></div><div data-sched style="font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
       grid.appendChild(c); sel[i] = c;
       c.querySelector('[data-go]').onclick = () => {
         const m = c.querySelector('[data-map]').value; if (!m) return;
@@ -903,6 +983,8 @@ const CORE_VERSION = '2.24.0';
         const list = MAPS.filter(n => all || ac == null || ac <= ZONE_AC[n]);
         sel0.innerHTML = `<option value="">— 選擇要去的地圖${ac == null ? '' : '（角色防禦 ' + ac + '，只列防禦夠的 ' + list.length + ' 張）'} —</option>` + list.map(n => `<option value="${esc(n)}">${ac != null && ac > ZONE_AC[n] ? '⚠ ' : ''}${esc(n)}（怪 Lv.${ZONE_LV[n]}／建議防禦 ${ZONE_AC[n]}）</option>`).join(''); sel0.value = cur; c.dataset.ac = String(ac); };
       c._fill = fillMaps; fillMaps(); c.querySelector('[data-allmaps]').onchange = fillMaps;
+      c.querySelector('[data-cfg]').onclick = () => openCfg(i);
+      c.querySelector('[data-bag]').onclick = () => openBag(i);
       c.querySelector('[data-wh]').onclick = () => GM_setValue('cmd' + i, { t: Date.now(), type: 'wh' });
       c.querySelector('[data-ab]').onclick = () => {
         const st = GM_getValue('st' + i, {}) || {}, ac = GM_getValue('ac' + i, null), lv = +((st.lv || '').match(/(\d+)/) || [0, 0])[1];
@@ -923,6 +1005,69 @@ const CORE_VERSION = '2.24.0';
       };
       c.querySelector('[data-sched]').onclick = e => { const hm = e.target.dataset && e.target.dataset.del; if (hm) { GM_setValue('sched' + i, (GM_getValue('sched' + i, []) || []).filter(x => x.hm !== hm)); paint(); } };
     }
+    // 背包視窗：看這一組身上有什麼，逐項勾「要存倉」，可以馬上叫它回村存
+    const openBag = i => {
+      const old = document.getElementById('pcBag'); if (old) old.remove();
+      const m = document.createElement('div'); m.id = 'pcBag';
+      m.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.6);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 8px calc(12px + env(safe-area-inset-bottom,0px))';
+      m.innerHTML = `<div style="background:#0f151d;border:1px solid #33435a;border-radius:12px;width:min(720px,100%);padding:12px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#ffc53d;font-size:16px">🎒 背包：[${i}] ${esc(DEFAULTS[i - 1][1])}</b><span data-t style="color:#8b94a1;font-size:12px"></span><button data-scan style="margin-left:auto;padding:5px 10px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔄 重新讀取</button><button data-x style="padding:5px 12px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div style="margin-top:8px"><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">📦 現在就回村，把打勾的存進倉庫</button> <span data-msg style="color:#49e3a3"></span></div><div data-body style="margin-top:8px"></div><div style="color:#5d6878;font-size:12px;margin-top:8px">打勾＝要存倉庫；沒打勾＝留在身上。你的勾選會記住，5 個帳號共用同一份規則，之後自動存倉也照這份。穿在身上的裝備遊戲不會讓它存。存入免費，領出每種 30 天幣。</div></div>`;
+      document.documentElement.appendChild(m);
+      let seenT = -1, asked = 0;
+      const ask = () => { const q = GM_getValue('cfgq' + i, []) || []; q.push({ bag: 1 }); GM_setValue('cfgq' + i, q); asked = Date.now(); };
+      const draw = force => {
+        if (!m.isConnected) return;
+        const bag = GM_getValue('bag' + i, null);
+        if (!bag || !bag.items) { m.querySelector('[data-body]').innerHTML = '<div style="color:#8b94a1">正在讀取這一組的背包…（約 10 秒）</div>'; if (!asked) ask(); return; }
+        if (!force && bag.t === seenT) return; seenT = bag.t;
+        m.querySelector('[data-t]').textContent = `讀取時間 ${new Date(bag.t).toLocaleTimeString()}　負重 ${bag.weight}%`;
+        const names = Object.keys(bag.items).filter(n => n !== '天幣'), put = names.filter(n => !whIsKeep(n)), keep = names.filter(n => whIsKeep(n));
+        const row = (n, on) => `<label style="display:flex;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid #1b2431"><input type="checkbox" data-n="${esc(n)}" ${on ? 'checked' : ''} style="width:18px;height:18px"><span>${esc(n)}</span><b style="color:#49e3a3;margin-left:auto">×${Number(bag.items[n]).toLocaleString()}</b></label>`;
+        m.querySelector('[data-body]').innerHTML = `<div style="color:#ffc53d;font-weight:bold;margin:6px 0 2px">會存進倉庫（${put.length} 種）</div>${put.map(n => row(n, true)).join('') || '<div style="color:#5d6878">沒有</div>'}<div style="color:#ffc53d;font-weight:bold;margin:12px 0 2px">留在身上（${keep.length} 種）</div>${keep.map(n => row(n, false)).join('')}`;
+        m.querySelectorAll('[data-n]').forEach(cb => cb.onchange = () => { const r = GM_getValue('whRule', {}) || {}; r[cb.dataset.n] = cb.checked ? 'put' : 'keep'; GM_setValue('whRule', r); draw(true); });
+      };
+      m.querySelector('[data-x]').onclick = () => m.remove();
+      m.querySelector('[data-scan]').onclick = () => { ask(); m.querySelector('[data-msg]').textContent = '重新讀取中…'; };
+      m.querySelector('[data-go]').onclick = () => { GM_setValue('cmd' + i, { t: Date.now(), type: 'wh' }); m.querySelector('[data-msg]').textContent = '已送出：這一組會回村存倉，再傳回固定地圖（約 1 分鐘），之後按「重新讀取」看結果'; };
+      const tmb = _si(() => { if (!m.isConnected) { clearInterval(tmb); return; } draw(false); }, 1500); draw(true);
+    };
+    // 掛機設定視窗（照遊戲的分頁排，改了就送指令給那一組代按）
+    const openCfg = i => {
+      const old = document.getElementById('pcCfg'); if (old) old.remove();
+      const m = document.createElement('div'); m.id = 'pcCfg';
+      m.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.6);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 8px calc(12px + env(safe-area-inset-bottom,0px))';
+      m.innerHTML = `<div style="background:#0f151d;border:1px solid #33435a;border-radius:12px;width:min(760px,100%);padding:12px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#ffc53d;font-size:16px">⚙ 掛機設定：[${i}] ${esc(DEFAULTS[i - 1][1])}</b><span data-t style="color:#8b94a1;font-size:12px"></span><button data-scan style="margin-left:auto;padding:5px 10px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔄 重新讀取</button><button data-x style="padding:5px 12px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div data-res style="font-size:12px;margin-top:4px"></div><div data-tabs style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px"></div><div data-body style="margin-top:8px"></div><div style="color:#5d6878;font-size:12px;margin-top:8px">改了會由那一組的遊戲視窗自動打開「掛機設定」代你按，大約 5～10 秒後這裡會更新成遊戲裡實際的值。「自動販賣」不在這裡，請到遊戲裡設定。灰色的是遊戲裡目前不能改的選項。</div></div>`;
+      document.documentElement.appendChild(m);
+      let tab = 0, seenT = -1, pending = 0;
+      const push = o => { const q = GM_getValue('cfgq' + i, []) || []; q.push(o); GM_setValue('cfgq' + i, q); pending = Date.now(); m.querySelector('[data-res]').innerHTML = '<span style="color:#ffc53d">⏳ 已送出，等那一組套用…</span>'; };
+      const inp = 'padding:4px 6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px';
+      const draw = force => {
+        if (!m.isConnected) return;
+        const cfg = GM_getValue('cfg' + i, null);
+        if (!cfg || !cfg.tabs || !cfg.tabs.length) { m.querySelector('[data-body]').innerHTML = '<div style="color:#8b94a1">正在向那一組讀取設定…（那一組要在遊戲畫面裡；約 20 秒）</div>'; if (!pending) push({ scan: 1 }); return; }
+        if (!force && cfg.t === seenT) return;
+        if (!force && m.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;   // 你正在輸入就先不重畫
+        seenT = cfg.t; pending = 0; if (tab >= cfg.tabs.length) tab = 0;
+        m.querySelector('[data-t]').textContent = '讀取時間 ' + new Date(cfg.t).toLocaleTimeString();
+        m.querySelector('[data-res]').innerHTML = (cfg.res || []).map(r => `<div style="color:${r[0] === '✓' ? '#49e3a3' : '#ff8a8a'}">${esc(r)}</div>`).join('');
+        m.querySelector('[data-tabs]').innerHTML = cfg.tabs.map((t, n) => `<button data-tab="${n}" style="padding:5px 10px;border:0;border-radius:6px;cursor:pointer;background:${n === tab ? '#ffc53d' : '#1b2431'};color:${n === tab ? '#000' : '#e8edf3'}">${esc(t.name)}</button>`).join('');
+        let sec = null;
+        m.querySelector('[data-body]').innerHTML = cfg.tabs[tab].items.map(it => {
+          let h = ''; if (it.sec !== sec) { sec = it.sec; h = `<div style="color:#ffc53d;font-weight:bold;margin:10px 0 4px;border-bottom:1px solid #243041">${esc(sec || '')}</div>`; }
+          const dis = it.dis ? 'disabled' : '', lab = `<span style="color:${it.dis ? '#5d6878' : '#b8c2cf'}">${esc(it.label)}</span>`;
+          const ctl = it.k === 'N' ? `<input data-i="${it.i}" type="number" value="${esc(it.v)}" ${dis} style="${inp};width:80px">`
+            : it.k === 'C' ? `<input data-i="${it.i}" type="checkbox" ${it.v ? 'checked' : ''} ${dis} style="width:18px;height:18px">`
+            : it.k === 'S' ? `<select data-i="${it.i}" ${dis} style="${inp}">${it.opts.map(o => `<option ${o === it.v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+            : `<button data-i="${it.i}" ${dis} style="padding:4px 10px;border-radius:6px;cursor:pointer;border:2px solid ${it.v ? '#ffc53d' : '#33435a'};background:${it.v ? '#3a2f0b' : '#1b2431'};color:${it.v ? '#ffc53d' : '#8b94a1'}">${it.v ? '✔ ' : ''}${esc(it.label)}</button>`;
+          return h + (it.k === 'T' ? `<span style="display:inline-block;margin:2px 4px 2px 0">${ctl}</span>` : `<div style="display:flex;gap:8px;align-items:center;margin:3px 0">${ctl}${lab}</div>`);
+        }).join('') || '<div style="color:#5d6878">這一頁沒有可以改的選項</div>';
+        m.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = +b.dataset.tab; draw(true); });
+        m.querySelectorAll('[data-body] [data-i]').forEach(el => { const it = cfg.tabs[tab].items.find(x => x.i === +el.dataset.i), send = v => push({ tab: cfg.tabs[tab].name, i: it.i, k: it.k, label: it.label, v });
+          if (it.k === 'T') el.onclick = () => send(!it.v); else if (it.k === 'C') el.onchange = () => send(el.checked); else el.onchange = () => send(el.value); });
+      };
+      m.querySelector('[data-x]').onclick = () => m.remove();
+      m.querySelector('[data-scan]').onclick = () => push({ scan: 1 });
+      const tmc = _si(() => { if (!m.isConnected) { clearInterval(tmc); return; } draw(false); }, 1500); draw(true);
+    };
     const paint = () => {
       if (!box.isConnected) { clearInterval(tm); return; }
       const now = Date.now(); box.querySelector('#pcClock').textContent = new Date().toLocaleTimeString();

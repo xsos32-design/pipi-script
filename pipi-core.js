@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.25.1';
+const CORE_VERSION = '2.26.0';
 (function () {
   'use strict';
 
@@ -897,18 +897,23 @@ const CORE_VERSION = '2.25.1';
   const CFG_SKIP = /^自動販賣|新增物品$/;   // 自動販賣（賣了收不回）留在遊戲裡由你決定；「新增物品」是挑選清單不是設定
   const cfgWait = ms => new Promise(r => _st(r, ms));
   const cfgTxt = e => ((e && (e.innerText || e.textContent)) || '').replace(/\s+/g, ' ').trim();
+  const CFG_CT = 'input:not([type=hidden]),select,button[aria-pressed]';
   function cfgItems(R) {
-    const body = R.querySelector('.er-ats-body'), out = []; if (!body) return out; let sec = '', i = 0;
-    body.querySelectorAll('h2,h3,h4,legend,[class*=title],input:not([type=hidden]),select,button[aria-pressed]').forEach(e => {
+    const body = R.querySelector('.er-ats-body'), out = []; if (!body) return out; let sec = '', i = 0; const rows = new Map();
+    const sib = (x, d) => { let s = d < 0 ? x.previousSibling : x.nextSibling; while (s && s.nodeType === 3 && !s.textContent.trim()) s = d < 0 ? s.previousSibling : s.nextSibling; if (!s) return ''; if (s.nodeType === 3) return s.textContent.trim().slice(0, 20); if (s.matches && (s.matches(CFG_CT) || s.querySelector(CFG_CT))) return ''; const t = cfgTxt(s); return t.length <= 20 ? t : ''; };
+    body.querySelectorAll('h2,h3,h4,legend,b,strong,[class*=title],' + CFG_CT).forEach(e => {
       if (!visible(e)) return;
-      const tg = e.tagName;
-      if (tg !== 'INPUT' && tg !== 'SELECT' && tg !== 'BUTTON') { const t = cfgTxt(e); if (t && t.length < 24 && e.children.length < 2) sec = t; return; }
-      if (tg === 'INPUT' && (e.type === 'search' || e.type === 'radio')) { i++; return; }
-      const it = { i: i++, sec, dis: !!e.disabled };
-      if (tg === 'SELECT') { it.k = 'S'; it.v = (e.options[e.selectedIndex] || {}).text || ''; it.opts = [...e.options].map(o => o.text); it.label = cfgTxt(e.parentElement).slice(0, 30); }
-      else if (tg === 'BUTTON') { it.k = 'T'; it.v = e.getAttribute('aria-pressed') === 'true'; it.label = cfgTxt(e) || e.getAttribute('aria-label') || e.title || ((e.querySelector('img') || {}).alt) || '（圖示）'; }
-      else if (e.type === 'checkbox') { it.k = 'C'; it.v = e.checked; it.label = cfgTxt(e.closest('label') || e.parentElement).slice(0, 60); }
-      else { it.k = 'N'; it.v = e.value; let p = e.parentElement; for (let n = 0; n < 3 && p && cfgTxt(p).length < 4; n++) p = p.parentElement; it.label = cfgTxt(p).slice(0, 40); const row = e.closest('.er-supply-row'); if (row) it.label = cfgTxt(row).split(' ')[0] + '｜' + it.label; }
+      if (!e.matches(CFG_CT)) { if (e.querySelector(CFG_CT) || e.closest('button,label,select')) return; const t = cfgTxt(e); if (t && t.length < 24) sec = t; return; }
+      const it = { i: i++, sec }, tg = e.tagName; if (e.disabled) it.dis = 1;
+      const row = e.closest('[class*="row"],label,li,tr') || e.parentElement; if (!rows.has(row)) rows.set(row, rows.size); it.r = rows.get(row);
+      const first = [...row.children].find(c => !c.matches(CFG_CT) && !c.querySelector(CFG_CT) && cfgTxt(c)); it.rl = first ? cfgTxt(first).slice(0, 30) : '';
+      it.pre = sib(e, -1); it.post = sib(e, 1); if (it.pre === it.rl) it.pre = '';
+      const prev = out[out.length - 1]; if (prev && prev.r === it.r && prev.post && prev.post === it.pre) it.pre = '';
+      if (tg === 'SELECT') { it.k = 'S'; it.v = (e.options[e.selectedIndex] || {}).text || ''; it.opts = [...e.options].map(o => o.text); it.label = it.pre || it.rl; }
+      else if (tg === 'BUTTON') { it.k = 'T'; it.v = e.getAttribute('aria-pressed') === 'true'; it.label = cfgTxt(e) || e.title || e.getAttribute('aria-label') || ((e.querySelector('img') || {}).alt) || '（圖示）'; it.pre = it.post = ''; }
+      else if (e.type === 'checkbox') { it.k = 'C'; it.v = e.checked; it.label = cfgTxt(e.closest('label') || e.parentElement).slice(0, 60); it.pre = it.post = ''; if (it.rl === it.label) it.rl = ''; }
+      else if (e.type === 'number' || e.type === 'text' || e.type === 'tel') { it.k = 'N'; it.v = e.value; it.label = it.pre || it.rl; }
+      else return;
       out.push(it);
     });
     return out;
@@ -935,7 +940,7 @@ const CORE_VERSION = '2.25.1';
         closePopups(); await cfgWait(400);
         const bb = [...document.querySelectorAll('button,a,div')].find(b => visible(b) && b.children.length < 4 && cfgTxt(b) === '背包'); if (bb) { bb.click(); await cfgWait(1400); }
         const items = {}, eq = {}; let dbg = '';
-        document.querySelectorAll('button.bag-tile').forEach(t => { const n = t.dataset.itemKey || t.title; if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1] || cfgTxt(t)) || 1; items[n] = (items[n] || 0) + c; if (/equip|worn|wearing|is-on|裝備中|使用中|已裝備/i.test(t.className + ' ' + (t.getAttribute('aria-label') || '') + ' ' + cfgTxt(t))) eq[n] = 1; if (!dbg && /^象牙塔/.test(n)) dbg = t.outerHTML.slice(0, 600); });
+        document.querySelectorAll('button.bag-tile').forEach(t => { const n = t.dataset.itemKey || t.title; if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1] || cfgTxt(t)) || 1; items[n] = (items[n] || 0) + c; if (/equip|worn|wearing|is-on|裝備中|使用中|已裝備/i.test(t.className + ' ' + (t.getAttribute('aria-label') || '') + ' ' + cfgTxt(t))) eq[n] = 1; if (/(^|\s)ON(\s|$)/.test(cfgTxt(t))) eq[n] = 1; if (!dbg && /^象牙塔/.test(n)) dbg = t.outerHTML.slice(0, 600); });
         GM_setValue('bag' + slot, { t: Date.now(), items, eq, dbg, weight: hudWeight() });
         closePopups(); await cfgWait(400);
       } catch (e) { log('⚠ 讀背包失敗：' + e.message); }
@@ -1064,16 +1069,17 @@ const CORE_VERSION = '2.25.1';
         m.querySelector('[data-t]').textContent = '讀取時間 ' + new Date(cfg.t).toLocaleTimeString();
         m.querySelector('[data-res]').innerHTML = (cfg.res || []).map(r => `<div style="color:${r[0] === '✓' ? '#49e3a3' : '#ff8a8a'}">${esc(r)}</div>`).join('');
         m.querySelector('[data-tabs]').innerHTML = cfg.tabs.map((t, n) => `<button data-tab="${n}" style="padding:5px 10px;border:0;border-radius:6px;cursor:pointer;background:${n === tab ? '#ffc53d' : '#1b2431'};color:${n === tab ? '#000' : '#e8edf3'}">${esc(t.name)}</button>`).join('');
-        let sec = null;
-        m.querySelector('[data-body]').innerHTML = cfg.tabs[tab].items.map(it => {
-          let h = ''; if (it.sec !== sec) { sec = it.sec; h = `<div style="color:#ffc53d;font-weight:bold;margin:10px 0 4px;border-bottom:1px solid #243041">${esc(sec || '')}</div>`; }
-          const dis = it.dis ? 'disabled' : '', lab = `<span style="color:${it.dis ? '#5d6878' : '#b8c2cf'}">${esc(it.label)}</span>`;
-          const ctl = it.k === 'N' ? `<input data-i="${it.i}" type="number" value="${esc(it.v)}" ${dis} style="${inp};width:80px">`
-            : it.k === 'C' ? `<input data-i="${it.i}" type="checkbox" ${it.v ? 'checked' : ''} ${dis} style="width:18px;height:18px">`
-            : it.k === 'S' ? `<select data-i="${it.i}" ${dis} style="${inp}">${it.opts.map(o => `<option ${o === it.v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
-            : `<button data-i="${it.i}" ${dis} style="padding:4px 10px;border-radius:6px;cursor:pointer;border:2px solid ${it.v ? '#ffc53d' : '#33435a'};background:${it.v ? '#3a2f0b' : '#1b2431'};color:${it.v ? '#ffc53d' : '#8b94a1'}">${it.v ? '✔ ' : ''}${esc(it.label)}</button>`;
-          return h + (it.k === 'T' ? `<span style="display:inline-block;margin:2px 4px 2px 0">${ctl}</span>` : `<div style="display:flex;gap:8px;align-items:center;margin:3px 0">${ctl}${lab}</div>`);
-        }).join('') || '<div style="color:#5d6878">這一頁沒有可以改的選項</div>';
+        let sec = null, row = null, html = '';
+        cfg.tabs[tab].items.forEach(it => {
+          if (it.sec !== sec) { if (row !== null) html += '</div>'; row = null; sec = it.sec; html += `<div style="color:#ffc53d;font-weight:bold;margin:12px 0 4px;border-bottom:1px solid #243041">${esc(sec || '')}</div>`; }
+          if (it.r !== row) { if (row !== null) html += '</div>'; row = it.r; html += `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:5px 0">` + (it.rl ? `<b style="color:#b8c2cf;min-width:52px">${esc(it.rl)}</b>` : ''); }
+          const dis = it.dis ? 'disabled' : '', tx = t => t ? `<span style="color:${it.dis ? '#5d6878' : '#b8c2cf'}">${esc(t)}</span>` : '';
+          html += it.k === 'N' ? `${tx(it.pre)}<input data-i="${it.i}" type="number" value="${esc(it.v)}" ${dis} style="${inp};width:68px">${tx(it.post)}`
+            : it.k === 'C' ? `<label style="display:flex;gap:6px;align-items:center"><input data-i="${it.i}" type="checkbox" ${it.v ? 'checked' : ''} ${dis} style="width:18px;height:18px">${tx(it.label)}</label>`
+            : it.k === 'S' ? `${tx(it.pre)}<select data-i="${it.i}" ${dis} style="${inp}">${(it.opts || []).map(o => `<option ${o === it.v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>${tx(it.post)}`
+            : `<button data-i="${it.i}" ${dis} style="padding:4px 9px;border-radius:6px;cursor:${it.dis ? 'default' : 'pointer'};opacity:${it.dis ? .45 : 1};border:2px solid ${it.v ? '#ffc53d' : '#33435a'};background:${it.v ? '#3a2f0b' : '#1b2431'};color:${it.v ? '#ffc53d' : '#8b94a1'}">${it.v ? '✔ ' : ''}${esc(it.label)}</button>`;
+        });
+        m.querySelector('[data-body]').innerHTML = (html ? html + '</div>' : '') || '<div style="color:#5d6878">這一頁沒有可以改的選項</div>';
         m.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = +b.dataset.tab; draw(true); });
         m.querySelectorAll('[data-body] [data-i]').forEach(el => { const it = cfg.tabs[tab].items.find(x => x.i === +el.dataset.i), send = v => push({ tab: cfg.tabs[tab].name, i: it.i, k: it.k, label: it.label, v });
           if (it.k === 'T') el.onclick = () => send(!it.v); else if (it.k === 'C') el.onchange = () => send(el.checked); else el.onchange = () => send(el.value); });

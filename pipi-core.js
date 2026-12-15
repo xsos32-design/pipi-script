@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.52.2';
+const CORE_VERSION = '2.52.3';
 (function () {
   'use strict';
 
@@ -743,9 +743,12 @@ const CORE_VERSION = '2.52.2';
     for (const b of document.querySelectorAll('button')) { if (!/^(關閉|我知道了)$/.test((b.innerText || '').trim()) || !visible(b)) continue;
       let r = b.parentElement; for (let k = 0; k < 7 && r && r !== document.body && (r.innerText || '').trim().length < 60; k++) r = r.parentElement;
       if (!r || r === document.body || r === document.documentElement) continue;
+      const rt = r.innerText || ''; if (!/今天不再顯示|今日不再顯示|不再提示/.test(rt) && !/^我知道了$/.test((b.innerText || '').trim())) continue;   // 只收活動／公告彈窗，遊戲自己的功能視窗（掛機設定、角色資訊…）不算
+      if (/掛機設定|角色資訊|能力資訊|離線掛機提醒/.test(rt.slice(0, 80))) continue;
       const cp = r.cloneNode(true); cp.querySelectorAll('button,label,input').forEach(x => { if (/^(關閉|我知道了|今天不再顯示|×|✕)?$/.test((x.innerText || x.textContent || '').trim())) x.remove(); });
       cp.style.cssText = 'position:fixed;left:-9999px;top:0;width:480px'; document.body.appendChild(cp); try { saveNews(cp, true); } finally { cp.remove(); } }
   } catch (e) {} }, 1500);
+  try { if (GM_getValue('newsV', 0) !== 2) { GM_setValue('newsV', 2); GM_setValue('news', []); } } catch (e) {}   // 清掉舊版誤收的功能視窗
   const popRoot = b => b.closest('dialog,section,[role=dialog],.modal') || (b.parentElement && b.parentElement.parentElement) || b.parentElement;
   function closePopups() {
     try { document.querySelectorAll('button[aria-label="關閉此視窗"], button.er3411-close').forEach(b => { if (visible(b)) saveNews(popRoot(b)); }); } catch (e) {}

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.27.0';
+const CORE_VERSION = '2.28.0';
 (function () {
   'use strict';
 
@@ -50,8 +50,9 @@ const CORE_VERSION = '2.27.0';
     _si(() => { if (PAUSE) return; const l = GM_getValue('latestVer', '0.0.0'); if (cmp(l, CORE_VERSION) > 0 && Date.now() - (+sessionStorage.getItem('pipiVerReload') || 0) > 10 * 60000) { sessionStorage.setItem('pipiVerReload', Date.now()); location.reload(); } }, 60000);
   }
   const CONSOLE_ONLY = /[?&]pipiConsole=1/.test(location.search);   // 中控分頁：只顯示控制台，不登入、不跑遊戲流程
-  const setInterval = (fn, ms) => _si(() => { if (!PAUSE && !CONSOLE_ONLY) return fn(); }, ms);   // 停止時所有定時工作都不做事（不用重整頁面）
-  const setTimeout = (fn, ms) => _st(() => { if (!PAUSE && !CONSOLE_ONLY) return fn(); }, ms);
+  let ruiUntil = 0;   // 中控「遠端操作」進行中：自動化先安靜，免得把你開的視窗關掉
+  const setInterval = (fn, ms) => _si(() => { if (!PAUSE && !CONSOLE_ONLY && Date.now() > ruiUntil) return fn(); }, ms);   // 停止時所有定時工作都不做事（不用重整頁面）
+  const setTimeout = (fn, ms) => _st(() => { if (!PAUSE && !CONSOLE_ONLY && Date.now() > ruiUntil) return fn(); }, ms);
   {
     const root = document.body || document.documentElement;
     const wrap = document.createElement('div');
@@ -1005,6 +1006,75 @@ const CORE_VERSION = '2.27.0';
     cfgBusy = false;
   }, 3000);
 
+  // ════════ 遠端操作：把遊戲目前開著的視窗（文字＋所有按鈕／欄位）抄給中控，中控按了這邊代按 ════════
+  const RUI_BLOCK = /銷毀|封印|PVP|與玩家交易|確認分配|離開遊戲/;   // 做了收不回的，先鎖住
+  const RUI_CT = 'button,select,input:not([type=hidden]),textarea,[role=button]';
+  const RUI_SKIP = '#pipiMenu,#pipiMB,#pipiStats,#pipiCon,.mobile-log-lines';
+  let ruiBase = null, ruiEls = [], ruiBusy = false;
+  const ruiAll = () => [...document.querySelectorAll(RUI_CT)].filter(e => visible(e) && !e.closest(RUI_SKIP));
+  function ruiLabel(e) {
+    if (e.classList.contains('bag-tile')) { const n = e.dataset.itemKey || e.title || ''; const al = e.getAttribute('aria-label') || '', tx = cfgTxt(e); const c = (al.match(/數量\s*([\d,]+)/) || tx.match(/([\d,]+)\s*$/) || [])[1]; return n ? n + (c && c !== '1' ? ' ×' + c : '') + (/(^|\s)ON(\s|$)/.test(tx) ? '（穿著）' : '') : (tx || al || '物品'); }
+    return (cfgTxt(e) || e.getAttribute('aria-label') || e.title || e.placeholder || ((e.querySelector && e.querySelector('img') || {}).alt) || '（圖示）').slice(0, 60);
+  }
+  function ruiCtl(e, out) {
+    const tg = e.tagName, it = { c: ruiEls.length, label: ruiLabel(e) }; ruiEls.push(e);
+    if (e.disabled) it.dis = 1; if (RUI_BLOCK.test(it.label)) it.lock = 1;
+    if (tg === 'SELECT') { it.k = 'S'; it.v = (e.options[e.selectedIndex] || {}).text || ''; it.opts = [...e.options].map(o => o.text); }
+    else if (tg === 'INPUT' && e.type === 'checkbox') { it.k = 'C'; it.v = e.checked; it.label = cfgTxt(e.closest('label') || e.parentElement).slice(0, 60); }
+    else if (tg === 'INPUT' && e.type === 'radio') { it.k = 'B'; it.on = e.checked ? 1 : 0; it.label = cfgTxt(e.closest('label') || e.parentElement).slice(0, 60) || it.label; }
+    else if (tg === 'INPUT' || tg === 'TEXTAREA') { it.k = e.type === 'number' ? 'N' : 'X'; it.v = e.value; it.label = e.placeholder || e.getAttribute('aria-label') || ''; }
+    else { it.k = 'B'; if (e.getAttribute('aria-pressed') === 'true' || e.getAttribute('aria-selected') === 'true' || /(^|\s)(on|active|selected|is-active)(\s|$)/.test(e.className || '')) it.on = 1; }
+    out.push(it);
+  }
+  function ruiWalk(node, out) {
+    if (out.length > 900) return;
+    if (node.nodeType === 3) { const t = node.textContent.replace(/\s+/g, ' ').trim(); if (t) out.push({ t: t.slice(0, 300) }); return; }
+    if (node.nodeType !== 1 || !visible(node) || (node.closest && node.closest(RUI_SKIP))) return;
+    if (node.matches(RUI_CT)) { ruiCtl(node, out); return; }
+    if (/^(SCRIPT|STYLE|SVG|IMG|CANVAS)$/i.test(node.tagName)) return;
+    const blk = /^(DIV|P|LI|UL|OL|SECTION|ARTICLE|HEADER|FOOTER|H[1-6]|TR|TABLE|FORM|LABEL|DL|DT|DD|FIELDSET|NAV)$/.test(node.tagName), hd = /^(H[1-6]|B|STRONG|LEGEND|TH)$/.test(node.tagName);
+    if (blk && out.length && !out[out.length - 1].br) out.push({ br: 1 });
+    const n0 = out.length; node.childNodes.forEach(ch => ruiWalk(ch, out));
+    if (hd) for (let k = n0; k < out.length; k++) if (out[k].t) out[k].b = 1;
+    if (blk && out.length && !out[out.length - 1].br) out.push({ br: 1 });
+  }
+  function ruiSnap(msg) {
+    ruiEls = []; const out = []; let title = '主畫面';
+    const all = ruiAll(), news = ruiBase ? all.filter(e => !ruiBase.has(e)) : [];
+    if (!news.length) { ruiBase = new Set(all); all.forEach(e => { if (!e.closest('.er-companion-card') && !/er-drop-monster-link|er-announcement-monster|monster-card/.test(e.className || '')) ruiCtl(e, out); }); }
+    else {
+      let root = news[0].parentElement; while (root && !news.every(e => root.contains(e))) root = root.parentElement;
+      const big = !root || root === document.body || root === document.documentElement || [...root.querySelectorAll(RUI_CT)].filter(visible).length > news.length * 2 + 40;
+      if (big) news.forEach(e => ruiCtl(e, out)); else ruiWalk(root, out);
+      title = '已開啟的視窗';
+    }
+    GM_setValue('rui' + slot, { t: Date.now(), title, items: out, msg: msg || '', home: !news.length });
+  }
+  _si(async () => {
+    const q = GM_getValue('ruiq' + slot, []) || []; if (!q.length || ruiBusy || CONSOLE_ONLY) return;
+    if (!document.querySelector('button.mobile-ats')) { if (document.querySelector('#username') || document.querySelector('#selectScreen')) return; GM_setValue('ruiq' + slot, []); GM_setValue('rui' + slot, { t: Date.now(), title: '', items: [], msg: '✗ 這一組的遊戲畫面還沒載入完，請 1 分鐘後再試' }); return; }
+    if (whBusy || supplyBusy || cmdBusy || cfgBusy) return;
+    ruiBusy = true; GM_setValue('ruiq' + slot, []); let msg = '';
+    try {
+      for (const c of q) {
+        ruiUntil = Date.now() + 40000;
+        if (c.op === 'home') { for (let k = 0; k < 4; k++) { const b = [...document.querySelectorAll('button[aria-label="關閉此視窗"],button.er3411-close,button[class*="close"]')].filter(x => visible(x) && !x.closest(RUI_SKIP)).pop() || [...document.querySelectorAll('button')].filter(x => visible(x) && !x.closest(RUI_SKIP) && /^(關閉|×|✕)$/.test(cfgTxt(x))).pop(); if (!b) break; b.click(); await cfgWait(450); } ruiBase = null; if (c.quiet) ruiUntil = 0; }
+        else if (c.op === 'back') { const b = [...document.querySelectorAll('button[aria-label="關閉此視窗"],button.er3411-close,button[class*="close"]')].filter(x => visible(x) && !x.closest(RUI_SKIP) && !(ruiBase && ruiBase.has(x))).pop() || [...document.querySelectorAll('button')].filter(x => visible(x) && !x.closest(RUI_SKIP) && !(ruiBase && ruiBase.has(x)) && /^(關閉|×|✕|取消|返回)$/.test(cfgTxt(x))).pop(); if (b) { b.click(); await cfgWait(700); } else msg = '沒有可以關的視窗'; }
+        else if (c.op === 'snap') { /* 只重讀 */ }
+        else {
+          const e = ruiEls[c.c];
+          if (!e || !e.isConnected || ruiLabel(e).slice(0, 6) !== String(c.label || '').slice(0, 6) && c.k === 'B') { msg = '✗ 畫面已經變了，請再按一次'; continue; }
+          if (RUI_BLOCK.test(ruiLabel(e))) { msg = '🔒 這個功能先鎖住（做了收不回）'; continue; }
+          if (c.op === 'click') { if (c.dbl) e.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); else e.click(); log(`🖥 遠端操作：按「${ruiLabel(e).slice(0, 20)}」`); }
+          else if (c.op === 'set') { if (e.tagName === 'SELECT') { const o = [...e.options].find(o => o.text === c.v); if (o) { e.value = o.value; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } } else if (e.type === 'checkbox') { if (e.checked !== !!c.v) e.click(); } else { setVal(e, String(c.v)); e.dispatchEvent(new Event('blur', { bubbles: true })); if (c.enter) e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true })); } }
+          await cfgWait(1100);
+        }
+      }
+      ruiSnap(msg);
+    } catch (e) { GM_setValue('rui' + slot, { t: Date.now(), title: '', items: [], msg: '✗ ' + e.message }); }
+    ruiBusy = false;
+  }, 1500);
+
   // 面板
   const MAPS = Object.keys(ZONE_AC).filter(n => ZONE_LV[n] != null).sort((a, b) => ZONE_LV[a] - ZONE_LV[b]);
   function showConsole() {
@@ -1018,7 +1088,7 @@ const CORE_VERSION = '2.27.0';
     const bar = (txt, color) => { const m = (txt || '').match(/(\d+)\s*\/\s*(\d+)/); const pc = m ? Math.round(m[1] / m[2] * 100) : 0; return `<div style="background:#1b2431;border-radius:4px;overflow:hidden;position:relative;height:18px;margin:2px 0"><div style="width:${pc}%;height:100%;background:${color}"></div><span style="position:absolute;inset:0;text-align:center;font-size:12px;line-height:18px">${esc(txt || '—')}</span></div>`; };
     for (let i = 1; i <= SLOTS; i++) {
       const c = document.createElement('div'); c.style.cssText = 'background:#121922;border:1px solid #243041;border-radius:10px;padding:10px';
-      c.innerHTML = `<div data-top></div><div data-extra style="font-size:12px;color:#8b94a1;margin-top:2px"></div><div data-now style="margin-top:6px;padding:6px 8px;background:#1b2431;border-radius:6px;font-weight:bold"></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"></select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button><button data-rl title="這一組重新整理、重新登入掛機" style="padding:6px 10px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔄</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:#8b94a1;margin-bottom:4px"><label><input type="checkbox" data-allmaps> 顯示防禦不夠的地圖</label><button data-wh style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">📦 回村存倉庫</button><button data-bag style="padding:3px 8px;background:#375a9e;color:#fff;border:0;border-radius:6px;cursor:pointer">🎒 背包／存倉</button><button data-cfg style="padding:3px 8px;background:#375a9e;color:#fff;border:0;border-radius:6px;cursor:pointer">⚙ 掛機設定</button><button data-ab style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔍 自動找最賺地圖</button></div><div data-ab-st style="font-size:12px;color:#ffc53d"></div><div data-home style="color:#8b94a1;font-size:12px"></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div style="display:flex;gap:6px;align-items:center;font-size:12px;color:#8b94a1">⏰ 每天 <input data-hm type="time" style="padding:3px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"> 去上面選的地圖 <button data-add style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">＋排程</button></div><div data-sched style="font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
+      c.innerHTML = `<div data-top></div><div data-extra style="font-size:12px;color:#8b94a1;margin-top:2px"></div><div data-now style="margin-top:6px;padding:6px 8px;background:#1b2431;border-radius:6px;font-weight:bold"></div><div style="display:flex;gap:6px;margin:8px 0"><select data-map style="flex:1;min-width:0;padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"></select><button data-go style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">傳送</button><button data-rl title="這一組重新整理、重新登入掛機" style="padding:6px 10px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔄</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:#8b94a1;margin-bottom:4px"><label><input type="checkbox" data-allmaps> 顯示防禦不夠的地圖</label><button data-wh style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">📦 回村存倉庫</button><button data-rui style="padding:3px 8px;background:#7a3fb0;color:#fff;border:0;border-radius:6px;cursor:pointer">🖥 遠端操作</button><button data-bag style="padding:3px 8px;background:#375a9e;color:#fff;border:0;border-radius:6px;cursor:pointer">🎒 背包／存倉</button><button data-cfg style="padding:3px 8px;background:#375a9e;color:#fff;border:0;border-radius:6px;cursor:pointer">⚙ 掛機設定</button><button data-ab style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">🔍 自動找最賺地圖</button></div><div data-ab-st style="font-size:12px;color:#ffc53d"></div><div data-home style="color:#8b94a1;font-size:12px"></div><div data-cmd style="color:#8b94a1;font-size:12px"></div><div style="display:flex;gap:6px;align-items:center;font-size:12px;color:#8b94a1">⏰ 每天 <input data-hm type="time" style="padding:3px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"> 去上面選的地圖 <button data-add style="padding:3px 8px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer">＋排程</button></div><div data-sched style="font-size:12px"></div><div data-feed style="margin-top:6px;font-size:12px;max-height:190px;overflow:auto"></div>`;
       grid.appendChild(c); sel[i] = c;
       c.querySelector('[data-go]').onclick = () => {
         const m = c.querySelector('[data-map]').value; if (!m) return;
@@ -1031,6 +1101,7 @@ const CORE_VERSION = '2.27.0';
         sel0.innerHTML = `<option value="">— 選擇要去的地圖${ac == null ? '' : '（角色防禦 ' + ac + '，只列防禦夠的 ' + list.length + ' 張）'} —</option>` + list.map(n => `<option value="${esc(n)}">${ac != null && ac > ZONE_AC[n] ? '⚠ ' : ''}${esc(n)}（怪 Lv.${ZONE_LV[n]}／建議防禦 ${ZONE_AC[n]}）</option>`).join(''); sel0.value = cur; c.dataset.ac = String(ac); };
       c._fill = fillMaps; fillMaps(); c.querySelector('[data-allmaps]').onchange = fillMaps;
       c.querySelector('[data-cfg]').onclick = () => openCfg(i);
+      c.querySelector('[data-rui]').onclick = () => openRui(i);
       c.querySelector('[data-bag]').onclick = () => openBag(i);
       c.querySelector('[data-wh]').onclick = () => GM_setValue('cmd' + i, { t: Date.now(), type: 'wh' });
       c.querySelector('[data-ab]').onclick = () => {
@@ -1052,6 +1123,45 @@ const CORE_VERSION = '2.27.0';
       };
       c.querySelector('[data-sched]').onclick = e => { const hm = e.target.dataset && e.target.dataset.del; if (hm) { GM_setValue('sched' + i, (GM_getValue('sched' + i, []) || []).filter(x => x.hm !== hm)); paint(); } };
     }
+    // 遠端操作視窗：遊戲裡開著什麼就顯示什麼，按鈕／欄位都能直接按
+    const openRui = i => {
+      const old = document.getElementById('pcRui'); if (old) old.remove();
+      const m = document.createElement('div'); m.id = 'pcRui';
+      m.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.6);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 8px calc(12px + env(safe-area-inset-bottom,0px))';
+      const tb = 'padding:6px 10px;background:#33435a;color:#fff;border:0;border-radius:6px;cursor:pointer';
+      m.innerHTML = `<div style="background:#0f151d;border:1px solid #33435a;border-radius:12px;width:min(820px,100%);padding:12px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="color:#ffc53d;font-size:16px">🖥 [${i}] ${esc(DEFAULTS[i - 1][1])}</b><span data-t style="color:#8b94a1;font-size:12px"></span><button data-x style="margin-left:auto;padding:6px 12px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">結束</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button data-home style="${tb}">🏠 回主畫面</button><button data-back style="${tb}">← 關掉最上層視窗</button><button data-snap style="${tb}">🔄 重新讀取</button><label style="display:flex;gap:4px;align-items:center;color:#b8c2cf"><input data-dbl type="checkbox" style="width:18px;height:18px">雙擊（使用背包物品）</label></div><div data-msg style="margin-top:6px;font-size:13px"></div><div data-body style="margin-top:8px;line-height:2.1"></div><div style="color:#5d6878;font-size:12px;margin-top:8px">這裡顯示的是那一組遊戲視窗「現在開著的東西」，按了由那一組代按，約 2 秒後更新。操作期間那一組的自動檢查會先暫停 40 秒（掛機照常）；按「結束」會把視窗都關掉、恢復自動。🔒 是先鎖住的功能（銷毀、封印、PVP、與玩家交易、配點確認、離開遊戲）。</div></div>`;
+      document.documentElement.appendChild(m);
+      let seenT = -1;
+      const push = o => { const q = GM_getValue('ruiq' + i, []) || []; q.push(o); GM_setValue('ruiq' + i, q); m.querySelector('[data-msg]').innerHTML = '<span style="color:#ffc53d">⏳ 已送出…</span>'; };
+      const inp = 'padding:4px 6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px';
+      const draw = () => {
+        if (!m.isConnected) return;
+        const r = GM_getValue('rui' + i, null); if (!r || r.t === seenT) return;
+        if (m.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.dataset.c) return;
+        seenT = r.t;
+        m.querySelector('[data-t]').textContent = `${r.title || ''}　${new Date(r.t).toLocaleTimeString()}`;
+        m.querySelector('[data-msg]').innerHTML = r.msg ? `<span style="color:${r.msg[0] === '✗' ? '#ff8a8a' : '#ffc53d'}">${esc(r.msg)}</span>` : '';
+        m.querySelector('[data-body]').innerHTML = (r.items || []).map(it => {
+          if (it.br) return '<div style="height:2px"></div>';
+          if (it.t) return `<span style="color:${it.b ? '#ffc53d' : '#b8c2cf'};${it.b ? 'font-weight:bold;' : ''}margin-right:6px">${esc(it.t)}</span>`;
+          const dis = it.dis || it.lock ? 'disabled' : '';
+          if (it.k === 'N' || it.k === 'X') return `<input data-c="${it.c}" ${it.k === 'N' ? 'type="number"' : ''} value="${esc(it.v)}" placeholder="${esc(it.label)}" ${dis} style="${inp};width:${it.k === 'N' ? 76 : 170}px;margin:0 4px 0 0">`;
+          if (it.k === 'C') return `<label style="margin-right:8px;color:#b8c2cf"><input data-c="${it.c}" type="checkbox" ${it.v ? 'checked' : ''} ${dis} style="width:18px;height:18px;vertical-align:middle"> ${esc(it.label)}</label>`;
+          if (it.k === 'S') return `<select data-c="${it.c}" ${dis} style="${inp};margin-right:4px">${(it.opts || []).map(o => `<option ${o === it.v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+          return `<button data-c="${it.c}" ${dis} style="padding:5px 9px;margin:2px 4px 2px 0;border-radius:6px;cursor:${dis ? 'default' : 'pointer'};opacity:${dis ? .45 : 1};border:2px solid ${it.on ? '#ffc53d' : '#33435a'};background:${it.on ? '#3a2f0b' : '#1b2431'};color:${it.on ? '#ffc53d' : '#e8edf3'}">${it.lock ? '🔒 ' : ''}${esc(it.label)}</button>`;
+        }).join('') || '<div style="color:#5d6878">（沒有內容）</div>';
+        m.querySelectorAll('[data-body] [data-c]').forEach(el => { const it = r.items.find(x => x.c === +el.dataset.c); if (!it) return;
+          if (it.k === 'B') el.onclick = () => push({ op: 'click', c: it.c, k: 'B', label: it.label, dbl: m.querySelector('[data-dbl]').checked });
+          else if (it.k === 'C') el.onchange = () => push({ op: 'set', c: it.c, v: el.checked });
+          else { el.onchange = () => push({ op: 'set', c: it.c, v: el.value }); if (it.k === 'X') el.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); el.onchange = null; push({ op: 'set', c: it.c, v: el.value, enter: 1 }); el.blur(); } }; } });
+      };
+      m.querySelector('[data-x]').onclick = () => { const q = GM_getValue('ruiq' + i, []) || []; q.push({ op: 'home', quiet: 1 }); GM_setValue('ruiq' + i, q); m.remove(); };
+      m.querySelector('[data-home]').onclick = () => push({ op: 'home' });
+      m.querySelector('[data-back]').onclick = () => push({ op: 'back' });
+      m.querySelector('[data-snap]').onclick = () => push({ op: 'snap' });
+      const tmr = _si(() => { if (!m.isConnected) { clearInterval(tmr); return; } draw(); }, 800);
+      m.querySelector('[data-body]').innerHTML = '<div style="color:#8b94a1">正在讀取這一組的畫面…</div>'; push({ op: 'home' });
+    };
     // 背包視窗：看這一組身上有什麼，逐項勾「要存倉」，可以馬上叫它回村存
     const openBag = i => {
       const old = document.getElementById('pcBag'); if (old) old.remove();

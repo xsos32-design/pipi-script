@@ -1,11 +1,24 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.25.0';
+const CORE_VERSION = '2.25.1';
 (function () {
   'use strict';
 
   // ════════ 全部停止／開啟（5 個視窗共用）════════
   // paused: false＝正常｜'script'＝停止腳本（遊戲 ATS 照跑）｜'hunt'＝停止掛機（連遊戲 ATS 也停，方便手動調整角色）
-  const _si = window.setInterval.bind(window), _st = window.setTimeout.bind(window);
+  // 計時器改由 Worker 代打：Chrome 會把被蓋住／背景視窗的計時器壓到一分鐘才醒一次，Worker 不受這個限制
+  const _wsi = window.setInterval.bind(window), _wst = window.setTimeout.bind(window);
+  const _wcb = new Map(); let _wid = 1e9, _wk = null;
+  const _wkDown = () => { if (!_wk) return; _wk = null; for (const [, c] of _wcb) c[1] ? _wst(c[0], c[2]) : _wsi(c[0], c[2]); _wcb.clear(); };
+  try {
+    const src = 'const T={};onmessage=e=>{const[c,id,ms]=e.data;if(c==="t")T[id]=setTimeout(()=>{delete T[id];postMessage(id)},ms);else if(c==="i")T[id]=setInterval(()=>postMessage(id),ms);else{clearTimeout(T[id]);clearInterval(T[id]);delete T[id]}}';
+    _wk = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    _wk.onmessage = e => { const c = _wcb.get(e.data); if (!c) return; if (c[1]) _wcb.delete(e.data); try { c[0](); } catch (err) { console.error('[pipi]', err); } };
+    _wk.onerror = _wkDown;
+  } catch (e) { _wk = null; }
+  const _reg = (fn, ms, once) => { const id = _wid++; _wcb.set(id, [fn, once, ms || 0]); _wk.postMessage([once ? 't' : 'i', id, ms || 0]); return id; };
+  const _si = (fn, ms) => _wk ? _reg(fn, ms, false) : _wsi(fn, ms), _st = (fn, ms) => _wk ? _reg(fn, ms, true) : _wst(fn, ms);
+  const _clr = id => { if (id >= 1e9) { _wcb.delete(id); if (_wk) _wk.postMessage(['c', id]); } else { window.clearInterval(id); window.clearTimeout(id); } };
+  const clearInterval = _clr, clearTimeout = _clr;
   let PAUSE = GM_getValue('paused', false) || false; if (PAUSE === true) PAUSE = 'script';
   // 有任何一個視窗載到更新的版本 → 其他視窗 1 分鐘內自動重整換新版（不用等每小時重整）
   {
@@ -795,7 +808,7 @@ const CORE_VERSION = '2.25.0';
   // ════════ 自動存倉庫：負重到門檻 → 回村 → 把「必備品以外」的東西全部存進倉庫（存入免費、帳號共用，領出每種 30 天幣）→ 傳回固定地圖 ════════
   const WH_KEEP = /天幣|藥水|卷軸|箭$|肉$|胡蘿蔔|水果|骨頭碎片|^蛋$|糖果|烤薄餅|餅乾|項圈|精靈玉|魔法寶石|新手指南|燈籠|召喚石|磨刀石|惡魔之血|伊娃的祝福|安特的樹枝|水晶|通行證|口哨|娃娃/;
   const whKeepExtra = () => String(GM_getValue('whKeep', '') || '').split(/[,，、\s]+/).filter(Boolean);
-  const hudWeight = () => { const w = document.querySelector('.mobile-hud-stat.weight') || document.querySelector('[data-weight-state]'); return w ? parseInt(w.innerText, 10) || 0 : 0; };
+  const hudWeight = () => { const w = document.querySelector('.mobile-hud-stat.weight') || document.querySelector('[data-weight-state]'); return w ? +(((w.innerText || w.textContent || '').match(/(\d+)\s*%/) || [])[1] || 0) : 0; };
   // 存倉規則：你在中控「🎒 背包」逐項勾選的優先；沒勾過的照內建必備品清單
   const whIsKeep = n => { if (/^天幣$/.test(n)) return true; const r = (GM_getValue('whRule', {}) || {})[n]; if (r === 'keep') return true; if (r === 'put') return false; return WH_KEEP.test(n) || whKeepExtra().some(k => n.includes(k)); };
   let whBusy = false;
@@ -921,9 +934,9 @@ const CORE_VERSION = '2.25.0';
       try {
         closePopups(); await cfgWait(400);
         const bb = [...document.querySelectorAll('button,a,div')].find(b => visible(b) && b.children.length < 4 && cfgTxt(b) === '背包'); if (bb) { bb.click(); await cfgWait(1400); }
-        const items = {};
-        document.querySelectorAll('button.bag-tile').forEach(t => { const n = t.dataset.itemKey || t.title; if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1] || cfgTxt(t)) || 1; items[n] = (items[n] || 0) + c; });
-        GM_setValue('bag' + slot, { t: Date.now(), items, weight: hudWeight() });
+        const items = {}, eq = {}; let dbg = '';
+        document.querySelectorAll('button.bag-tile').forEach(t => { const n = t.dataset.itemKey || t.title; if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1] || cfgTxt(t)) || 1; items[n] = (items[n] || 0) + c; if (/equip|worn|wearing|is-on|裝備中|使用中|已裝備/i.test(t.className + ' ' + (t.getAttribute('aria-label') || '') + ' ' + cfgTxt(t))) eq[n] = 1; if (!dbg && /^象牙塔/.test(n)) dbg = t.outerHTML.slice(0, 600); });
+        GM_setValue('bag' + slot, { t: Date.now(), items, eq, dbg, weight: hudWeight() });
         closePopups(); await cfgWait(400);
       } catch (e) { log('⚠ 讀背包失敗：' + e.message); }
       if (!q.some(c => !c.bag)) { cfgBusy = false; return; }
@@ -1020,9 +1033,10 @@ const CORE_VERSION = '2.25.0';
         if (!bag || !bag.items) { m.querySelector('[data-body]').innerHTML = '<div style="color:#8b94a1">正在讀取這一組的背包…（約 10 秒）</div>'; if (!asked) ask(); return; }
         if (!force && bag.t === seenT) return; seenT = bag.t;
         m.querySelector('[data-t]').textContent = `讀取時間 ${new Date(bag.t).toLocaleTimeString()}　負重 ${bag.weight}%`;
-        const names = Object.keys(bag.items).filter(n => n !== '天幣'), put = names.filter(n => !whIsKeep(n)), keep = names.filter(n => whIsKeep(n));
+        const eqs = bag.eq || {}, worn = Object.keys(bag.items).filter(n => eqs[n]), names = Object.keys(bag.items).filter(n => n !== '天幣' && !eqs[n]), put = names.filter(n => !whIsKeep(n)), keep = names.filter(n => whIsKeep(n));
         const row = (n, on) => `<label style="display:flex;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid #1b2431"><input type="checkbox" data-n="${esc(n)}" ${on ? 'checked' : ''} style="width:18px;height:18px"><span>${esc(n)}</span><b style="color:#49e3a3;margin-left:auto">×${Number(bag.items[n]).toLocaleString()}</b></label>`;
-        m.querySelector('[data-body]').innerHTML = `<div style="color:#ffc53d;font-weight:bold;margin:6px 0 2px">會存進倉庫（${put.length} 種）</div>${put.map(n => row(n, true)).join('') || '<div style="color:#5d6878">沒有</div>'}<div style="color:#ffc53d;font-weight:bold;margin:12px 0 2px">留在身上（${keep.length} 種）</div>${keep.map(n => row(n, false)).join('')}`;
+        m.querySelector('[data-body]').innerHTML = `<div style="color:#ffc53d;font-weight:bold;margin:6px 0 2px">會存進倉庫（${put.length} 種）</div>${put.map(n => row(n, true)).join('') || '<div style="color:#5d6878">沒有</div>'}<div style="color:#ffc53d;font-weight:bold;margin:12px 0 2px">留在身上（${keep.length} 種）</div>${keep.map(n => row(n, false)).join('')}` + (worn.length ? `<div style="color:#ffc53d;font-weight:bold;margin:12px 0 2px">穿在身上（不會存）</div><div style="color:#8b94a1">${worn.map(esc).join('、')}</div>` : '');
+        m.dataset.dbg = bag.dbg || '';
         m.querySelectorAll('[data-n]').forEach(cb => cb.onchange = () => { const r = GM_getValue('whRule', {}) || {}; r[cb.dataset.n] = cb.checked ? 'put' : 'keep'; GM_setValue('whRule', r); draw(true); });
       };
       m.querySelector('[data-x]').onclick = () => m.remove();
@@ -1092,7 +1106,7 @@ const CORE_VERSION = '2.25.0';
         const rs = box.querySelector('#pcResume'); if (rs) rs.onclick = () => GM_setValue('paused', false);
       }
       for (let i = 1; i <= SLOTS; i++) {
-        const st = GM_getValue('st' + i, null), c = sel[i], age = st ? now - st.t : Infinity, live = age < 20000;
+        const st = GM_getValue('st' + i, null), c = sel[i], age = st ? now - st.t : Infinity, live = age < 45000;
         const state = !st ? '無資料' : !live ? `⚫ ${Math.round(age / 60000)} 分鐘沒回報` : st.state;
         const warn = [parseInt(st && st.food, 10) < 20 ? '飽食過低' : '', parseInt(st && st.weight, 10) >= 50 ? '負重過高' : ''].filter(Boolean).join('、');
         c.style.borderColor = !live || /待機|卡住/.test(state) || warn ? '#b00020' : '#243041';

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.28.1';
+const CORE_VERSION = '2.29.0';
 (function () {
   'use strict';
 
@@ -1076,13 +1076,38 @@ const CORE_VERSION = '2.28.1';
     ruiBusy = false;
   }, 1500);
 
+  // ════════ 手機中控：把中控用到的資料經中繼站給手機，手機按的指令再拿回來（帳號密碼不上傳） ════════
+  const RELAY = 'https://pipi-relay.xsos32.workers.dev';
+  const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
+  if (location.hostname === 'pipilineage.com') {
+    const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false;
+    const RG = ['paused', 'hb', 'latestVer', 'whAt', 'whKeep', 'whRule', 'whInv', 'alerts', LOG_KEY], RS = ['st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    _si(async () => {
+      const key = GM_getValue('relayKey', ''); if (!key || busy) return;
+      const lead = GM_getValue('relayLead', null); if (lead && lead.id !== RID && Date.now() - lead.t < 15000) return;
+      GM_setValue('relayLead', { id: RID, t: Date.now() }); busy = true;
+      const set = {};
+      if (watch) {
+        const big = Date.now() - bigAt > 30000; if (big) bigAt = Date.now();
+        const keys = [...RG]; for (let i = 1; i <= SLOTS; i++) RS.forEach(p => keys.push(p + i));
+        for (const k of keys) { if (!big && (/^stats\d$/.test(k) || k === LOG_KEY || k === 'whInv')) continue; const j = JSON.stringify(GM_getValue(k, null)); if (sent[k] !== j) { set[k] = JSON.parse(j); sent[k] = j; } }
+      }
+      try {
+        const r = await fetch(RELAY + '/pc/' + key, { method: 'POST', body: JSON.stringify({ set }) }).then(r => r.json());
+        watch = !!r.watch; GM_setValue('relayOk', Date.now());
+        (r.cmds || []).forEach(c => { if (!RELAY_DENY.test(c.k)) { GM_setValue(c.k, c.v); sent[c.k] = JSON.stringify(c.v); } });
+      } catch (e) { for (const k in set) delete sent[k]; }
+      busy = false;
+    }, 4000);
+  }
+
   // 面板
   const MAPS = Object.keys(ZONE_AC).filter(n => ZONE_LV[n] != null).sort((a, b) => ZONE_LV[a] - ZONE_LV[b]);
   function showConsole() {
     let box = document.getElementById('pipiCon'); if (box) { box.remove(); return; }
     box = document.createElement('div'); box.id = 'pipiCon';
     box.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:#0b0f14;color:#e8edf3;font:13px/1.5 "Microsoft JhengHei",sans-serif;overflow:auto;padding:calc(10px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))';
-    box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">🎮 掛機控制台</b><span id="pcClock" style="color:#8b94a1"></span><b id="pcGold" style="color:#ffc53d"></b><select id="pcAllMap" style="padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px;max-width:200px"><option value="">全部 5 組去…</option></select><button id="pcAllGo" style="padding:6px 10px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">全部傳送</button><button id="pcS1" style="padding:6px 10px;background:#9b1c1c;color:#fff;border:0;border-radius:6px;cursor:pointer">⏸ 停止腳本</button><button id="pcS2" style="padding:6px 10px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">⏹ 停止掛機</button><button id="pcX" style="margin-left:auto;padding:6px 14px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div id="pcSum" style="margin-bottom:8px;padding:8px 10px;background:#121922;border:1px solid #243041;border-radius:10px"></div><div id="pcGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px"></div><div id="pcEarn" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div><div id="pcWh" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div><div id="pcSet" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div><div id="pcLog" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div>';
+    box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="color:#ffc53d;font-size:18px">🎮 掛機控制台</b><span id="pcClock" style="color:#8b94a1"></span><b id="pcGold" style="color:#ffc53d"></b><select id="pcAllMap" style="padding:6px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px;max-width:200px"><option value="">全部 5 組去…</option></select><button id="pcAllGo" style="padding:6px 10px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">全部傳送</button><button id="pcPhone" style="padding:6px 10px;background:#375a9e;color:#fff;border:0;border-radius:6px;cursor:pointer">📱 手機中控</button><button id="pcS1" style="padding:6px 10px;background:#9b1c1c;color:#fff;border:0;border-radius:6px;cursor:pointer">⏸ 停止腳本</button><button id="pcS2" style="padding:6px 10px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">⏹ 停止掛機</button><button id="pcX" style="margin-left:auto;padding:6px 14px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div id="pcSum" style="margin-bottom:8px;padding:8px 10px;background:#121922;border:1px solid #243041;border-radius:10px"></div><div id="pcGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px"></div><div id="pcEarn" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div><div id="pcWh" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div><div id="pcSet" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div><div id="pcLog" style="margin-top:12px;background:#121922;border:1px solid #243041;border-radius:10px;padding:10px"></div>';
     document.documentElement.appendChild(box);
     const grid = box.querySelector('#pcGrid'), sel = {};
     const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1124,6 +1149,22 @@ const CORE_VERSION = '2.28.1';
       };
       c.querySelector('[data-sched]').onclick = e => { const hm = e.target.dataset && e.target.dataset.del; if (hm) { GM_setValue('sched' + i, (GM_getValue('sched' + i, []) || []).filter(x => x.hm !== hm)); paint(); } };
     }
+    // 手機中控的網址（含密鑰）
+    const ph = box.querySelector('#pcPhone');
+    if (ph) { if (location.hostname !== 'pipilineage.com') ph.remove(); else ph.onclick = () => {
+      let key = GM_getValue('relayKey', '');
+      if (!key) { key = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); GM_setValue('relayKey', key); }
+      const url = RELAY + '/?pipiConsole=1#' + key;
+      const old = document.getElementById('pcPh'); if (old) old.remove();
+      const m = document.createElement('div'); m.id = 'pcPh';
+      m.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.6);display:flex;justify-content:center;align-items:flex-start;padding:60px 8px';
+      m.innerHTML = `<div style="background:#0f151d;border:1px solid #33435a;border-radius:12px;width:min(640px,100%);padding:14px"><b style="color:#ffc53d;font-size:16px">📱 手機中控</b><div style="margin:8px 0;color:#b8c2cf">用手機瀏覽器開下面這個網址，就是同一個中控。電腦要開著、遊戲視窗要開著。這個網址等於鑰匙，不要給別人。</div><input id="pcPhUrl" readonly value="${esc(url)}" style="width:100%;box-sizing:border-box;padding:8px;background:#1b2431;color:#e8edf3;border:1px solid #33435a;border-radius:6px"><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button data-cp style="padding:6px 12px;background:#ffc53d;color:#000;border:0;border-radius:6px;font-weight:bold;cursor:pointer">複製網址</button><button data-new style="padding:6px 12px;background:#7a3b00;color:#fff;border:0;border-radius:6px;cursor:pointer">換一把新鑰匙（舊網址失效）</button><button data-x style="margin-left:auto;padding:6px 12px;background:#b00020;color:#fff;border:0;border-radius:6px;cursor:pointer">關閉</button></div><div data-st style="margin-top:8px;color:#8b94a1;font-size:12px"></div></div>`;
+      document.documentElement.appendChild(m);
+      const ok = GM_getValue('relayOk', 0); m.querySelector('[data-st]').textContent = ok && Date.now() - ok < 30000 ? '✓ 中繼站連線正常' : '中繼站連線中…（第一次約 10 秒）';
+      m.querySelector('[data-x]').onclick = () => m.remove();
+      m.querySelector('[data-cp]').onclick = () => { const i = m.querySelector('#pcPhUrl'); i.select(); try { navigator.clipboard.writeText(url); } catch (e) { document.execCommand('copy'); } m.querySelector('[data-st]').textContent = '已複製'; };
+      m.querySelector('[data-new]').onclick = () => { GM_setValue('relayKey', ''); m.remove(); ph.click(); };
+    }; }
     // 遠端操作視窗：遊戲裡開著什麼就顯示什麼，按鈕／欄位都能直接按
     const openRui = i => {
       const old = document.getElementById('pcRui'); if (old) old.remove();

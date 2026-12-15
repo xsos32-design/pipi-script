@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      3.0.0
+// @version      3.1.0
 // @description  載入器：每次開頁自動從 GitHub 下載最新主程式執行，之後改版不用再按更新
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue
@@ -9,6 +9,7 @@
 // @grant        GM_registerMenuCommand
 // @grant        GM_xmlhttpRequest
 // @grant        GM_info
+// @grant        GM_openInTab
 // @connect      ntfy.sh
 // @connect      raw.githubusercontent.com
 // @run-at       document-idle

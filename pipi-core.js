@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.54.0';
+const CORE_VERSION = '2.54.1';
 (function () {
   'use strict';
 
@@ -1901,9 +1901,9 @@ const CORE_VERSION = '2.54.0';
       } else if (op === 'form') {
         for (let round = 0; round < 5; round++) {
           if (!await ptyOpen()) { log('⚠ 組隊：打不開隊伍視窗'); break; }
-          const T = document.body.innerText || '', li = T.indexOf('目前隊員名單'), mem = li >= 0 ? T.slice(li, li + 900) : '', need = mine.filter(n => n !== acc.c && !mem.includes(n));
+          const T = document.body.innerText || '', li = T.indexOf('目前隊員名單'), lj = ['隊友自動補血', '離開目前隊伍', '【邀請'].map(k => T.indexOf(k, li)).filter(x => x > li).sort((a, b) => a - b)[0], mem = li >= 0 ? T.slice(li, lj || li + 400) : '', need = mine.filter(n => n !== acc.c && !mem.includes(n));
           if (!need.length) { log('👥 組隊完成：5 隻都在隊伍裡'); break; }
-          let sent = 0; for (const n of need) { const b = ptyBtn(new RegExp('^\\+\\s*' + n + '$')); if (b) { b.click(); sent++; await w(1500); } }
+          let sent = 0; for (const n of need) { const b = [...document.querySelectorAll('button,[role=button],a,div,span')].filter(x => visible(x) && x.children.length < 3).find(x => (x.innerText || x.textContent || '').replace(/[\s+＋]/g, '') === n); if (b) { b.click(); sent++; await w(1500); } }
           log(`👥 組隊第 ${round + 1} 輪：還缺 ${need.join('、')}，送出 ${sent} 個邀請`); ptyClose(); if (round < 4) await w(20000);
         }
       } else if (op === 'accept') {

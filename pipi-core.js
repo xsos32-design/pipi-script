@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.57.0';
+const CORE_VERSION = '2.57.1';
 (function () {
   'use strict';
 
@@ -137,7 +137,7 @@ const CORE_VERSION = '2.57.0';
     const teams = {};
     live.forEach(i => { const st = GM_getValue('st' + i, null); if (st && st.ptm && st.ptm.mem && st.ptm.mem.length > 1) { const k = st.ptm.mem.slice().sort().join(','); if (!teams[k]) teams[k] = { mem: st.ptm.mem.filter(x => live.includes(x)), lead: st.ptm.lead }; } });
     const want = +GM_getValue('ptyLead', 0), main = Object.values(teams).sort((a, b) => b.mem.length - a.mem.length || (b.mem.includes(want) - a.mem.includes(want)) || a.lead - b.lead)[0];
-    const lead = main ? (main.lead && live.includes(main.lead) ? main.lead : main.mem[0]) : (live.includes(want) ? want : live[0]);
+    const rl = GM_getValue('ptyLeadReal', null), lead = main ? (rl && Date.now() - rl.t < 180000 && main.mem.includes(rl.slot) ? rl.slot : main.lead && live.includes(main.lead) ? main.lead : main.mem[0]) : (live.includes(want) ? want : live[0]);
     const inMain = new Set(main ? main.mem : [lead]), ops = { [lead]: 'form' };
     live.forEach(i => { if (inMain.has(i)) return; const st = GM_getValue('st' + i, null); ops[i] = st && st.pt ? 'rejoin' : 'accept'; });
     return { lead, ops, main, together: !!main && live.every(i => inMain.has(i)) };
@@ -1259,7 +1259,7 @@ const CORE_VERSION = '2.57.0';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 10000) return;   // 手機沒在看：10 秒才問一次，而且不上傳資料
@@ -1776,7 +1776,7 @@ const CORE_VERSION = '2.57.0';
       const pp = () => { const tp = pc ? GM_getValue('ntfyTopic', '') : '', ao = !!GM_getValue('autoOpen', false), canOpen = typeof GM_openInTab === 'function';
         el.innerHTML = Hd('🔔 手機推播') + '<div class="pc-mu" style="margin-top:4px">會推播的事：角色死亡、連死 2 次自動降圖、某一組異常超過 10 分鐘／恢復、負重到 45%、保護名單的東西入手、升級自動換圖、遊戲改版、找最賺地圖的結果。不用開中控也收得到。</div>' +
           (pc ? `<div class="pc-row" style="margin-top:8px">手機裝「ntfy」App，訂閱這個主題：<input id="pcTp" class="pc-in" readonly value="${esc(tp)}" style="flex:1;max-width:260px"><button id="pcTpC" class="pb sm">複製</button><button id="pcTpT" class="pb sm pri">發一則測試</button></div><div id="pcTpM" class="pc-mu" style="margin-top:4px"></div>` : '<div class="pc-mu" style="margin-top:6px">訂閱用的主題名稱只在電腦的中控顯示（不經過中繼站）。</div>') +
-          `<div style="margin-top:16px">${Hd('🎯 每日目標・⏰ 重整間隔')}</div><div class="pc-row" style="margin-top:6px">每天 5 組合計淨賺目標 <input id="pcGoal" type="number" step="10000" min="0" class="pc-in" style="width:140px" value="${+GM_getValue('goal', 0) || ''}" placeholder="例：300000"> 天幣（達成時推播，0＝不設）</div><div class="pc-row" style="margin-top:6px">每 <select id="pcRh" class="pc-sel">${[1, 2, 3, 6].map(h => `<option value="${h}" ${(+GM_getValue('reloadH', RELOAD_HOURS) || 1) === h ? 'selected' : ''}>${h}</option>`).join('')}</select> 小時自動重整一次（重整約花 1 分鐘、會暫時掉出隊伍；間隔長一點損失少，但卡住的機會比較高。下次重整後生效）</div><div class="pc-mu" style="margin-top:4px">每天早上 8 點會推播昨天的結算（淨賺、升級、死亡）。</div>` + `<div style="margin-top:16px">${Hd('🪟 視窗不見自動補開')}</div><label class="pc-row" style="margin-top:6px;cursor:pointer"><input type="checkbox" id="pcAO" ${ao ? 'checked' : ''}> 某一組的視窗超過 5 分鐘沒心跳（被關掉、被瀏覽器凍結），就由其他還活著的視窗自動補開一個新的</label><div class="pc-mu" style="margin-top:4px">每組每 15 分鐘最多補開一次；按了「停止腳本／停止掛機」時不會補開。你自己故意關掉某一組的話，開著這個選項它會被開回來。${pc && !canOpen ? '<br><b style="color:#ff5c8a">⚠ 這個功能要先把外掛的安裝檔更新到 3.1.0 才會動（Tampermonkey 會跳出更新頁，按「更新」）。</b>' : ''}</div>`;
+          `<div style="margin-top:16px">${Hd('🎯 每日目標・⏰ 重整間隔')}</div><div class="pc-row" style="margin-top:6px">每天 5 組合計淨賺目標 <input id="pcGoal" type="number" step="10000" min="0" class="pc-in" style="width:140px" value="${+GM_getValue('goal', 0) || ''}" placeholder="例：300000"> 天幣（達成時推播，0＝不設）</div><div class="pc-row" style="margin-top:6px">每 <select id="pcRh" class="pc-sel">${[1, 2, 3, 6].map(h => `<option value="${h}" ${(+GM_getValue('reloadH', 0) || (GM_getValue('ptyAuto', false) ? 3 : RELOAD_HOURS)) === h ? 'selected' : ''}>${h}</option>`).join('')}</select> 小時自動重整一次（重整約花 1 分鐘、會暫時掉出隊伍；間隔長一點損失少，但卡住的機會比較高。下次重整後生效）</div><div class="pc-mu" style="margin-top:4px">每天早上 8 點會推播昨天的結算（淨賺、升級、死亡）。</div>` + `<div style="margin-top:16px">${Hd('🪟 視窗不見自動補開')}</div><label class="pc-row" style="margin-top:6px;cursor:pointer"><input type="checkbox" id="pcAO" ${ao ? 'checked' : ''}> 某一組的視窗超過 5 分鐘沒心跳（被關掉、被瀏覽器凍結），就由其他還活著的視窗自動補開一個新的</label><div class="pc-mu" style="margin-top:4px">每組每 15 分鐘最多補開一次；按了「停止腳本／停止掛機」時不會補開。你自己故意關掉某一組的話，開著這個選項它會被開回來。${pc && !canOpen ? '<br><b style="color:#ff5c8a">⚠ 這個功能要先把外掛的安裝檔更新到 3.1.0 才會動（Tampermonkey 會跳出更新頁，按「更新」）。</b>' : ''}</div>`;
         el.querySelector('#pcAO').onchange = e => GM_setValue('autoOpen', e.target.checked);
         el.querySelector('#pcGoal').onchange = e => { GM_setValue('goal', Math.max(0, +e.target.value || 0)); toast('每日目標已設定'); };
         el.querySelector('#pcRh').onchange = e => { GM_setValue('reloadH', +e.target.value); toast(`改成每 ${e.target.value} 小時重整一次（下次重整後生效）`); };
@@ -1911,8 +1911,8 @@ const CORE_VERSION = '2.57.0';
   const ptyBtn = re => [...document.querySelectorAll('button')].find(b => visible(b) && re.test((b.innerText || '').trim()));
   const ptyMem = () => { try { const e = [...document.querySelectorAll('#gameScreen *, .game-wrap *')].find(x => x.children.length === 0 && /隊伍\s*\d+\s*\/\s*\d+/.test(x.textContent || '')); if (!e) return null;
       let r = e; for (let k = 0; k < 4 && r.parentElement && !/[♛➶]/.test(r.innerText || ''); k++) r = r.parentElement;
-      const tx = r.innerText || '', mem = [], lines = tx.split('\n'); let lead = 0;
-      DEFAULTS.forEach((d, k) => { const pre = d[1].slice(0, 4), ln = lines.find(l => l.replace(/[♛➶\s]/g, '').startsWith(pre)); if (ln) { mem.push(k + 1); if (/♛/.test(ln)) lead = k + 1; } });
+      const tx = r.innerText || '', mem = [], lines = tx.split('\n').map(l => l.trim()).filter(Boolean); let lead = 0;
+      lines.forEach((ln, j) => { const nm = ln.replace(/[♛➶✧★☆\s]/g, ''); if (!nm) return; const k = DEFAULTS.findIndex(d => nm.startsWith(d[1].slice(0, 4))); if (k < 0 || mem.includes(k + 1)) return; mem.push(k + 1); if (/♛/.test(ln) || /^♛$/.test(lines[j - 1] || '')) lead = k + 1; });
       return { mem, lead }; } catch (e) { return null; } };
   const ptyHud = () => { const e = [...document.querySelectorAll('#gameScreen *, .game-wrap *')].find(x => x.children.length === 0 && /隊伍\s*\d+\s*\/\s*\d+/.test(x.textContent || '')); const m = e && e.textContent.match(/(\d+)\s*\/\s*\d+/); return m ? +m[1] : 0; };
   _si(() => { try { if (!CONSOLE_ONLY && !DEAD && document.querySelector('button.mobile-ats')) { ptyN = ptyHud(); ptyM = ptyN ? ptyMem() : null; } } catch (e) {} }, 8000);
@@ -1947,6 +1947,8 @@ const CORE_VERSION = '2.57.0';
       } else if (op === 'form') {
         for (let round = 0; round < 5; round++) {
           if (!await ptyOpen()) { log('⚠ 組隊：打不開隊伍視窗'); break; }
+          { const Tl = document.body.innerText || '', mL = Tl.match(/隊長[：:]\s*♛?\s*(大嶼山\S+)/), realL = mL ? DEFAULTS.findIndex(d => d[1] === mL[1].trim()) + 1 : 0;
+            if (realL && realL !== +slot) { log(`👥 真正的隊長是 ${DEFAULTS[realL - 1][1]}（我不是隊長，不能邀請），改請它邀請`); GM_setValue('ptyLeadReal', { slot: realL, t: Date.now() }); GM_setValue('ptyq' + realL, { op: 'form', t: Date.now() }); break; } }
           const T = document.body.innerText || '', li = T.indexOf('目前隊員名單'), lj = ['隊友自動補血', '離開目前隊伍', '【邀請'].map(k => T.indexOf(k, li)).filter(x => x > li).sort((a, b) => a - b)[0], mem = li >= 0 ? T.slice(li, lj || li + 400) : '', need = mine.filter(n => n !== acc.c && !mem.includes(n));
           if (!need.length) { log('👥 組隊完成：5 隻都在隊伍裡'); break; }
           let sent = 0; for (const n of need) { const b = [...document.querySelectorAll('button,[role=button],a,div,span')].filter(x => visible(x) && x.children.length < 3).find(x => (x.innerText || x.textContent || '').replace(/[\s+＋]/g, '') === n); if (b) { b.click(); sent++; await w(1500); continue; }
@@ -2002,7 +2004,7 @@ const CORE_VERSION = '2.57.0';
 
   // ════════ 定時重整 ════════
   const jitter = (+slot - 1) * 60 * 1000;
-  const due = started + (+GM_getValue('reloadH', RELOAD_HOURS) || RELOAD_HOURS) * 3600 * 1000 + jitter;
+  const due = started + (+GM_getValue('reloadH', 0) || (GM_getValue('ptyAuto', false) ? 3 : RELOAD_HOURS)) * 3600 * 1000 + jitter;
   const checkReload = () => {
     if (Date.now() >= due) { sessionStorage.setItem('pipiRetry', '0'); log('⏰ 時間到，定時重整'); location.reload(); }
   };

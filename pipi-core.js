@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.61.0';
+const CORE_VERSION = '2.61.1';
 (function () {
   'use strict';
 
@@ -1638,8 +1638,8 @@ const CORE_VERSION = '2.61.0';
           const B = (GM_getValue('supBad', []) || []).filter(x => Date.now() - x[0] < 3 * 864e5); let h = '';
           for (let i = 1; i <= SLOTS; i++) { const C = GM_getValue('supCfg' + i, null), buys = ((GM_getValue('stats' + i, null) || {}).ev || []).filter(e => e[1] === 'spend' && e[2] === '自動補給' && Date.now() - e[0] < 864e5);
             const agg = {}; let tot = 0; buys.forEach(e => { const k = String(e[4] || '').replace(/×\d+$/, '') || '（沒記到品名）', q = +(String(e[4] || '').match(/×(\d+)$/) || [])[1] || 0; const a = agg[k] || (agg[k] = [0, 0, 0]); a[0] += q; a[1] += e[3]; a[2]++; tot += e[3]; });
-            h += `<div style="margin-top:4px;border-top:1px solid #101a2e;padding-top:4px"><b style="color:#a9c4d8">${esc(DEFAULTS[i - 1][1].replace(/^大嶼山/, ''))}</b>　24 小時自動補給 <b style="color:${tot > 60000 ? '#ff5c8a' : '#05ffa1'}">${f(tot)}</b>${C ? `${C.on === false ? '　<b style="color:#ff5c8a">原地自動補給：已關閉</b>' : ''}　<button class="pb sm" data-supon="${i}">重新打開自動補給</button><div style="font-size:12px;color:#6f8aa6">清單：${Object.entries(C.items || {}).map(([n, v]) => `${esc(n)} ${v[0]}→${v[1]}${v[2] ? `（${f(v[2])}/個）` : ''}`).join('、') || '（空）'}</div>` : '<div style="font-size:12px;color:#6f8aa6">清單還沒讀過（下次補給檢查時會讀）</div>'}${Object.keys(agg).length ? `<div style="font-size:12px">買了：${Object.entries(agg).sort((a, b) => b[1][1] - a[1][1]).map(([n, a]) => `${esc(n)}${a[0] ? ' ×' + f(a[0]) : ''} <b style="color:${n === '強化綠色藥水' ? '#ff5c8a' : '#d9f7ff'}">${f(a[1])}</b>（${a[2]} 次）`).join('、')}</div>` : ''}</div>`; }
-          return `<div style="margin-top:12px"><b style="color:#fcee0a">🛡 補給檢查（每一筆自動購買都會檢查）</b>${B.length ? `<div style="margin-top:4px">${B.slice(0, 8).map(x => `<div style="color:${x[3] ? '#ff5c8a' : '#fcee0a'};font-size:13px">${new Date(x[0]).toLocaleString('zh-TW')}　${esc(x[2])}${x[3] ? '　→ 已停掉自動補給' : '　→ 已自動修正'}</div>`).join('')}</div>` : '<div style="color:#05ffa1;font-size:13px">最近 3 天沒有異常購買</div>'}${h}<div style="font-size:12px;color:#6f8aa6;margin-top:4px">規則：強化綠色藥水只能補到 5 個、會加速術的不准買；買超過清單設定、買清單外的東西會自動修正並推播；單筆超過 ${f(20000)} 或 1 小時超過 ${f(60000)} 天幣會直接停掉原地自動補給並推播，你確認後再按「重新打開自動補給」。</div></div>`; })() +
+            h += `<div style="margin-top:4px;border-top:1px solid #101a2e;padding-top:4px"><b style="color:#a9c4d8">${esc(DEFAULTS[i - 1][1].replace(/^大嶼山/, ''))}</b>　24 小時自動補給 <b style="color:${tot > 100000 ? '#ff5c8a' : '#05ffa1'}">${f(tot)}</b>${C ? `${C.on === false ? '　<b style="color:#ff5c8a">原地自動補給：已關閉</b>' : ''}　<button class="pb sm" data-supon="${i}">重新打開自動補給</button><div style="font-size:12px;color:#6f8aa6">清單：${Object.entries(C.items || {}).map(([n, v]) => `${esc(n)} ${v[0]}→${v[1]}${v[2] ? `（${f(v[2])}/個）` : ''}`).join('、') || '（空）'}</div>` : '<div style="font-size:12px;color:#6f8aa6">清單還沒讀過（下次補給檢查時會讀）</div>'}${Object.keys(agg).length ? `<div style="font-size:12px">買了：${Object.entries(agg).sort((a, b) => b[1][1] - a[1][1]).map(([n, a]) => `${esc(n)}${a[0] ? ' ×' + f(a[0]) : ''} <b style="color:${n === '強化綠色藥水' ? '#ff5c8a' : '#d9f7ff'}">${f(a[1])}</b>（${a[2]} 次）`).join('、')}</div>` : ''}</div>`; }
+          return `<div style="margin-top:12px"><b style="color:#fcee0a">🛡 補給檢查（每一筆自動購買都會檢查）</b>${B.length ? `<div style="margin-top:4px">${B.slice(0, 8).map(x => `<div style="color:${x[3] ? '#ff5c8a' : '#fcee0a'};font-size:13px">${new Date(x[0]).toLocaleString('zh-TW')}　${esc(x[2])}${x[3] ? '　→ 已停掉自動補給' : '　→ 已自動修正'}</div>`).join('')}</div>` : '<div style="color:#05ffa1;font-size:13px">最近 3 天沒有異常購買</div>'}${h}<div style="font-size:12px;color:#6f8aa6;margin-top:4px">規則：強化綠色藥水只能補到 5 個、會加速術的不准買；買超過清單設定、買清單外的東西會自動修正並推播；不在清單設定內的單筆超過 20,000、或 1 小時合計超過 100,000 天幣會直接停掉原地自動補給並推播，你確認後再按「重新打開自動補給」。</div></div>`; })() +
         (() => {   // 補給成本排行：每小時花多少、占打怪收入幾 %
           const R = []; for (let i = 1; i <= SLOTS; i++) { const e = earnBy(i, since); let ms = 0, gd = 0; for (const z in e) { ms += e[z].ms; } if (ms < 1800e3) continue; const ev = ((GM_getValue('stats' + i, null) || {}).ev || []).filter(x => x[0] >= since);
             let sup = 0, tp = 0, mg = 0; ev.forEach(x => { if (x[1] === 'spend') { if (x[2] === '自動補給') sup += x[3]; else tp += x[3]; } else if (x[1] === 'gold') mg += x[3]; }); gd = mg;
@@ -2177,7 +2177,7 @@ const CORE_VERSION = '2.61.0';
     const P = (GM_getValue('pot' + sl, []) || []).filter(x => Date.now() - x[0] < 864e5); if (P.length < 4 || P[P.length - 1][0] - P[0][0] < 3 * 3600e3) return null;
     let used = 0; for (let j = 1; j < P.length; j++) { const d = P[j - 1][k] - P[j][k]; if (d > 0) used += d; } return used / ((P[P.length - 1][0] - P[0][0]) / 3600e3); }
   // ════════ 補給守門員：每一筆自動購買都檢查，不對就馬上修正／停掉並推播 ════════
-  const SUP_ONE = 20000, SUP_HOUR = 60000;   // 單筆超過 2 萬、或 1 小時內自動補給超過 6 萬 → 停掉原地自動補給
+  const SUP_ONE = 20000, SUP_HOUR = 100000;   // 清單外／超量的單筆超過 2 萬、或 1 小時內自動補給超過 10 萬 → 停掉原地自動補給
   let supFixAt = 0;
   async function supMaster(on) { try { closePopups(); await new Promise(r => _st(r, 400));
       const b = [...document.querySelectorAll('button')].find(x => visible(x) && /掛機設定/.test(x.innerText || '')); if (!b) return false; b.click(); await new Promise(r => _st(r, 1200));
@@ -2191,9 +2191,10 @@ const CORE_VERSION = '2.61.0';
       if (item === GREEN && qty > 5) why.push(`${GREEN}只該補到 5 個，這次買了 ${qty} 個`);
       if (item && C[item] && qty > C[item][1]) why.push(`${item} 設定補到 ${C[item][1]}，這次買了 ${qty}`);
       if (item && Object.keys(C).length && !C[item]) why.push(`${item} 不在補給清單上`);
-      if (amt >= SUP_ONE) why.push(`單筆花了 ${amt.toLocaleString()} 天幣`);
+      const legit = item && C[item] && qty <= C[item][1] && item !== GREEN;   // 清單上本來就設定好的（例如你自己設的變形卷軸）不算異常
+      if (amt >= SUP_ONE && !legit) why.push(`單筆花了 ${amt.toLocaleString()} 天幣`);
       const hr = ST.ev.filter(e => e[1] === 'spend' && e[2] === '自動補給' && Date.now() - e[0] < 3600e3).reduce((a, e) => a + e[3], 0);
-      const stop = amt >= SUP_ONE || hr > SUP_HOUR; if (hr > SUP_HOUR) why.push(`1 小時內自動補給已花 ${hr.toLocaleString()} 天幣`);
+      const stop = (amt >= SUP_ONE && !legit) || hr > SUP_HOUR; if (hr > SUP_HOUR) why.push(`1 小時內自動補給已花 ${hr.toLocaleString()} 天幣`);
       if (!why.length) return;
       const msg = `${acc.c}：${item || '某物品'}×${qty || '?'} 花 ${amt.toLocaleString()}｜${why.join('；')}`;
       log('🚨 補給異常：' + msg); const A = GM_getValue('supBad', []) || []; A.unshift([Date.now(), +slot, msg, stop]); GM_setValue('supBad', A.slice(0, 30));

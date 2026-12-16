@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.59.0';
+const CORE_VERSION = '2.59.1';
 (function () {
   'use strict';
 
@@ -1644,7 +1644,7 @@ const CORE_VERSION = '2.59.0';
     // 設定：自動存倉庫
     let incSup = false;
     // 掛機設定依職業統一：同職業的角色選一隻當標準，其他隻照抄（只抄「同一個位置、同一個名稱」的選項，對不上的跳過）
-    { const el = box.querySelector('#pcCopy'), SKIPT = { test: n => /^自動販賣/.test(n) || (!incSup && /^自動補給/.test(n)) }, CLS0 = ['妖精', '法師', '法師', '妖精', '法師'], S = {};
+    { const el = box.querySelector('#pcCopy'), SKIPT = { test: n => /^自動(販賣|販售|補給)/.test(n) }, CLS0 = ['妖精', '法師', '法師', '妖精', '法師'], S = {};
       const clsOf = i => { const st = GM_getValue('st' + i, null), m = st && st.lv && String(st.lv).match(/Lv\.\d+\s*(\S+)/); return (m && m[1]) || CLS0[i - 1] || '其他'; };
       const vtx = v => v === true ? '開' : v === false ? '關' : (v === '' ? '（空）' : v);
       const calc = g => { const A = GM_getValue('cfg' + g.src, null); if (!A || !A.tabs || A.t < g.askT) return null; const out = {};
@@ -1657,7 +1657,7 @@ const CORE_VERSION = '2.59.0';
       const paintCopy = () => {
         if (el.contains(document.activeElement) && /SELECT|INPUT/.test(document.activeElement.tagName)) return;
         const groups = {}; for (let i = 1; i <= SLOTS; i++) { const c = clsOf(i); (groups[c] = groups[c] || []).push(i); }
-        let h = '<b style="color:#fcee0a;font-size:15px">📋 掛機設定依職業統一</b><div style="color:var(--mu);font-size:12px;margin-top:4px">同職業選一隻當標準，其他隻的補血、戰鬥、狩獵、寵物、高寵設定照它的改。只抄兩邊「同一個位置、同一個名稱」的選項，對不上的（例如沒學那個魔法）會跳過。販售清單不在這裡（那個 5 組本來就共用）。</div><label class="pc-row" style="margin-top:6px;cursor:pointer"><input type="checkbox" id="pcIncSup" ' + (incSup ? 'checked' : '') + '> 連「自動補給」清單（買什麼、低於多少、補到多少）也一起統一；新角色勾這個就等於一鍵套用同職業的全部設定</label>';
+        let h = '<b style="color:#fcee0a;font-size:15px">📋 掛機設定依職業統一</b><div style="color:var(--mu);font-size:12px;margin-top:4px">同職業選一隻當標準，其他隻的補血、戰鬥、狩獵、寵物、高寵設定照它的改。只抄兩邊「同一個位置、同一個名稱」的選項，對不上的（例如沒學那個魔法）會跳過。販售清單不在這裡（那個 5 組本來就共用）。</div><div style="color:var(--mu);font-size:12px;margin-top:4px">自動補給清單不會跟著抄（以前是照位置抄，清單順序不同會把數字抄到別的物品上）；強化綠色藥水由腳本自己管：每隻補到 5 個，學會加速術就移除。</div>';
         Object.keys(groups).forEach(c => { const mem = groups[c], g = S[c] = S[c] || { src: mem[0], askT: 0, diffs: null, msg: '' }; g.mem = mem; if (!mem.includes(g.src)) g.src = mem[0];
           if (g.askT && !g.diffs) { g.diffs = calc(g); if (!g.diffs && Date.now() - g.askT > 150000) { g.msg = '✗ 等太久沒讀到（那幾組要在遊戲畫面裡），請再按一次'; g.askT = 0; } }
           h += `<div style="margin-top:12px;border-top:1px solid var(--bd);padding-top:10px"><b style="font-size:15px">${esc(c)}</b>　<span style="color:var(--mu)">${mem.map(i => esc(DEFAULTS[i - 1][1].replace(/^大嶼山/, ''))).join('、')}</span>`;
@@ -1666,7 +1666,7 @@ const CORE_VERSION = '2.59.0';
           if (g.diffs) for (const j of Object.keys(g.diffs)) { const L = g.diffs[j]; h += `<details style="margin-top:6px" open><summary style="cursor:pointer"><b>${esc(DEFAULTS[j - 1][1])}</b>　${L.length ? `有 ${L.length} 項跟標準不一樣` : '<span style="color:#05ffa1">✓ 已經一樣</span>'}</summary>${L.map(x => `<div style="font-size:12px;color:#a9c4d8;padding:1px 0">${esc(x.show)}</div>`).join('')}${L.length ? `<button data-apply="${esc(c)}|${j}" class="pb pri sm" style="margin-top:6px">② 把這 ${L.length} 項改成跟標準一樣</button>` : ''}</details>`; }
           h += '</div>'; });
         el.innerHTML = h;
-        el.querySelector('#pcIncSup').onchange = e => { incSup = e.target.checked; Object.values(S).forEach(g => { g.diffs = null; g.askT = 0; g.msg = ''; }); paintCopy(); };
+        (el.querySelector('#pcIncSup') || {}).onchange = e => { incSup = e.target.checked; Object.values(S).forEach(g => { g.diffs = null; g.askT = 0; g.msg = ''; }); paintCopy(); };
         el.querySelectorAll('[data-src]').forEach(se => se.onchange = () => { const g = S[se.dataset.src]; g.src = +se.value; g.diffs = null; g.askT = 0; g.msg = ''; paintCopy(); });
         el.querySelectorAll('[data-go]').forEach(bn => bn.onclick = () => { const g = S[bn.dataset.go]; g.msg = ''; g.diffs = null; g.askT = Date.now(); g.mem.forEach(j => { const q = GM_getValue('cfgq' + j, []) || []; q.push({ scan: 1 }); GM_setValue('cfgq' + j, q); }); paintCopy(); });
         el.querySelectorAll('[data-apply]').forEach(bn => bn.onclick = () => { const [c, js] = bn.dataset.apply.split('|'), j = +js, g = S[c], L = g.diffs[j]; if (!bn.dataset.sure) { bn.dataset.sure = 1; bn.textContent = '再按一次確定套用'; return; }
@@ -2076,9 +2076,10 @@ const CORE_VERSION = '2.59.0';
   }
   // ════════ 標準自動補給（每個帳號都一樣）：[物品, 低於, 補到] ════════
   const SUPPLY = [['紅色藥水', 5, 20], ['銀箭', 100, 500], ['肉', 5, 20], ['強化綠色藥水', 5, 5]];
-  const SUPPLY_VER = 'v1:' + JSON.stringify(SUPPLY);
+  const SUPPLY_VER = 'v2:' + JSON.stringify(SUPPLY);
+  const GREEN = '強化綠色藥水';   // 每隻都只補到 5 個；學會加速術的（法師／妖精）從清單移除，每 3 小時檢查一次
   let supplyBusy = false;
-  async function applySupply(manual) {
+  async function applySupply(manual, greenOnly) {
     if (supplyBusy) return; supplyBusy = true;
     const wait = ms => new Promise(r => _st(r, ms)), out = [];
     try {
@@ -2086,14 +2087,21 @@ const CORE_VERSION = '2.59.0';
       const b = [...document.querySelectorAll('button')].find(x => visible(x) && /掛機設定/.test(x.innerText || '')); if (!b) throw new Error('找不到「掛機設定」');
       b.click(); await wait(1200);
       const cats = document.querySelector('.er-rs-cats'); if (!cats) throw new Error('掛機設定沒打開');
+      { const hb = [...cats.querySelectorAll('button')].find(x => (x.innerText || '').trim() === '補血'); if (hb) { hb.click(); await wait(900); }
+        let H = cats; while (H && !/剩餘時間/.test(H.innerText || '')) H = H.parentElement;
+        const hs = H && [...H.querySelectorAll('button,label,div,span')].find(x => /^加速術(尚未學會)?$/.test((x.innerText || '').trim()));
+        if (hs) GM_setValue('haste' + slot, (hs.innerText || '').trim() === '加速術'); }
+      const haste = GM_getValue('haste' + slot, false) === true;
       [...cats.querySelectorAll('button')].find(x => (x.innerText || '').trim() === '自動補給').click(); await wait(900);
       let R = cats; while (R && !/剩餘時間/.test(R.innerText || '')) R = R.parentElement; if (!R) throw new Error('找不到補給面板');
       const rows = () => { const m = {}; [...R.querySelectorAll('button')].filter(x => (x.innerText || '').trim() === '移除').forEach(rm => {
         let r = rm; for (let i = 0; i < 6 && r && r.querySelectorAll('input:not([type=checkbox])').length < 2; i++) r = r.parentElement;
         if (!r || r.querySelectorAll('input:not([type=checkbox])').length !== 2) return;
-        for (const [name] of SUPPLY) if ([...r.querySelectorAll('*')].some(e => e.children.length === 0 && (e.textContent || '').trim() === name)) m[name] = r; }); return m; };
+        for (const name of SUPPLY.map(x => x[0]).concat([GREEN])) if ([...r.querySelectorAll('*')].some(e => e.children.length === 0 && (e.textContent || '').trim() === name)) m[name] = r; }); return m; };
       const master = [...R.querySelectorAll('input[type=checkbox]')].find(visible); if (master && !master.checked) { master.click(); out.push('開啟原地自動補給'); await wait(300); }
-      for (const [name, lo, hi] of SUPPLY) {
+      const LIST = (greenOnly ? [] : SUPPLY.filter(x => x[0] !== GREEN)).concat(haste ? [] : [[GREEN, 5, 5]]);
+      if (haste && rows()[GREEN]) { const rm = [...rows()[GREEN].querySelectorAll('button')].find(x => (x.innerText || '').trim() === '移除'); if (rm) { rm.click(); await wait(700); } out.push(rows()[GREEN] ? `✗ 有加速術，但${GREEN}移除失敗` : `已學會加速術 → 移除${GREEN}`); }
+      for (const [name, lo, hi] of LIST) {
         let r = rows()[name];
         if (!r) {   // 清單裡沒有 → 從「新增物品」加進來
           const add = [...R.querySelectorAll('button')].find(x => visible(x) && /^(新增物品|＋新增)$/.test((x.innerText || '').trim())); if (add) { add.click(); await wait(900); }
@@ -2109,14 +2117,17 @@ const CORE_VERSION = '2.59.0';
         out.push(`${+a.value === lo && +z.value === hi ? '✓' : '✗'} ${name} ${a.value}→${z.value}`);
       }
       const ok = out.every(t => !t.startsWith('✗'));
-      GM_setValue('supply' + slot, SUPPLY_VER);   // 有項目加不進去也不再重試（會寫在紀錄）
-      log('🧺 標準補給：' + out.join('、'));
+      if (!greenOnly) GM_setValue('supply' + slot, SUPPLY_VER);   // 有項目加不進去也不再重試（會寫在紀錄）
+      GM_setValue('greenAt' + slot, Date.now());
+      if (!greenOnly || out.some(t => !/^✓/.test(t))) log('🧺 ' + (greenOnly ? GREEN + '檢查' : '標準補給') + '：' + out.join('、'));
       if (manual) alert('標準補給\n' + out.join('\n')); else closePopups();
     } catch (e) { log('⚠ 標準補給沒套用：' + e.message); if (manual) alert('沒套用：' + e.message); }
     supplyBusy = false;
   }
   // 每個帳號開始掛機後自動套用一次（設定改過版本才會再套）
-  setInterval(() => { if (step === 'done' && GM_getValue('supply' + slot, '') !== SUPPLY_VER && Date.now() - (applySupply.last || 0) > 30 * 60000) { applySupply.last = Date.now(); applySupply(false); } }, 45000);
+  setInterval(() => { if (step !== 'done' || Date.now() - (applySupply.last || 0) < 30 * 60000) return;
+    if (GM_getValue('supply' + slot, '') !== SUPPLY_VER) { applySupply.last = Date.now(); applySupply(false); }
+    else if (Date.now() - GM_getValue('greenAt' + slot, 0) > 3 * 3600e3) { applySupply.last = Date.now(); applySupply(false, true); } }, 45000);
 
   // 把散在畫面上的按鈕全部收進 ☰ 選單
   {

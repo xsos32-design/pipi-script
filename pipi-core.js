@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.58.2';
+const CORE_VERSION = '2.59.0';
 (function () {
   'use strict';
 
@@ -556,6 +556,7 @@ const CORE_VERSION = '2.58.2';
       if (r.mg == null) { r.mg = 0; r.sp = 0; r.sl = 0; r.of = 0; r.gm0 = g; } else { r.mg += dayAcc.mg; r.sp += dayAcc.sp; r.sl = (r.sl || 0) + dayAcc.sl; r.of = (r.of || 0) + dayAcc.of; } dayAcc = { mg: 0, sp: 0, sl: 0, of: 0 };
       { const sx = stateOf(); if (/回魔/.test(sx)) r.rs = (r.rs || 0) + 1; else if (/村莊/.test(sx)) r.tw = (r.tw || 0) + 1; r.fx = (r.fx || 0) + 1;
         if (r.fx >= 120 && r.rs / r.fx > 0.25 && !r.rsN) { r.rsN = 1; notify(`💤 第${slot}組 ${acc.c} 回魔時間太長`, `今天有 ${Math.round(r.rs / r.fx * 100)}% 的時間在原地回魔。可以調低「回到 __% 再打」，或開冥想術。`, 3); } }   // 這一分鐘在回魔／在村莊／在打
+      if (r.g1 != null && g - r.g1 <= -MANUAL_DROP) r.man = (r.man || 0) + (r.g1 - g);
       r.g1 = g; r.lv1 = lv; r.e1 = xpc || 0; r.t = Date.now(); r.m = (r.m || 0) + 1; r.z = (typeof curZone === 'function' ? curZone() : '') || r.z || '';
       const ks = Object.keys(D).sort(); while (ks.length > 90) delete D[ks.shift()];
       GM_setValue('day' + slot, D);
@@ -580,13 +581,18 @@ const CORE_VERSION = '2.58.2';
 
   // ════════ 統計面板（Tampermonkey 選單「📊 掛機統計」）════════
   // 收益分析：把相鄰兩次取樣（同一張地圖、間隔 ≤5 分鐘）的天幣變化和經驗加總，算每張地圖每小時賺多少
+  const MANUAL_DROP = 20000;
+  function manualOf(slotN, from, to) {   // 這段期間你自己花掉的天幣（從每分鐘的天幣紀錄找「一次少超過 2 萬」的）
+    const sm = ((GM_getValue('stats' + slotN, null) || {}).samples || []).filter(e => e[0] >= from && e[0] < to); let m = 0;
+    for (let i = 1; i < sm.length; i++) { const d = sm[i][3] - sm[i - 1][3]; if (d <= -MANUAL_DROP) m += -d; } return m; }
+  const dayRange = k => { const t = new Date(k + 'T00:00:00').getTime(); return [t, t + 864e5]; };
   function earnBy(slotN, since) {
     const st = GM_getValue('stats' + slotN, null) || S0(), sm = st.samples.filter(e => e[0] >= since && e[4]), ex = st.ev.filter(e => e[0] >= since && e[1] === 'exp' && e[2] === '線上');
     const out = {}; let k = 0;
     for (let i = 1; i < sm.length; i++) {
       const a = sm[i - 1], b = sm[i], dt = b[0] - a[0]; if (b[4] !== a[4] || dt <= 0 || dt > 5 * 60000) continue;
       const o = out[b[4]] || (out[b[4]] = { ms: 0, gold: 0, exp: 0 });
-      o.ms += dt; o.gold += b[3] - a[3];
+      o.ms += dt; if (b[3] - a[3] > -MANUAL_DROP) o.gold += b[3] - a[3];   // 一次少超過 2 萬是你自己買東西，不算進掛機收益
       while (k < ex.length && ex[k][0] <= a[0]) k++;
       for (let j = k; j < ex.length && ex[j][0] <= b[0]; j++) o.exp += ex[j][3];
     }
@@ -1260,7 +1266,7 @@ const CORE_VERSION = '2.58.2';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 10000) return;   // 手機沒在看：10 秒才問一次，而且不上傳資料
@@ -1324,6 +1330,7 @@ const CORE_VERSION = '2.58.2';
         const list = MAPS.filter(n => all || ac == null || ac <= ZONE_AC[n]);
         sel0.innerHTML = `<option value="">— 選擇要去的地圖${ac == null ? '' : '（角色防禦 ' + ac + '，只列防禦夠的 ' + list.length + ' 張）'} —</option>` + list.map(n => `<option value="${esc(n)}">${ac != null && ac > ZONE_AC[n] ? '⚠ ' : ''}防 ${ZONE_AC[n]}｜Lv.${ZONE_LV[n]}　${esc(n)}</option>`).join(''); sel0.value = cur; c.dataset.ac = String(ac); };
       c._fill = fillMaps; fillMaps(); c.querySelector('[data-allmaps]').onchange = fillMaps;
+      c.querySelector('[data-extra]').addEventListener('click', e => { const m = e.target.dataset && e.target.dataset.qm; if (m) c.querySelector('[data-quick]').onclick({ target: e.target }); });
       c.querySelector('[data-quick]').onclick = e => { const m = e.target.dataset && e.target.dataset.qm; if (!m) return; const sl = c.querySelector('[data-map]'); if (![...sl.options].some(o => o.value === m)) { c.querySelector('[data-allmaps]').checked = true; c._fill(); } sl.value = m; c.querySelector('[data-go]').click(); };
       c.querySelector('[data-cfg]').onclick = () => openRui(i, 'button.mobile-ats-settings');
       c.querySelector('[data-rui]').onclick = () => openRui(i);
@@ -1547,7 +1554,15 @@ const CORE_VERSION = '2.58.2';
           `<div class="pc-st"><div><small>天幣</small>${esc(st && st.gold || '—')}</div><div><small>飽食</small>${esc(st && st.food || '—')}</div><div><small>負重</small>${esc(st && st.weight || '—')}</div><div><small>寵物</small>${esc(st && st.pets || '—')}</div></div>` + (warn ? `<div class="pc-warn">⚠ ${warn}（回血回魔停止）</div>` : parseInt(st && st.weight, 10) >= 45 ? '<div class="pc-warn" style="color:var(--ac)">⚠ 負重快到 50%，該整理背包了</div>' : '');
         { const pp = GM_getValue('pets' + i, null), et = (box._eta || {})[i];
           const dkT = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })(), rT = (dayC(i) || {})[dkT], use = rT && rT.fx >= 10 ? `⏱ 今天的時間：打怪 <b style="color:#05ffa1">${Math.round((rT.fx - (rT.rs || 0) - (rT.tw || 0)) / rT.fx * 100)}%</b>｜回魔 <b style="color:${(rT.rs || 0) / rT.fx > .25 ? '#ff5c8a' : '#d9f7ff'}">${Math.round((rT.rs || 0) / rT.fx * 100)}%</b>｜村莊 ${Math.round((rT.tw || 0) / rT.fx * 100)}%<br>` : '';
-          c.querySelector('[data-extra]').innerHTML = use + (et ? `⏫ ${esc(et)}` : '') + (pp && pp.list ? `${et ? '<br>' : ''}🐾 ${pp.list.length ? pp.list.map(x => esc(x[0]) + (x[1] ? ' ' + esc(x[1]) : '')).join('、') : '沒有寵物出戰'}（擁有 ${pp.own} 隻，${Math.round((now - pp.t) / 60000)} 分鐘前）` : ''); }
+          const sug = (() => {   // 換圖建議：同職業 5 組最近 7 天的實測，換過去經驗多 15% 以上、天幣不少於 85% 才建議
+            const st0 = st || {}, cz = st0.zone, cls = ((st0.lv || '').match(/Lv\.\d+\s*(\S+)/) || [])[1], ac = GM_getValue('ac' + i, null); if (!cz || !cls) return '';
+            const P = box._sugP && Date.now() - box._sugP.t < 60000 ? box._sugP : (box._sugP = { t: Date.now(), d: {} }); let M = P.d[cls];
+            if (!M) { M = P.d[cls] = {}; for (let j = 1; j <= SLOTS; j++) { const sj = GM_getValue('st' + j, null); if (!sj || ((sj.lv || '').match(/Lv\.\d+\s*(\S+)/) || [])[1] !== cls) continue; const e = earnBy(j, Date.now() - 7 * 864e5); for (const z in e) { const o = M[z] || (M[z] = { ms: 0, g: 0, x: 0 }); o.ms += e[z].ms; o.g += e[z].gold; o.x += e[z].exp; } } }
+            const rate = z => M[z] && M[z].ms >= 2 * 3600e3 ? { x: M[z].x / (M[z].ms / 3600e3), g: M[z].g / (M[z].ms / 3600e3) } : null, cur = rate(cz); if (!cur || cur.x <= 0) return '';
+            const best = Object.keys(M).filter(z => z !== cz && ZONE_AC[z] != null && !AVOID.test(z) && (ac == null || ac <= ZONE_AC[z])).map(z => [z, rate(z)]).filter(([, r]) => r && r.x > cur.x * 1.15 && r.g >= cur.g * 0.85).sort((a, b) => b[1].x - a[1].x)[0];
+            if (!best) return ''; const [bz, br] = best, gd = cur.g ? Math.round((br.g - cur.g) / Math.abs(cur.g) * 100) : 0;
+            return `💡 建議換到 <b style="color:#fcee0a">${esc(bz)}</b>：同職業實測經驗／時 <b style="color:#05ffa1">+${Math.round((br.x - cur.x) / cur.x * 100)}%</b>，天幣／時 ${gd >= 0 ? '+' : ''}${gd}% <button class="pb sm pri" data-qm="${esc(bz)}" style="min-height:26px">換過去</button><br>`; })();
+          c.querySelector('[data-extra]').innerHTML = sug + use + (et ? `⏫ ${esc(et)}` : '') + (pp && pp.list ? `${et ? '<br>' : ''}🐾 ${pp.list.length ? pp.list.map(x => esc(x[0]) + (x[1] ? ' ' + esc(x[1]) : '')).join('、') : '沒有寵物出戰'}（擁有 ${pp.own} 隻，${Math.round((now - pp.t) / 60000)} 分鐘前）` : ''); }
         // 一句話說明現在在做什麼
         const fd = st && st.feed || [], lastB = fd.filter(f => f[1] === '戰鬥').pop(), lastD = fd.filter(f => f[1] === '掉落').pop();
         let doing = '';
@@ -1609,12 +1624,12 @@ const CORE_VERSION = '2.58.2';
             const days = new Set(), P = []; for (let i = 1; i <= SLOTS; i++) { const D = GM_getValue('day' + i, {}) || {}; P.push(D); Object.keys(D).forEach(k => days.add(k)); }
             const ks = [...days].sort().reverse().slice(0, 30); if (!ks.length) return '<div style="margin-top:12px"><b style="color:#fcee0a">🧾 每日結算</b><div style="color:#4f6781">從今天開始記，明天起這裡會一天一筆</div></div>';
             const wkd = '日一二三四五六', sg = v => `<b style="color:${v >= 0 ? '#05ffa1' : '#ff5c8a'}">${v >= 0 ? '+' : ''}${f(v)}</b>`;
-            const rows = ks.map(k => { let net = 0, dth = 0, mins = 0, mgT = 0, slT = 0, spT = 0, ofT = 0, oT = 0, has = 0; const ups = [], per = [];
-              P.forEach((D, n) => { const r = D[k]; if (!r) return; const g = (r.g1 || 0) - (r.g0 || 0); net += g; dth += r.d || 0; mins += r.m || 0; const oth = r.mg != null ? (r.g1 - r.gm0) - r.mg - (r.sl || 0) - (r.of || 0) + (r.sp || 0) : 0; if (r.mg != null) { has = 1; mgT += r.mg; slT += r.sl || 0; spT += r.sp || 0; ofT += r.of || 0; oT += oth; } if (r.lv1 > r.lv0) ups.push(`${esc(DEFAULTS[n][1].replace(/^大嶼山/, ''))} ${r.lv0}→${r.lv1}`);
+            const rows = ks.map(k => { let net = 0, dth = 0, mins = 0, mgT = 0, slT = 0, spT = 0, ofT = 0, oT = 0, has = 0, manT = 0; const ups = [], per = [];
+              P.forEach((D, n) => { const r = D[k]; if (!r) return; const mn = r.man != null ? r.man : manualOf(n + 1, ...dayRange(k)); manT += mn; const g = (r.g1 || 0) - (r.g0 || 0) + mn; net += g; dth += r.d || 0; mins += r.m || 0; const oth = r.mg != null ? (r.g1 - r.gm0) + mn - r.mg - (r.sl || 0) - (r.of || 0) + (r.sp || 0) : 0; if (r.mg != null) { has = 1; mgT += r.mg; slT += r.sl || 0; spT += r.sp || 0; ofT += r.of || 0; oT += oth; } if (r.lv1 > r.lv0) ups.push(`${esc(DEFAULTS[n][1].replace(/^大嶼山/, ''))} ${r.lv0}→${r.lv1}`);
                 per.push(`<div style="margin-top:2px"><b style="color:#a9c4d8">${esc(DEFAULTS[n][1])}</b>　${sg(g)}　Lv.${r.lv0}（${(+r.e0).toFixed(1)}%）→ Lv.${r.lv1}（${(+r.e1).toFixed(1)}%）　掛 ${(r.m / 60).toFixed(1)} 小時${r.fx ? `　<span style="color:#6f8aa6;font-size:12px">打怪 ${Math.round((r.fx - (r.rs || 0) - (r.tw || 0)) / r.fx * 100)}%｜回魔 ${Math.round((r.rs || 0) / r.fx * 100)}%｜村莊 ${Math.round((r.tw || 0) / r.fx * 100)}%</span>` : ''}${r.mg != null ? `<div style="color:#6f8aa6;font-size:12px;margin-left:8px">打怪 +${f(r.mg)}｜販售 +${f(r.sl || 0)}${r.of ? '｜離線掛機 ' + (r.of >= 0 ? '+' : '') + f(r.of) : ''}｜花費 −${f(r.sp || 0)}｜對不上的差額 ${oth >= 0 ? '+' : ''}${f(oth)}</div>` : ''}${r.d ? `　<span style="color:#ff5c8a">死亡 ${r.d}</span>` : ''}${r.z ? `　<span style="color:#6f8aa6">${esc(r.z)}</span>` : ''}${r.p1 ? `<div style="color:#6f8aa6;font-size:12px;margin-left:8px">🐾 ${r.p0 && r.p0.join('、') !== r.p1.join('、') ? esc(r.p0.join('、')) + ' → ' : ''}${esc(r.p1.join('、'))}</div>` : ''}</div>`); });
               const dt = new Date(k + 'T00:00:00');
-              return `<details style="margin-top:4px;border-top:1px solid #101a2e;padding-top:4px"><summary style="cursor:pointer"><b>${dt.getMonth() + 1}/${dt.getDate()}（${wkd[dt.getDay()]}）</b>　淨賺 ${sg(net)}${has ? `　<span style="color:#6f8aa6;font-size:12px">打怪 +${f(mgT)}｜販售 +${f(slT)}｜花費 −${f(spT)}｜差額 ${oT >= 0 ? '+' : ''}${f(oT)}</span>` : ''}${ups.length ? `　⏫ ${ups.join('、')}` : ''}${dth ? `　<span style="color:#ff5c8a">死亡 ${dth}</span>` : ''}　<span style="color:#6f8aa6;font-size:12px">共掛 ${(mins / 60).toFixed(1)} 小時</span></summary>${per.join('')}</details>`; }).join('');
-            return `<div style="margin-top:12px"><b style="color:#fcee0a">🧾 每日結算（最近 30 天）</b>${rows}<div style="color:#4f6781;font-size:12px;margin-top:4px">淨賺＝當天最後的天幣－當天一開始的天幣（已含補給、傳送、販售）。「打怪」是怪物給的金幣加總，「販售」是自動販售賣出的收入，「花費」是補給和傳送。「對不上的差額」＝餘額變化 −（打怪＋販售＋離線）＋花費，照理要接近 0；如果一直是很大的負數，代表打怪金幣被多算了，很大的正數代表有收入沒記到。這幾項從 12/16 這版開始記。只算遊戲視窗開著時看到的數字。</div></div>`;
+              return `<details style="margin-top:4px;border-top:1px solid #101a2e;padding-top:4px"><summary style="cursor:pointer"><b>${dt.getMonth() + 1}/${dt.getDate()}（${wkd[dt.getDay()]}）</b>　淨賺 ${sg(net)}${manT ? `　<span style="color:#6f8aa6;font-size:12px">（你自己花掉 ${f(manT)} 不算在內）</span>` : ''}${has ? `　<span style="color:#6f8aa6;font-size:12px">打怪 +${f(mgT)}｜販售 +${f(slT)}｜花費 −${f(spT)}｜差額 ${oT >= 0 ? '+' : ''}${f(oT)}</span>` : ''}${ups.length ? `　⏫ ${ups.join('、')}` : ''}${dth ? `　<span style="color:#ff5c8a">死亡 ${dth}</span>` : ''}　<span style="color:#6f8aa6;font-size:12px">共掛 ${(mins / 60).toFixed(1)} 小時</span></summary>${per.join('')}</details>`; }).join('');
+            return `<div style="margin-top:12px"><b style="color:#fcee0a">🧾 每日結算（最近 30 天）</b>${rows}<div style="color:#4f6781;font-size:12px;margin-top:4px">淨賺＝當天最後的天幣－當天一開始的天幣（已含補給、傳送、販售），再把你自己買東西花掉的錢（一分鐘內少超過 2 萬天幣的）加回去，只看掛機本身賺多少。「打怪」是怪物給的金幣加總，「販售」是自動販售賣出的收入，「花費」是補給和傳送。「對不上的差額」＝餘額變化 −（打怪＋販售＋離線）＋花費，照理要接近 0；如果一直是很大的負數，代表打怪金幣被多算了，很大的正數代表有收入沒記到。這幾項從 12/16 這版開始記。只算遊戲視窗開著時看到的數字。</div></div>`;
           })();
           const sold = (() => { const o = {}; let tot = 0; for (let i = 1; i <= SLOTS; i++) ((GM_getValue('stats' + i, null) || {}).ev || []).forEach(e => { if (e[1] !== 'sell' || e[0] < since) return; const r = o[e[2]] || (o[e[2]] = [0, 0]); r[0] += e[4] || 1; r[1] += e[3]; tot += e[3]; });
             const ks = Object.keys(o).sort((x, y) => o[y][1] - o[x][1]);
@@ -1778,9 +1793,10 @@ const CORE_VERSION = '2.58.2';
       const pp = () => { const tp = pc ? GM_getValue('ntfyTopic', '') : '', ao = !!GM_getValue('autoOpen', false), canOpen = typeof GM_openInTab === 'function';
         el.innerHTML = Hd('🔔 手機推播') + '<div class="pc-mu" style="margin-top:4px">會推播的事：角色死亡、連死 2 次自動降圖、某一組異常超過 10 分鐘／恢復、負重到 45%、保護名單的東西入手、升級自動換圖、遊戲改版、找最賺地圖的結果。不用開中控也收得到。</div>' +
           (pc ? `<div class="pc-row" style="margin-top:8px">手機裝「ntfy」App，訂閱這個主題：<input id="pcTp" class="pc-in" readonly value="${esc(tp)}" style="flex:1;max-width:260px"><button id="pcTpC" class="pb sm">複製</button><button id="pcTpT" class="pb sm pri">發一則測試</button></div><div id="pcTpM" class="pc-mu" style="margin-top:4px"></div>` : '<div class="pc-mu" style="margin-top:6px">訂閱用的主題名稱只在電腦的中控顯示（不經過中繼站）。</div>') +
-          `<div style="margin-top:16px">${Hd('🎯 每日目標・⏰ 重整間隔')}</div><div class="pc-row" style="margin-top:6px">每天 5 組合計淨賺目標 <input id="pcGoal" type="number" step="10000" min="0" class="pc-in" style="width:140px" value="${+GM_getValue('goal', 0) || ''}" placeholder="例：300000"> 天幣（達成時推播，0＝不設）</div><div class="pc-row" style="margin-top:6px">每 <select id="pcRh" class="pc-sel">${[1, 2, 3, 6].map(h => `<option value="${h}" ${(+GM_getValue('reloadH', 0) || (GM_getValue('ptyAuto', false) ? 3 : RELOAD_HOURS)) === h ? 'selected' : ''}>${h}</option>`).join('')}</select> 小時自動重整一次（重整約花 1 分鐘、會暫時掉出隊伍；間隔長一點損失少，但卡住的機會比較高。下次重整後生效）</div><div class="pc-mu" style="margin-top:4px">每天早上 8 點會推播昨天的結算（淨賺、升級、死亡）。</div>` + `<div style="margin-top:16px">${Hd('🪟 視窗不見自動補開')}</div><label class="pc-row" style="margin-top:6px;cursor:pointer"><input type="checkbox" id="pcAO" ${ao ? 'checked' : ''}> 某一組的視窗超過 5 分鐘沒心跳（被關掉、被瀏覽器凍結），就由其他還活著的視窗自動補開一個新的</label><div class="pc-mu" style="margin-top:4px">每組每 15 分鐘最多補開一次；按了「停止腳本／停止掛機」時不會補開。你自己故意關掉某一組的話，開著這個選項它會被開回來。${pc && !canOpen ? '<br><b style="color:#ff5c8a">⚠ 這個功能要先把外掛的安裝檔更新到 3.1.0 才會動（Tampermonkey 會跳出更新頁，按「更新」）。</b>' : ''}</div>`;
+          `<div style="margin-top:16px">${Hd('🎯 每日目標・⏰ 重整間隔')}</div><div class="pc-row" style="margin-top:6px">每天 5 組合計淨賺目標 <input id="pcGoal" type="number" step="10000" min="0" class="pc-in" style="width:140px" value="${+GM_getValue('goal', 0) || ''}" placeholder="例：300000"> 天幣（達成時推播，0＝不設）</div><div class="pc-row" style="margin-top:6px">每 <select id="pcRh" class="pc-sel">${[1, 2, 3, 6].map(h => `<option value="${h}" ${(+GM_getValue('reloadH', 0) || (GM_getValue('ptyAuto', false) ? 3 : RELOAD_HOURS)) === h ? 'selected' : ''}>${h}</option>`).join('')}</select> 小時自動重整一次（重整約花 1 分鐘、會暫時掉出隊伍；下次重整後生效）</div><label class="pc-row" style="margin-top:6px;cursor:pointer"><input type="checkbox" id="pcSmart" ${GM_getValue('smartRl', true) !== false ? 'checked' : ''}> 聰明重整：時間到時如果掛機正常就先不重整（每小時再看一次，最多連續 12 小時），卡住或異常才重整</label><div class="pc-mu" style="margin-top:4px">每天早上 8 點推播昨天的結算；每週一推播上週報表，每月 1 號推播上個月報表（淨賺、升級、最賺的圖，都已扣掉你自己買東西的錢）。</div>` + `<div style="margin-top:16px">${Hd('🪟 視窗不見自動補開')}</div><label class="pc-row" style="margin-top:6px;cursor:pointer"><input type="checkbox" id="pcAO" ${ao ? 'checked' : ''}> 某一組的視窗超過 5 分鐘沒心跳（被關掉、被瀏覽器凍結），就由其他還活著的視窗自動補開一個新的</label><div class="pc-mu" style="margin-top:4px">每組每 15 分鐘最多補開一次；按了「停止腳本／停止掛機」時不會補開。你自己故意關掉某一組的話，開著這個選項它會被開回來。${pc && !canOpen ? '<br><b style="color:#ff5c8a">⚠ 這個功能要先把外掛的安裝檔更新到 3.1.0 才會動（Tampermonkey 會跳出更新頁，按「更新」）。</b>' : ''}</div>`;
         el.querySelector('#pcAO').onchange = e => GM_setValue('autoOpen', e.target.checked);
         el.querySelector('#pcGoal').onchange = e => { GM_setValue('goal', Math.max(0, +e.target.value || 0)); toast('每日目標已設定'); };
+        el.querySelector('#pcSmart').onchange = e => { GM_setValue('smartRl', e.target.checked); toast(e.target.checked ? '聰明重整：開' : '聰明重整：關（照時間重整）'); };
         el.querySelector('#pcRh').onchange = e => { GM_setValue('reloadH', +e.target.value); toast(`改成每 ${e.target.value} 小時重整一次（下次重整後生效）`); };
         if (pc) { const m = el.querySelector('#pcTpM');
           el.querySelector('#pcTpC').onclick = () => { const i = el.querySelector('#pcTp'); i.select(); try { navigator.clipboard.writeText(tp); } catch (e) { document.execCommand('copy'); } m.textContent = '已複製'; };
@@ -2008,17 +2024,31 @@ const CORE_VERSION = '2.58.2';
   setInterval(() => {
     const hb = GM_getValue('hb', {}) || {}, now = Date.now(), alive = Object.keys(hb).filter(k => now - hb[k][0] < 2 * 60000).map(Number).sort((a, b) => a - b); if (alive[0] !== +slot) return;
     const dkOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), d = new Date(), today = dkOf(d), yd = dkOf(new Date(now - 864e5));
-    const sumDay = k => { let net = 0, dth = 0; const ups = []; for (let i = 1; i <= SLOTS; i++) { const r = (GM_getValue('day' + i, {}) || {})[k]; if (!r) continue; net += (r.g1 || 0) - (r.g0 || 0); dth += r.d || 0; if (r.lv1 > r.lv0) ups.push(`${DEFAULTS[i - 1][1].replace(/^大嶼山/, '')} ${r.lv0}→${r.lv1}`); } return { net, dth, ups }; };
+    const sumDay = k => { let net = 0, dth = 0; const ups = []; for (let i = 1; i <= SLOTS; i++) { const r = (GM_getValue('day' + i, {}) || {})[k]; if (!r) continue; net += (r.g1 || 0) - (r.g0 || 0) + (r.man != null ? r.man : manualOf(i, ...dayRange(k))); dth += r.d || 0; if (r.lv1 > r.lv0) ups.push(`${DEFAULTS[i - 1][1].replace(/^大嶼山/, '')} ${r.lv0}→${r.lv1}`); } return { net, dth, ups }; };
     if (d.getHours() >= 8 && GM_getValue('morningSent', '') !== today) { GM_setValue('morningSent', today); const y = sumDay(yd);
       notify(`🧾 昨天（${+yd.slice(5, 7)}/${+yd.slice(8)}）淨賺 ${y.net >= 0 ? '+' : ''}${y.net.toLocaleString()} 天幣`, `${y.ups.length ? '升級：' + y.ups.join('、') + '。' : '沒有角色升級。'}${y.dth ? '死亡 ' + y.dth + ' 次。' : '沒有死亡。'}詳細看中控「收益」的每日結算。`, 3); }
+    if (d.getHours() >= 8) {
+      const span = (from, to) => { let net = 0, dth = 0, mins = 0; const ups = {}, zs = {}; for (let t = from; t < to; t += 864e5) { const kk = dkOf(new Date(t)); for (let i = 1; i <= SLOTS; i++) { const r = (GM_getValue('day' + i, {}) || {})[kk]; if (!r) continue; net += (r.g1 || 0) - (r.g0 || 0) + (r.man != null ? r.man : manualOf(i, ...dayRange(kk))); dth += r.d || 0; mins += r.m || 0; const nm = DEFAULTS[i - 1][1].replace(/^大嶼山/, ''); if (!ups[nm]) ups[nm] = [r.lv0, r.lv1]; else ups[nm][1] = r.lv1; } }
+        for (let i = 1; i <= SLOTS; i++) { const e = earnBy(i, from); for (const z in e) { const o = zs[z] || (zs[z] = { ms: 0, g: 0 }); o.ms += e[z].ms; o.g += e[z].gold; } }
+        const best = Object.entries(zs).filter(([, o]) => o.ms >= 3600e3).sort((a, b) => b[1].g / b[1].ms - a[1].g / a[1].ms)[0];
+        const up = Object.entries(ups).filter(([, v]) => v[1] > v[0]).map(([n, v]) => `${n} ${v[0]}→${v[1]}`);
+        return `淨賺 ${net >= 0 ? '+' : ''}${net.toLocaleString()}，共掛 ${Math.round(mins / 60)} 小時。${up.length ? '升級：' + up.join('、') + '。' : '沒有角色升級。'}${dth ? '死亡 ' + dth + ' 次。' : ''}${best ? '最賺的圖：' + best[0] + '（每隻每小時約 ' + Math.round(best[1].g / (best[1].ms / 3600e3)).toLocaleString() + '）。' : ''}`; };
+      const t0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      if (d.getDay() === 1 && GM_getValue('weekSent', '') !== today) { GM_setValue('weekSent', today); notify('📊 上週報表（' + dkOf(new Date(t0 - 7 * 864e5)).slice(5) + '～' + dkOf(new Date(t0 - 864e5)).slice(5) + '）', span(t0 - 7 * 864e5, t0), 3); }
+      if (d.getDate() === 1 && GM_getValue('monthSent', '') !== today) { GM_setValue('monthSent', today); const m0 = new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime(); notify('📅 上個月報表（' + (new Date(m0).getMonth() + 1) + ' 月）', span(m0, t0) + '（90 天內的每日結算才算得到）', 3); }
+    }
     const goal = +GM_getValue('goal', 0); if (goal > 0 && GM_getValue('goalHit', '') !== today) { const t = sumDay(today); if (t.net >= goal) { GM_setValue('goalHit', today); notify(`🎯 今天的目標達成了`, `5 組合計淨賺 ${t.net.toLocaleString()}，目標 ${goal.toLocaleString()}。`, 3); } }
   }, 5 * 60000);
 
   // ════════ 定時重整 ════════
   const jitter = (+slot - 1) * 60 * 1000;
   const due = started + (+GM_getValue('reloadH', 0) || (GM_getValue('ptyAuto', false) ? 3 : RELOAD_HOURS)) * 3600 * 1000 + jitter;
+  let dueAt = due, postponed = 0;
   const checkReload = () => {
-    if (Date.now() >= due) { sessionStorage.setItem('pipiRetry', '0'); log('⏰ 時間到，定時重整'); location.reload(); }
+    const now = Date.now(); if (now < dueAt) return;
+    if (GM_getValue('smartRl', true) !== false && now - started < 12 * 3600e3 && step === 'done' && !PAUSE && !DEAD && /✅/.test(stateOf()) && ST.ev.some(e => now - e[0] < 5 * 60000 && /^(gold|loot|exp)$/.test(e[1]))) {
+      dueAt = now + 3600e3; postponed++; if (postponed === 1) log('⏰ 重整時間到，但掛機正常，先不重整（之後每小時再看一次，最多撐 12 小時）'); return; }
+    sessionStorage.setItem('pipiRetry', '0'); log(postponed ? `⏰ 延後 ${postponed} 次後重整${now - started >= 12 * 3600e3 ? '（已經連續 12 小時）' : '（掛機看起來不正常）'}` : '⏰ 時間到，定時重整'); location.reload();
   };
   setInterval(checkReload, 20000);
   document.addEventListener('visibilitychange', checkReload);

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.60.1';
+const CORE_VERSION = '2.61.0';
 (function () {
   'use strict';
 
@@ -487,7 +487,8 @@ const CORE_VERSION = '2.60.1';
       const t = (n.title || n.innerText || n.textContent || '').replace(/^\d{1,2}:\d{2}:\d{2}\s*/, '').trim();
       const cat = n.dataset.category;
       if ((cat === '戰鬥' || cat === '掉落') && !/^隊員\s/.test(t) && typeof feedPush === 'function') feedPush(cat, t);
-      { const sp = t.match(/支付\s*([\d,]+)\s*天幣/); if (sp) ev('spend', /補給/.test(t) ? '自動補給' : t.split(/[：:，,\s]/)[0].slice(0, 10), num(sp[1])); }
+      { const sp = t.match(/支付\s*([\d,]+)\s*天幣/); if (sp) { const isSup = /補給/.test(t); ev('spend', isSup ? '自動補給' : t.split(/[：:，,\s]/)[0].slice(0, 10), num(sp[1]));
+          if (isSup) { const pm = t.match(/補給[：:]\s*(.+?)\s*[×x]\s*(\d[\d,]*)/); ST.ev[ST.ev.length - 1][4] = pm ? pm[1].trim() + '×' + num(pm[2]) : ''; if (typeof supGuard === 'function') supGuard(pm ? pm[1].trim() : '', pm ? num(pm[2]) : 0, num(sp[1])); } } }
       { const sm = t.match(/^販售\s*(.+?)\s*[x×]\s*(\d[\d,]*)\s*[，,]\s*獲得\s*([\d,]+)\s*(?:金幣|天幣)/); if (sm) { ev('sell', sm[1], num(sm[3])); ST.ev[ST.ev.length - 1][4] = num(sm[2]); } }   // 「販售 歐西斯環甲 x1，獲得 55 金幣」
       let g;
       // 掉落：「布拉伯 給你 元素石」「給你 金幣 (10)」是直接進背包；「你撿起／獲得 X」是撿到的，兩種都算
@@ -1268,7 +1269,7 @@ const CORE_VERSION = '2.60.1';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 10000) return;   // 手機沒在看：10 秒才問一次，而且不上傳資料
@@ -1633,6 +1634,12 @@ const CORE_VERSION = '2.60.1';
       box.querySelector('#pcEarn').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#fcee0a;font-size:15px">💹 收益分析（每張地圖每小時）</b>${[6, 24, 168].map(h => `<button data-eh="${h}" style="padding:3px 10px;border:0;border-radius:6px;cursor:pointer;background:${h === earnH ? '#fcee0a' : '#101a2e'};color:${h === earnH ? '#000' : '#d9f7ff'}">${h === 168 ? '7 天' : h + ' 小時'}</button>`).join('')}</div>` +
         (rows.length ? `<table style="width:100%;border-collapse:collapse;margin-top:6px"><tr style="color:#6f8aa6"><td style="padding:3px 8px">角色</td><td style="padding:3px 8px">地圖</td><td style="${td}">掛了幾小時</td><td style="${td}">天幣／小時</td><td style="${td}">經驗／小時</td></tr>${rows.map((r, n) => `<tr><td style="padding:3px 8px;border-bottom:1px solid #101a2e">${rows[n - 1] && rows[n - 1].i === r.i ? '' : esc(DEFAULTS[r.i - 1][1])}</td><td style="padding:3px 8px;border-bottom:1px solid #101a2e">${esc(r.z)}</td><td style="${td}">${r.h.toFixed(1)}</td><td style="${td};color:${r.g >= 0 ? '#05ffa1' : '#ff5c8a'}">${r.g >= 0 ? '+' : ''}${f(r.g)}</td><td style="${td}">${f(r.x)}</td></tr>`).join('')}</table>` : '<div style="color:#4f6781;margin-top:6px">還沒有足夠資料（每張地圖至少要掛滿 10 分鐘才會列出來）</div>') +
         (() => { const o = []; for (let i = 1; i <= SLOTS; i++) { const sp = {}; ((GM_getValue('stats' + i, null) || {}).ev || []).filter(e => e[0] >= since && e[1] === 'spend').forEach(e => sp[e[2]] = (sp[e[2]] || 0) + e[3]); const k = Object.keys(sp); if (k.length) o.push(`<div>${esc(DEFAULTS[i - 1][1])}：${k.map(n => esc(n) + ' ' + f(sp[n])).join('、')}（合計 ${f(k.reduce((a, n) => a + sp[n], 0))}）</div>`); } return `<div style="margin-top:8px"><b style="color:#fcee0a">💸 花費明細（同一段期間）</b>${o.join('') || '<div style="color:#4f6781">還沒有記到花費（傳送費、自動補給會記在這裡）</div>'}</div>`; })() +
+        (() => {   // 補給檢查：每隻現在的補給清單＋最近 24 小時每一筆自動購買
+          const B = (GM_getValue('supBad', []) || []).filter(x => Date.now() - x[0] < 3 * 864e5); let h = '';
+          for (let i = 1; i <= SLOTS; i++) { const C = GM_getValue('supCfg' + i, null), buys = ((GM_getValue('stats' + i, null) || {}).ev || []).filter(e => e[1] === 'spend' && e[2] === '自動補給' && Date.now() - e[0] < 864e5);
+            const agg = {}; let tot = 0; buys.forEach(e => { const k = String(e[4] || '').replace(/×\d+$/, '') || '（沒記到品名）', q = +(String(e[4] || '').match(/×(\d+)$/) || [])[1] || 0; const a = agg[k] || (agg[k] = [0, 0, 0]); a[0] += q; a[1] += e[3]; a[2]++; tot += e[3]; });
+            h += `<div style="margin-top:4px;border-top:1px solid #101a2e;padding-top:4px"><b style="color:#a9c4d8">${esc(DEFAULTS[i - 1][1].replace(/^大嶼山/, ''))}</b>　24 小時自動補給 <b style="color:${tot > 60000 ? '#ff5c8a' : '#05ffa1'}">${f(tot)}</b>${C ? `${C.on === false ? '　<b style="color:#ff5c8a">原地自動補給：已關閉</b>' : ''}　<button class="pb sm" data-supon="${i}">重新打開自動補給</button><div style="font-size:12px;color:#6f8aa6">清單：${Object.entries(C.items || {}).map(([n, v]) => `${esc(n)} ${v[0]}→${v[1]}${v[2] ? `（${f(v[2])}/個）` : ''}`).join('、') || '（空）'}</div>` : '<div style="font-size:12px;color:#6f8aa6">清單還沒讀過（下次補給檢查時會讀）</div>'}${Object.keys(agg).length ? `<div style="font-size:12px">買了：${Object.entries(agg).sort((a, b) => b[1][1] - a[1][1]).map(([n, a]) => `${esc(n)}${a[0] ? ' ×' + f(a[0]) : ''} <b style="color:${n === '強化綠色藥水' ? '#ff5c8a' : '#d9f7ff'}">${f(a[1])}</b>（${a[2]} 次）`).join('、')}</div>` : ''}</div>`; }
+          return `<div style="margin-top:12px"><b style="color:#fcee0a">🛡 補給檢查（每一筆自動購買都會檢查）</b>${B.length ? `<div style="margin-top:4px">${B.slice(0, 8).map(x => `<div style="color:${x[3] ? '#ff5c8a' : '#fcee0a'};font-size:13px">${new Date(x[0]).toLocaleString('zh-TW')}　${esc(x[2])}${x[3] ? '　→ 已停掉自動補給' : '　→ 已自動修正'}</div>`).join('')}</div>` : '<div style="color:#05ffa1;font-size:13px">最近 3 天沒有異常購買</div>'}${h}<div style="font-size:12px;color:#6f8aa6;margin-top:4px">規則：強化綠色藥水只能補到 5 個、會加速術的不准買；買超過清單設定、買清單外的東西會自動修正並推播；單筆超過 ${f(20000)} 或 1 小時超過 ${f(60000)} 天幣會直接停掉原地自動補給並推播，你確認後再按「重新打開自動補給」。</div></div>`; })() +
         (() => {   // 補給成本排行：每小時花多少、占打怪收入幾 %
           const R = []; for (let i = 1; i <= SLOTS; i++) { const e = earnBy(i, since); let ms = 0, gd = 0; for (const z in e) { ms += e[z].ms; } if (ms < 1800e3) continue; const ev = ((GM_getValue('stats' + i, null) || {}).ev || []).filter(x => x[0] >= since);
             let sup = 0, tp = 0, mg = 0; ev.forEach(x => { if (x[1] === 'spend') { if (x[2] === '自動補給') sup += x[3]; else tp += x[3]; } else if (x[1] === 'gold') mg += x[3]; }); gd = mg;
@@ -1683,6 +1690,7 @@ const CORE_VERSION = '2.60.1';
         '<div style="color:#4f6781;font-size:12px;margin-top:4px">天幣＝實際餘額變化（已扣掉自動補給、傳送費）；經驗＝畫面飄出的 +EXP 加總。只計算遊戲視窗開著的時間。</div>';
       box.querySelectorAll('[data-eh]').forEach(b => b.onclick = () => { earnH = +b.dataset.eh; paintEarn(); });
       { const q = box.querySelector('#pcMktQ'); if (q) q.onclick = () => { GM_setValue('mktq', Date.now()); toast('已送出：1～2 分鐘內會由一隻角色去讀交易所（只看不買賣）'); _st(paintEarn, 300); };
+        box.querySelectorAll('[data-supon]').forEach(b => b.onclick = () => { GM_setValue('supOn' + b.dataset.supon, Date.now()); toast('已送出：重新打開這一組的原地自動補給'); });
         const pa = box.querySelector('#pcPotAuto'); if (pa) pa.onchange = e => { GM_setValue('potAuto', e.target.checked); toast(e.target.checked ? '自動調整補給量：開' : '自動調整補給量：關（照固定值）'); }; }
       const lc = box.querySelector('#pcLootClr'); if (lc) lc.onclick = () => { if (lc.dataset.sure) { GM_setValue('lootFrom', Date.now()); paintEarn(); } else { lc.dataset.sure = 1; lc.textContent = '再按一次確定清除'; lc.style.background = '#c4124a'; } };
     };
@@ -2168,9 +2176,40 @@ const CORE_VERSION = '2.60.1';
   function potRate(sl, k) {   // 每小時用掉幾個（只算減少的部分；補貨造成的增加不算），至少要 3 小時的資料
     const P = (GM_getValue('pot' + sl, []) || []).filter(x => Date.now() - x[0] < 864e5); if (P.length < 4 || P[P.length - 1][0] - P[0][0] < 3 * 3600e3) return null;
     let used = 0; for (let j = 1; j < P.length; j++) { const d = P[j - 1][k] - P[j][k]; if (d > 0) used += d; } return used / ((P[P.length - 1][0] - P[0][0]) / 3600e3); }
+  // ════════ 補給守門員：每一筆自動購買都檢查，不對就馬上修正／停掉並推播 ════════
+  const SUP_ONE = 20000, SUP_HOUR = 60000;   // 單筆超過 2 萬、或 1 小時內自動補給超過 6 萬 → 停掉原地自動補給
+  let supFixAt = 0;
+  async function supMaster(on) { try { closePopups(); await new Promise(r => _st(r, 400));
+      const b = [...document.querySelectorAll('button')].find(x => visible(x) && /掛機設定/.test(x.innerText || '')); if (!b) return false; b.click(); await new Promise(r => _st(r, 1200));
+      const cats = document.querySelector('.er-rs-cats'); if (!cats) return false; [...cats.querySelectorAll('button')].find(x => (x.innerText || '').trim() === '自動補給').click(); await new Promise(r => _st(r, 900));
+      let R = cats; while (R && !/剩餘時間/.test(R.innerText || '')) R = R.parentElement; const m = R && [...R.querySelectorAll('input[type=checkbox]')].find(visible);
+      if (m && m.checked !== on) { m.click(); await new Promise(r => _st(r, 500)); } const ok = !!m && m.checked === on; closePopups(); return ok; } catch (e) { return false; } }
+  function supGuard(item, qty, amt) {
+    try {
+      const why = [], C = (GM_getValue('supCfg' + slot, null) || {}).items || {}, haste = GM_getValue('haste' + slot, false) === true;
+      if (item === GREEN && haste) why.push(`已學會加速術卻買了${GREEN}`);
+      if (item === GREEN && qty > 5) why.push(`${GREEN}只該補到 5 個，這次買了 ${qty} 個`);
+      if (item && C[item] && qty > C[item][1]) why.push(`${item} 設定補到 ${C[item][1]}，這次買了 ${qty}`);
+      if (item && Object.keys(C).length && !C[item]) why.push(`${item} 不在補給清單上`);
+      if (amt >= SUP_ONE) why.push(`單筆花了 ${amt.toLocaleString()} 天幣`);
+      const hr = ST.ev.filter(e => e[1] === 'spend' && e[2] === '自動補給' && Date.now() - e[0] < 3600e3).reduce((a, e) => a + e[3], 0);
+      const stop = amt >= SUP_ONE || hr > SUP_HOUR; if (hr > SUP_HOUR) why.push(`1 小時內自動補給已花 ${hr.toLocaleString()} 天幣`);
+      if (!why.length) return;
+      const msg = `${acc.c}：${item || '某物品'}×${qty || '?'} 花 ${amt.toLocaleString()}｜${why.join('；')}`;
+      log('🚨 補給異常：' + msg); const A = GM_getValue('supBad', []) || []; A.unshift([Date.now(), +slot, msg, stop]); GM_setValue('supBad', A.slice(0, 30));
+      if (Date.now() - supFixAt < 60000) return; supFixAt = Date.now();
+      _st(async () => {
+        while (supplyBusy || whBusy || cfgBusy || cmdBusy) await new Promise(r => _st(r, 1500));
+        if (stop) { const ok = await supMaster(false); log(ok ? '🛑 已關掉原地自動補給（避免繼續扣錢），請到中控確認後再打開' : '⚠ 關不掉原地自動補給，請手動處理'); notify('🚨 補給異常，已停掉自動補給', msg + '\n到中控檢查後按「重新打開自動補給」', 5); }
+        else { await applySupply(false, true); notify('⚠ 補給異常，已自動修正', msg, 4); }
+      }, 1500);
+    } catch (e) {}
+  }
+  // 中控按「重新打開自動補給」
+  setInterval(() => { const q = GM_getValue('supOn' + slot, 0); if (!q || CONSOLE_ONLY || DEAD || supplyBusy) return; GM_setValue('supOn' + slot, 0); supMaster(true).then(ok => log(ok ? '✅ 已重新打開原地自動補給' : '⚠ 打不開原地自動補給')); }, 5000);
   // ════════ 標準自動補給（每個帳號都一樣）：[物品, 低於, 補到] ════════
   const SUPPLY = [['紅色藥水', 5, 20], ['銀箭', 100, 500], ['肉', 5, 20], ['強化綠色藥水', 5, 5]];
-  const SUPPLY_VER = 'v2:' + JSON.stringify(SUPPLY);
+  const SUPPLY_VER = 'v3:' + JSON.stringify(SUPPLY);
   const GREEN = '強化綠色藥水';   // 每隻都只補到 5 個；學會加速術的（法師／妖精）從清單移除，每 3 小時檢查一次
   let supplyBusy = false;
   async function applySupply(manual, greenOnly) {
@@ -2228,9 +2267,14 @@ const CORE_VERSION = '2.60.1';
         if (+z.value !== hi) { setVal(z, String(hi)); z.dispatchEvent(new Event('blur', { bubbles: true })); await wait(250); }
         out.push(`${+a.value === lo && +z.value === hi ? '✓' : '✗'} ${name} ${a.value}→${z.value}`);
       }
+      { const C = {}; [...R.querySelectorAll('button')].filter(x => (x.innerText || '').trim() === '移除').forEach(rm => { let r = rm; for (let i = 0; i < 6 && r && r.querySelectorAll('input:not([type=checkbox])').length < 2; i++) r = r.parentElement;
+          if (!r) return; const ins = r.querySelectorAll('input:not([type=checkbox])'); if (ins.length !== 2) return; const tx = (r.innerText || '').trim(), nm = tx.split('\n')[0].trim(), pm = tx.match(/([\d,]+)\s*天幣／(\d*)/); C[nm] = [+ins[0].value, +ins[1].value, pm ? num(pm[1]) / (+pm[2] || 1) : 0]; });
+        GM_setValue('supCfg' + slot, { t: Date.now(), on: !![...R.querySelectorAll('input[type=checkbox]')].find(x => visible(x) && x.checked), items: C });
+        for (const nm in C) { const [lo2, hi2, pr] = C[nm]; if (pr * hi2 >= SUP_ONE && nm !== GREEN) out.push(`⚠ ${nm} 補到 ${hi2} 個一次最多要花 ${Math.round(pr * hi2).toLocaleString()} 天幣，確認是你要的`); } }
       const ok = out.every(t => !t.startsWith('✗'));
       if (!greenOnly) GM_setValue('supply' + slot, SUPPLY_VER);   // 有項目加不進去也不再重試（會寫在紀錄）
       GM_setValue('greenAt' + slot, Date.now());
+      if (out.some(t => /^⚠/.test(t)) && Date.now() - GM_getValue('supWarn' + slot, 0) > 864e5) { GM_setValue('supWarn' + slot, Date.now()); notify('⚠ 補給清單有高價項目：' + acc.c, out.filter(t => /^⚠/.test(t)).join('\n'), 3); }
       if (!greenOnly || out.some(t => !/^✓/.test(t)) || adj.length) log('🧺 ' + (greenOnly ? '補給檢查' : '標準補給') + '：' + out.join('、') + (adj.length ? `（依實際用量：${adj.map(x => x[0] + ' 每小時約 ' + Math.round(x[3])).join('、')}）` : ''));
       if (manual) alert('標準補給\n' + out.join('\n')); else closePopups();
     } catch (e) { log('⚠ 標準補給沒套用：' + e.message); if (manual) alert('沒套用：' + e.message); }

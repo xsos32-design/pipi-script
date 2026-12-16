@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.60.0';
+const CORE_VERSION = '2.60.1';
 (function () {
   'use strict';
 
@@ -2211,12 +2211,16 @@ const CORE_VERSION = '2.60.0';
       if (haste && rows()[GREEN]) { const rm = [...rows()[GREEN].querySelectorAll('button')].find(x => (x.innerText || '').trim() === '移除'); if (rm) { rm.click(); await wait(700); } out.push(rows()[GREEN] ? `✗ 有加速術，但${GREEN}移除失敗` : `已學會加速術 → 移除${GREEN}`); }
       for (const [name, lo, hi] of LIST) {
         let r = rows()[name];
-        if (!r) {   // 清單裡沒有 → 從「新增物品」加進來
+        if (!r) {   // 清單裡沒有 → 從「新增物品」加進來。遊戲一加進來就用預設「補到 20」立刻買，所以先關掉原地自動補給，設好數量再打開
+          const mst = [...R.querySelectorAll('input[type=checkbox]')].find(visible); if (mst && mst.checked) { mst.click(); await wait(500); }
           const add = [...R.querySelectorAll('button')].find(x => visible(x) && /^(新增物品|＋新增)$/.test((x.innerText || '').trim())); if (add) { add.click(); await wait(900); }
           const pick = [...R.querySelectorAll('button,li,div')].find(x => visible(x) && new RegExp('^' + name + '\\s*｜').test((x.innerText || '').trim()) && ![...x.children].some(c => new RegExp('^' + name + '\\s*｜').test((c.innerText || '').trim())));
-          if (pick) { pick.click(); await wait(900); }
-          const back = [...R.querySelectorAll('button')].find(x => visible(x) && (x.innerText || '').trim() === '補貨清單'); if (back) { back.click(); await wait(700); }
+          if (pick) { pick.click(); await wait(1200); }
+          if (!rows()[name]) { const back = [...R.querySelectorAll('button')].find(x => visible(x) && (x.innerText || '').trim() === '補貨清單'); if (back) { back.click(); await wait(1000); } }
+          for (let k = 0; k < 6 && !rows()[name]; k++) await wait(500);
           r = rows()[name];
+          if (r) { const [a0, z0] = r.querySelectorAll('input:not([type=checkbox])'); setVal(a0, String(lo)); a0.dispatchEvent(new Event('blur', { bubbles: true })); await wait(300); setVal(z0, String(hi)); z0.dispatchEvent(new Event('blur', { bubbles: true })); await wait(400); }
+          const mst2 = [...R.querySelectorAll('input[type=checkbox]')].find(visible); if (mst2 && !mst2.checked) { mst2.click(); await wait(400); }
           if (!r) { out.push(`✗ ${name}：加不進清單`); continue; }
         }
         const [a, z] = r.querySelectorAll('input:not([type=checkbox])');

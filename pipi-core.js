@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.56.0';
+const CORE_VERSION = '2.57.0';
 (function () {
   'use strict';
 
@@ -132,6 +132,16 @@ const CORE_VERSION = '2.56.0';
     ['xsos35', '大嶼山十一姑'],
     ['xsos36', '大嶼山柳丁'],
   ];
+  // 組隊計畫：最大的那一隊當主隊（隊長照舊），不在主隊的：在別隊的先退隊再接受邀請，沒隊伍的直接接受
+  const ptyPlan = live => {
+    const teams = {};
+    live.forEach(i => { const st = GM_getValue('st' + i, null); if (st && st.ptm && st.ptm.mem && st.ptm.mem.length > 1) { const k = st.ptm.mem.slice().sort().join(','); if (!teams[k]) teams[k] = { mem: st.ptm.mem.filter(x => live.includes(x)), lead: st.ptm.lead }; } });
+    const want = +GM_getValue('ptyLead', 0), main = Object.values(teams).sort((a, b) => b.mem.length - a.mem.length || (b.mem.includes(want) - a.mem.includes(want)) || a.lead - b.lead)[0];
+    const lead = main ? (main.lead && live.includes(main.lead) ? main.lead : main.mem[0]) : (live.includes(want) ? want : live[0]);
+    const inMain = new Set(main ? main.mem : [lead]), ops = { [lead]: 'form' };
+    live.forEach(i => { if (inMain.has(i)) return; const st = GM_getValue('st' + i, null); ops[i] = st && st.pt ? 'rejoin' : 'accept'; });
+    return { lead, ops, main, together: !!main && live.every(i => inMain.has(i)) };
+  };
 
   // ════════ 紀錄（5 個分頁共用，保留 24 小時）════════
   const LOG_KEY = 'pipiLog';
@@ -1249,7 +1259,7 @@ const CORE_VERSION = '2.56.0';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 10000) return;   // 手機沒在看：10 秒才問一次，而且不上傳資料
@@ -1508,6 +1518,7 @@ const CORE_VERSION = '2.56.0';
           { const t6 = now - 6 * 3600000, E = ((statsC(i) || {}).ev || []).filter(e => e[0] >= t6); let sp = 0, gd = 0; E.forEach(e => { if (e[1] === 'spend') sp += e[3]; else if (e[1] === 'gold') gd += e[3]; });
             { const dk = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })(), r = (dayC(i) || {})[dk];
               if (r && r.fx >= 60 && (r.rs || 0) / r.fx > 0.25) todo.push(`[${i}] ${nm}：今天有 ${Math.round(r.rs / r.fx * 100)}% 的時間在原地回魔。可以把「補血 → 魔力不足時原地休息」的「回到 __% 再打」調低一點，法師可以開冥想術（用「🔧 全部角色一起改一個開關」搜「冥想術」）`); }
+            if (i === 1 && GM_getValue('ptyAuto', false)) { const bd = +GM_getValue('ptyBad', 0); if (bd && Date.now() - bd > 10 * 60000) todo.push(`[隊伍] 已經 ${Math.round((Date.now() - bd) / 60000)} 分鐘沒有全員同一隊，自動修正沒成功。按隊伍區的「組隊」再試一次，或看「📜 紀錄」裡 👥 開頭的訊息`); }
             if (gd > 5000 && sp > gd * 0.4) todo.push(`[${i}] ${nm}：最近 6 小時補給／傳送花了 ${sp.toLocaleString()}，是打怪金幣 ${gd.toLocaleString()} 的 ${Math.round(sp / gd * 100)}%，這張圖對它可能太吃藥水`); }
           if (!live && PAUSE) { /* 停止狀態本來就不回報，不算異常 */ } else if (!live) todo.push(`[${i}] ${nm}：視窗沒在回報（按卡片上的 🔄，或到那個視窗看一下）`);
           else {
@@ -1790,9 +1801,12 @@ const CORE_VERSION = '2.56.0';
     box.querySelector('#pcAllWh').onclick = e => { const b = e.currentTarget; if (!Object.values(GM_getValue('whRule', {}) || {}).includes('put')) { alert('還沒有勾任何要存倉的東西。先到角色卡的「🎒 背包」把要存的打勾。'); return; } if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再按一次：5 組都回村存倉'; _st(() => { delete b.dataset.sure; b.textContent = '📦 全部存倉'; }, 5000); return; } delete b.dataset.sure; b.textContent = '📦 全部存倉'; for (let i = 1; i <= SLOTS; i++) sendCmd(i, { t: Date.now(), type: 'wh' }); paint(); };
     box.querySelector('#pcAllTown').onclick = e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再按一次：5 組都回村停住'; _st(() => { delete b.dataset.sure; b.textContent = '🏠 全部回村'; }, 5000); return; } delete b.dataset.sure; b.textContent = '🏠 全部回村'; for (let i = 1; i <= SLOTS; i++) sendCmd(i, { t: Date.now(), type: 'town' }); paint(); };
     box.querySelector('#pcPtyOn').onclick = () => { const now = Date.now(), live = []; for (let i = 1; i <= SLOTS; i++) { const st = GM_getValue('st' + i, null); if (st && now - st.t < 45000 && /✅/.test(st.state)) live.push(i); }
-      if (live.length < 2) { toast('至少要 2 組在掛機才能組隊'); return; } const want = +GM_getValue('ptyLead', 0), boss = live.includes(want) ? want : live[0];
-      let moved = []; if (GM_getValue('ptySame', true)) { const z = (GM_getValue('st' + boss, null) || {}).zone; if (z && ZONE_AC[z] != null) live.forEach(i => { if (i === boss) return; const st = GM_getValue('st' + i, null); if (st && st.zone !== z) { GM_setValue('home' + i, z); GM_setValue('cmd' + i, { t: now, map: z }); moved.push(DEFAULTS[i - 1][1].replace(/^大嶼山/, '')); } }); }
-      live.forEach(i => { const f = GM_getValue('friends' + i, null); GM_setValue('ptyq' + i, { op: i === boss ? 'form' : 'accept', t: now }); }); toast(`組隊中：${DEFAULTS[boss - 1][1].replace(/^大嶼山/, '')} 當隊長，邀請其他 ${live.length - 1} 隻（約 1 分鐘）${moved.length ? '；' + moved.join('、') + ' 先傳到隊長的地圖' : ''}`); };
+      if (live.length < 2) { toast('至少要 2 組在掛機才能組隊'); return; }
+      const P = ptyPlan(live); if (P.together) { toast(`${live.length} 隻已經在同一隊了`); return; }
+      let moved = []; if (GM_getValue('ptySame', true)) { const z = (GM_getValue('st' + P.lead, null) || {}).zone; if (z && ZONE_AC[z] != null) Object.keys(P.ops).forEach(i => { if (+i === P.lead) return; const st = GM_getValue('st' + i, null); if (st && st.zone !== z) { GM_setValue('home' + i, z); GM_setValue('cmd' + i, { t: now, map: z }); moved.push(DEFAULTS[i - 1][1].replace(/^大嶼山/, '')); } }); }
+      Object.keys(P.ops).forEach(i => GM_setValue('ptyq' + i, { op: P.ops[i], t: now })); GM_setValue('ptyTry', now);
+      const rj = Object.keys(P.ops).filter(i => P.ops[i] === 'rejoin').map(i => DEFAULTS[i - 1][1].replace(/^大嶼山/, ''));
+      toast(`組隊中：${DEFAULTS[P.lead - 1][1].replace(/^大嶼山/, '')} 當隊長${rj.length ? '；' + rj.join('、') + ' 先退出別隊' : ''}${moved.length ? '；' + moved.join('、') + ' 先傳到隊長的地圖' : ''}（約 1～2 分鐘）`); };
     box.querySelector('#pcPtyOff').onclick = e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再按一次確定'; _st(() => { delete b.dataset.sure; b.textContent = '全部退隊'; }, 4000); return; } delete b.dataset.sure; b.textContent = '全部退隊'; GM_setValue('ptyAuto', false); for (let i = 1; i <= SLOTS; i++) GM_setValue('ptyq' + i, { op: 'leave', t: Date.now() }); toast('已叫 5 組退出隊伍（自動維持隊伍也一起關掉）'); };
     { const COLS2 = ['#00f0ff', '#ff2a6d', '#fcee0a', '#05ffa1', '#b967ff'], pa = box.querySelector('#pcPtyAuto'), ps = box.querySelector('#pcPtySame');
       ps.checked = GM_getValue('ptySame', true) !== false; ps.onchange = () => GM_setValue('ptySame', ps.checked);
@@ -1806,6 +1820,7 @@ const CORE_VERSION = '2.56.0';
         Object.values(teams).forEach(t => { t.mem.forEach(i => inT.add(i)); h += `<div style="padding:6px 8px;background:#060a14;border-left:3px solid #05ffa1;margin-bottom:6px"><b style="color:#05ffa1">隊伍 ${t.mem.length} 人</b>　${t.mem.map(i => (i === t.lead ? '♛ ' : '') + `<span style="color:${COLS2[i - 1]}">${nm(i)}</span>`).join('　')}</div>`; });
         const solo = Object.keys(live).map(Number).filter(i => !inT.has(i)), off = DEFAULTS.map((d, k) => k + 1).filter(i => !live[i]);
         h += `<div class="pc-mu">${solo.length ? '沒在隊伍：' + solo.map(nm).join('、') : ''}${off.length ? `${solo.length ? '　' : ''}沒在線上：${off.map(nm).join('、')}` : ''}${!Object.keys(teams).length && !solo.length && !off.length ? '' : ''}</div>`;
+        const ck = GM_getValue('ptyChk', null); if (GM_getValue('ptyAuto', false) && ck) h += `<div class="pc-mu" style="margin-top:4px">🔎 隊伍檢查（每分鐘）：${Math.max(0, Math.round((now - ck.t) / 60000))} 分鐘前　${ck.ok ? '<b style="color:#05ffa1">✓ 全員同一隊</b>' : `<b style="color:#fcee0a">主隊 ${ck.n}/${ck.of}，正在自動修正</b>`}</div>`;
         if (!Object.keys(live).length) h = '<div class="pc-mu">讀不到角色狀態</div>'; pl.innerHTML = h; };
       _si(drawP, 4000); drawP(); }
     box.querySelector('#pcMini').onclick = () => { const cs = Object.values(sel), to = !cs.every(c => c.classList.contains('mini')), sv = {}; cs.forEach((c, k) => { c.classList.toggle('mini', to); sv[k + 1] = to; }); try { localStorage.setItem('pipiMini2', JSON.stringify(sv)); } catch (e) {} };
@@ -1913,6 +1928,12 @@ const CORE_VERSION = '2.56.0';
   const ptyClose = () => { closePopups(); const b = ptyBtn(/^〔?關閉〕?$/); if (b) b.click(); };
   async function ptyDo(op) {
     if (partyBusy) return; partyBusy = true; const w = ms => new Promise(r => _st(r, ms)), mine = DEFAULTS.map(d => d[1]);
+    const acceptLoop = async () => { for (let k = 0; k < 18 && !ptyHud(); k++) {
+        if (await ptyOpen()) { const ab = ptyBtn(/接受邀請/), who = ((document.body.innerText || '').match(/「(.+?)\s*[（(]Lv/) || [])[1] || '';
+          if (ab && mine.includes(who.trim())) { ab.click(); await w(1200); log('👥 已接受「' + who + '」的組隊邀請'); ptyClose(); return; }
+          if (ab) log('👥 收到不是自己角色的組隊邀請（' + who + '），沒有接受'); }
+        ptyClose(); await w(6000); } };
+    const leaveNow = async () => { if (!await ptyOpen()) { log('⚠ 組隊：打不開隊伍視窗'); return; } const lb = ptyBtn(/離開目前隊伍/); if (!lb) { log('👥 本來就不在隊伍裡'); return; } lb.click(); await w(1300); const y = ptyBtn(/^(確定|確認|是)$/); if (y) { y.click(); await w(1000); } log('👥 已離開隊伍'); };
     try {
       if (op === 'friends') {
         if (!await ptyOpen('friend')) log('⚠ 加好友：打不開好友視窗');
@@ -1921,8 +1942,8 @@ const CORE_VERSION = '2.56.0';
             const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(inp, n); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); await w(300); go.click(); await w(1500); done.push(n); }
           const T1 = document.body.innerText || '', l1 = T1.indexOf('好友名單 ('), now = l1 >= 0 ? T1.slice(l1, l1 + 1200) : '', ok = mine.filter(n => n !== acc.c && now.includes(n));
           GM_setValue('friends' + slot, { t: Date.now(), list: ok }); log(need.length ? `🤝 加好友：送出 ${done.length} 個，名單裡現在有 ${ok.length}/4 隻（${ok.map(x => x.replace(/^大嶼山/, '')).join('、')}）` : '🤝 其他 4 隻本來就都是好友'); }
-      } else if (op === 'leave') {
-        if (await ptyOpen()) { const lb = ptyBtn(/離開目前隊伍/); if (lb) { lb.click(); await w(1300); const y = ptyBtn(/^(確定|確認|是)$/); if (y) { y.click(); await w(1000); } log('👥 已離開隊伍'); } else log('👥 本來就不在隊伍裡'); } else log('⚠ 組隊：打不開隊伍視窗');
+      } else if (op === 'leave') { await leaveNow();
+      } else if (op === 'rejoin') { log('👥 我在別的隊伍，先退出再加入主隊'); await leaveNow(); ptyClose(); await w(1500); await acceptLoop();
       } else if (op === 'form') {
         for (let round = 0; round < 5; round++) {
           if (!await ptyOpen()) { log('⚠ 組隊：打不開隊伍視窗'); break; }
@@ -1933,13 +1954,7 @@ const CORE_VERSION = '2.56.0';
             if (inp && go) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(inp, n); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); await w(300); go.click(); sent++; await w(1500); } }
           log(`👥 組隊第 ${round + 1} 輪：還缺 ${need.join('、')}，送出 ${sent} 個邀請`); ptyClose(); if (round < 4) await w(20000);
         }
-      } else if (op === 'accept') {
-        for (let k = 0; k < 16 && !ptyHud(); k++) {
-          if (await ptyOpen()) { const ab = ptyBtn(/接受邀請/), who = ((document.body.innerText || '').match(/「(.+?)\s*[（(]Lv/) || [])[1] || '';
-            if (ab && mine.includes(who.trim())) { ab.click(); await w(1200); log('👥 已接受「' + who + '」的組隊邀請'); ptyClose(); break; }
-            if (ab) log('👥 收到不是自己角色的組隊邀請（' + who + '），沒有接受'); }
-          ptyClose(); await w(6000);
-        }
+      } else if (op === 'accept') { await acceptLoop();
       }
     } catch (e) { log('⚠ 組隊失敗：' + e.message); }
     ptyClose(); ptyN = ptyHud(); partyBusy = false;
@@ -1955,21 +1970,20 @@ const CORE_VERSION = '2.56.0';
     if (whBusy || cfgBusy || supplyBusy || petBusy || cmdBusy || (typeof sellBusy !== 'undefined' && sellBusy)) return;
     GM_setValue('ptyq' + slot, null); ptyDo(q.op);
   }, 3000);
-  setInterval(() => {   // 自己掉出隊伍（例如剛重整完）：直接請目前的隊長再邀一次
-    if (!GM_getValue('ptyAuto', false) || step !== 'done' || partyBusy || ptyHud()) return;
-    const now = Date.now(); if (now - GM_getValue('ptyJoin' + slot, 0) < 3 * 60000) return;
-    let lead = 0; for (let i = 1; i <= SLOTS; i++) { if (i === +slot) continue; const st = GM_getValue('st' + i, null); if (st && now - st.t < 45000 && st.ptm && st.ptm.lead && st.ptm.lead !== +slot) { lead = st.ptm.lead; break; } }
-    if (!lead) return; GM_setValue('ptyJoin' + slot, now); log(`👥 我不在隊伍裡，請隊長 ${DEFAULTS[lead - 1][1]} 邀請`);
-    GM_setValue('ptyq' + lead, { op: 'form', t: now }); GM_setValue('ptyq' + slot, { op: 'accept', t: now });
-  }, 30000);
-  setInterval(() => {   // 自動維持隊伍：勾了之後，隊長（還活著、編號最小的那組）發現隊伍人數少於在線的組數，就重新邀請
-    if (!GM_getValue('ptyAuto', false) || step !== 'done' || partyBusy) return;
+  setInterval(() => {   // 隊伍檢查：在線、編號最小的那組負責，每分鐘看一次 5 隻是不是在「同一隊」，不是就修
+    if (!GM_getValue('ptyAuto', false) || step !== 'done') return;
     const hb = GM_getValue('hb', {}) || {}, now = Date.now(), alive = Object.keys(hb).filter(k => now - hb[k][0] < 2 * 60000 && /✅/.test(hb[k][1])).map(Number).sort((a, b) => a - b);
-    const want = +GM_getValue('ptyLead', 0), boss = alive.includes(want) ? want : alive[0];
-    if (boss !== +slot || alive.length < 2 || ptyHud() >= alive.length || now - GM_getValue('ptyTry', 0) < 6 * 60000) return;
-    GM_setValue('ptyTry', now); log(`👥 自動維持隊伍：目前 ${ptyHud()} 人、在線 ${alive.length} 組，重新邀請`);
-    if (GM_getValue('ptySame', true)) { const z = curZone(); if (z && ZONE_AC[z] != null) alive.forEach(i => { if (i === boss) return; const st = GM_getValue('st' + i, null); if (st && st.zone !== z) { GM_setValue('home' + i, z); GM_setValue('cmd' + i, { t: now, map: z }); } }); }
-    alive.forEach(i => GM_setValue('ptyq' + i, { op: i === boss ? 'form' : 'accept', t: now }));
+    if (alive[0] !== +slot || alive.length < 2) return;
+    if (alive.some(i => { const st = GM_getValue('st' + i, null); return !st || now - st.t > 40000; })) return;   // 資料不新就先不判斷
+    const P = ptyPlan(alive), bad = GM_getValue('ptyBad', 0);
+    GM_setValue('ptyChk', { t: now, ok: P.together, n: P.main ? P.main.mem.length : 0, of: alive.length });
+    if (P.together) { if (bad) GM_setValue('ptyBad', 0); return; }
+    if (!bad) GM_setValue('ptyBad', now);
+    if (Object.keys(P.ops).some(i => GM_getValue('ptyq' + i, null)) || now - GM_getValue('ptyTry', 0) < 3 * 60000) return;
+    GM_setValue('ptyTry', now);
+    log(`👥 隊伍檢查：主隊 ${P.main ? P.main.mem.length : 0}/${alive.length} 人，隊長 ${DEFAULTS[P.lead - 1][1]}；${Object.keys(P.ops).filter(i => +i !== P.lead).map(i => DEFAULTS[i - 1][1].replace(/^大嶼山/, '') + (P.ops[i] === 'rejoin' ? '（先退別隊）' : '')).join('、')} 要加入`);
+    if (GM_getValue('ptySame', true)) { const z = (GM_getValue('st' + P.lead, null) || {}).zone; if (z && ZONE_AC[z] != null) Object.keys(P.ops).forEach(i => { if (+i === P.lead) return; const st = GM_getValue('st' + i, null); if (st && st.zone !== z) { GM_setValue('home' + i, z); GM_setValue('cmd' + i, { t: now, map: z }); } }); }
+    Object.keys(P.ops).forEach(i => GM_setValue('ptyq' + i, { op: P.ops[i], t: now }));
   }, 60000);
 
   { let g0 = -1, t0 = 0;

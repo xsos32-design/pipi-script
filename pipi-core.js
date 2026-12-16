@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.57.3';
+const CORE_VERSION = '2.57.4';
 (function () {
   'use strict';
 
@@ -322,7 +322,7 @@ const CORE_VERSION = '2.57.3';
   let step = 'login', charClicked = 0, lastStep = '';
   // 保險絲：登入流程超過 4 分鐘還沒進到掛機（不管卡在哪一步、為什麼），就自己重整重來；用不受暫停影響的計時器，但暫停／被別的視窗接手時不動
   { let notDoneAt = Date.now();
-    _si(() => { if (CONSOLE_ONLY || PAUSE || DEAD || step === 'done' || GM_getValue('hold' + slot, 0)) { notDoneAt = Date.now(); return; }
+    _si(() => { if (CONSOLE_ONLY || PAUSE || DEAD || step === 'done') { notDoneAt = Date.now(); return; }
       if (Date.now() - notDoneAt > 4 * 60000) { notDoneAt = Date.now(); try { const seenTxt = [...document.querySelectorAll('dialog[open], [role=dialog], .modal, button')].filter(visible).map(e => (e.innerText || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 12).join('｜').slice(0, 220); log('🧯 登入流程卡超過 4 分鐘（步驟=' + step + '），自動重整。當時畫面上有：' + seenTxt); } catch (e) {} location.reload(); } }, 15000); }
   stepRef = () => step;
   const started = Date.now();
@@ -378,6 +378,7 @@ const CORE_VERSION = '2.57.3';
         else if (Date.now() - discAt > 2 * 60 * 1000) { log('📡 連線中斷超過 2 分鐘，重整'); location.reload(); }
         return;
       } else discAt = 0;
+      if (step === 'game' && Date.now() - gameAt > 15000 && GM_getValue('hold' + slot, 0) && leaf(/安全區休息中/)) { step = 'done'; log('🏠 照指令停在村莊（中控按「▶ 繼續掛機」才會回去打）'); return; }
       // 在村莊（安全區）或死亡 → 自動傳送到適合等級降一階的地圖
       if (step === 'game' && Date.now() - gameAt > 15000 && !GM_getValue('hold' + slot, 0) && (leaf(/安全區休息中/) || visible(document.getElementById('er-revive-town')))) {
         if (goHunt() === 'fail') giveUp('在村莊傳送失敗');

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.59.1';
+const CORE_VERSION = '2.59.2';
 (function () {
   'use strict';
 
@@ -2092,6 +2092,15 @@ const CORE_VERSION = '2.59.1';
         const hs = H && [...H.querySelectorAll('button,label,div,span')].find(x => /^加速術(尚未學會)?$/.test((x.innerText || '').trim()));
         if (hs) GM_setValue('haste' + slot, (hs.innerText || '').trim() === '加速術'); }
       const haste = GM_getValue('haste' + slot, false) === true;
+      if (haste) {   // 會加速術：自動替寵物、召喚物上加速術，不喝綠水（省藥水錢）
+        const hb = [...cats.querySelectorAll('button')].find(x => (x.innerText || '').trim() === '狩獵設定'); if (hb) { hb.click(); await wait(900); }
+        let H = cats; while (H && !/剩餘時間/.test(H.innerText || '')) H = H.parentElement;
+        const sub = H && [...H.querySelectorAll('button')].find(x => (x.innerText || '').trim() === '寵物與召喚'); if (sub) { sub.click(); await wait(900); }
+        const cb = re => { for (const c of H.querySelectorAll('input[type=checkbox]')) { let q = c, t = ''; for (let k = 0; k < 4 && q; k++, q = q.parentElement) { t = (q.innerText || '').trim(); if (t.length > 4) break; } if (re.test(t)) return c; } return null; };
+        for (const [re, want, nm] of [[/^替已召出的寵物施放加速魔法/, true, '寵物加速術'], [/^替召喚物施放加速魔法/, true, '召喚物加速術'], [/^寵物、召喚物身上沒有加速時自動喝綠水/, false, '寵物喝綠水']]) {
+          const c = cb(re); if (!c) { out.push(`✗ 找不到「${nm}」`); continue; }
+          if (c.checked !== want) { c.click(); await wait(400); out.push(`${c.checked === want ? '✓' : '✗'} ${nm}${want ? '開' : '關'}`); } }
+      }
       [...cats.querySelectorAll('button')].find(x => (x.innerText || '').trim() === '自動補給').click(); await wait(900);
       let R = cats; while (R && !/剩餘時間/.test(R.innerText || '')) R = R.parentElement; if (!R) throw new Error('找不到補給面板');
       const rows = () => { const m = {}; [...R.querySelectorAll('button')].filter(x => (x.innerText || '').trim() === '移除').forEach(rm => {

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.57.4';
+const CORE_VERSION = '2.57.5';
 (function () {
   'use strict';
 
@@ -1968,6 +1968,16 @@ const CORE_VERSION = '2.57.4';
     if ((f && f.list && f.list.length >= 4) || Date.now() - GM_getValue('friendTry' + slot, 0) < 24 * 3600e3 || GM_getValue('ptyq' + slot, null)) return;
     GM_setValue('friendTry' + slot, Date.now()); GM_setValue('ptyq' + slot, { op: 'friends', t: Date.now() });
   }, 5 * 60000);
+  _si(() => { try {   // 隨時自動接受「自己這 5 隻」發來的組隊邀請（遊戲畫面上的彈窗或隊伍視窗都算）
+    if (CONSOLE_ONLY || DEAD || PAUSE === 'script') return;
+    const mine = DEFAULTS.map(d => d[1]).filter(n => n !== acc.c);
+    for (const b of document.querySelectorAll('button')) { const t = (b.innerText || '').trim(); if (!/^(✓\s*)?接受(邀請)?$/.test(t) || !visible(b)) continue;
+      let r = b.parentElement, tx = ''; for (let k = 0; k < 6 && r; k++, r = r.parentElement) { tx = r.innerText || ''; if (/邀請/.test(tx) && mine.some(n => tx.includes(n))) break; }
+      if (!/組隊|隊伍/.test(tx) || !/邀請/.test(tx)) continue;
+      const who = mine.find(n => tx.includes(n)); if (!who) continue;
+      if (Date.now() - (window.__pipiAcc || 0) < 4000) return; window.__pipiAcc = Date.now();
+      b.click(); log('👥 自動接受「' + who + '」的組隊邀請'); return; }
+  } catch (e) {} }, 2000);
   setInterval(() => {   // 中控下的組隊／退隊指令
     const q = GM_getValue('ptyq' + slot, null); if (!q || partyBusy || step !== 'done') return;
     if (Date.now() - q.t > 5 * 60000) { GM_setValue('ptyq' + slot, null); return; }

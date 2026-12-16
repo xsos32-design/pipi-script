@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.58.0';
+const CORE_VERSION = '2.58.2';
 (function () {
   'use strict';
 
@@ -1282,7 +1282,7 @@ const CORE_VERSION = '2.58.0';
   }
 
   // 面板
-  const MAPS = Object.keys(ZONE_AC).filter(n => ZONE_LV[n] != null).sort((a, b) => ZONE_LV[a] - ZONE_LV[b] || Math.abs(ZONE_AC[a]) - Math.abs(ZONE_AC[b]) || a.localeCompare(b, 'zh-Hant'));
+  const MAPS = Object.keys(ZONE_AC).filter(n => ZONE_LV[n] != null).sort((a, b) => Math.abs(ZONE_AC[a]) - Math.abs(ZONE_AC[b]) || ZONE_LV[a] - ZONE_LV[b] || a.localeCompare(b, 'zh-Hant'));   // 建議防禦小→大，同防禦再看怪物等級
   function showConsole() {
     let box = document.getElementById('pipiCon'); if (box) { box.remove(); return; }
     box = document.createElement('div'); box.id = 'pipiCon';
@@ -1322,7 +1322,7 @@ const CORE_VERSION = '2.58.0';
       };
       const fillMaps = () => { const ac = GM_getValue('ac' + i, null), all = c.querySelector('[data-allmaps]').checked, sel0 = c.querySelector('[data-map]'), cur = sel0.value;
         const list = MAPS.filter(n => all || ac == null || ac <= ZONE_AC[n]);
-        sel0.innerHTML = `<option value="">— 選擇要去的地圖${ac == null ? '' : '（角色防禦 ' + ac + '，只列防禦夠的 ' + list.length + ' 張）'} —</option>` + list.map(n => `<option value="${esc(n)}">${ac != null && ac > ZONE_AC[n] ? '⚠ ' : ''}${esc(n)}（怪 Lv.${ZONE_LV[n]}／建議防禦 ${ZONE_AC[n]}）</option>`).join(''); sel0.value = cur; c.dataset.ac = String(ac); };
+        sel0.innerHTML = `<option value="">— 選擇要去的地圖${ac == null ? '' : '（角色防禦 ' + ac + '，只列防禦夠的 ' + list.length + ' 張）'} —</option>` + list.map(n => `<option value="${esc(n)}">${ac != null && ac > ZONE_AC[n] ? '⚠ ' : ''}防 ${ZONE_AC[n]}｜Lv.${ZONE_LV[n]}　${esc(n)}</option>`).join(''); sel0.value = cur; c.dataset.ac = String(ac); };
       c._fill = fillMaps; fillMaps(); c.querySelector('[data-allmaps]').onchange = fillMaps;
       c.querySelector('[data-quick]').onclick = e => { const m = e.target.dataset && e.target.dataset.qm; if (!m) return; const sl = c.querySelector('[data-map]'); if (![...sl.options].some(o => o.value === m)) { c.querySelector('[data-allmaps]').checked = true; c._fill(); } sl.value = m; c.querySelector('[data-go]').click(); };
       c.querySelector('[data-cfg]').onclick = () => openRui(i, 'button.mobile-ats-settings');
@@ -1333,7 +1333,7 @@ const CORE_VERSION = '2.58.0';
       c.querySelector('[data-ab]').onclick = () => {
         const st = GM_getValue('st' + i, {}) || {}, ac = GM_getValue('ac' + i, null), lv = +((st.lv || '').match(/(\d+)/) || [0, 0])[1];
         if (ac == null || !lv) { alert('還讀不到這一組的等級或防禦，等它登入掛機後再按'); return; }
-        const cand = MAPS.filter(n => ac <= ZONE_AC[n] && !AVOID.test(n) && ZONE_LV[n] <= lv).sort((a, b) => ZONE_LV[b] - ZONE_LV[a]).slice(0, 4).sort((a, b) => ZONE_LV[a] - ZONE_LV[b] || Math.abs(ZONE_AC[a]) - Math.abs(ZONE_AC[b]));
+        const cand = MAPS.filter(n => ac <= ZONE_AC[n] && !AVOID.test(n) && ZONE_LV[n] <= lv).sort((a, b) => ZONE_LV[b] - ZONE_LV[a]).slice(0, 4).sort((a, b) => Math.abs(ZONE_AC[a]) - Math.abs(ZONE_AC[b]) || ZONE_LV[a] - ZONE_LV[b]);
         const pick = prompt(`自動找最賺地圖（${st.name || ''} Lv.${lv} 防禦 ${ac}）\n下面是防禦夠、怪物等級不超過你的前幾張，每張掛 2 小時後比較每小時天幣，最後固定掛最賺的。\n\n可以直接改這份清單（用「、」分隔，地圖名稱要跟下拉選單一樣）：`, cand.join('、'));
         if (pick == null) return;
         const maps = pick.split(/[、,，]+/).map(x => x.trim()).filter(n => ZONE_AC[n] != null);
@@ -1591,7 +1591,7 @@ const CORE_VERSION = '2.58.0';
         el.innerHTML = h + '<div style="color:#6f8aa6;font-size:12px;margin-top:8px">領出每種 30 天幣。</div>';
       }
       for (let i = 1; i <= SLOTS; i++) { const e = earnBy(i, since); for (const z in e) if (e[z].ms >= 10 * 60000) rows.push({ i, z, h: e[z].ms / 3600e3, g: e[z].gold / (e[z].ms / 3600e3), x: e[z].exp / (e[z].ms / 3600e3) }); }
-      rows.sort((a, b) => a.i - b.i || b.g - a.g);
+      rows.sort((a, b) => a.i - b.i || Math.abs(ZONE_AC[a.z] ?? 99) - Math.abs(ZONE_AC[b.z] ?? 99) || (ZONE_LV[a.z] ?? 999) - (ZONE_LV[b.z] ?? 999));   // 角色 1→5，同一隻的地圖照建議防禦小→大（村莊排最後）
       const td = 'padding:3px 8px;border-bottom:1px solid #101a2e;text-align:right';
       box.querySelector('#pcEarn').innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#fcee0a;font-size:15px">💹 收益分析（每張地圖每小時）</b>${[6, 24, 168].map(h => `<button data-eh="${h}" style="padding:3px 10px;border:0;border-radius:6px;cursor:pointer;background:${h === earnH ? '#fcee0a' : '#101a2e'};color:${h === earnH ? '#000' : '#d9f7ff'}">${h === 168 ? '7 天' : h + ' 小時'}</button>`).join('')}</div>` +
         (rows.length ? `<table style="width:100%;border-collapse:collapse;margin-top:6px"><tr style="color:#6f8aa6"><td style="padding:3px 8px">角色</td><td style="padding:3px 8px">地圖</td><td style="${td}">掛了幾小時</td><td style="${td}">天幣／小時</td><td style="${td}">經驗／小時</td></tr>${rows.map((r, n) => `<tr><td style="padding:3px 8px;border-bottom:1px solid #101a2e">${rows[n - 1] && rows[n - 1].i === r.i ? '' : esc(DEFAULTS[r.i - 1][1])}</td><td style="padding:3px 8px;border-bottom:1px solid #101a2e">${esc(r.z)}</td><td style="${td}">${r.h.toFixed(1)}</td><td style="${td};color:${r.g >= 0 ? '#05ffa1' : '#ff5c8a'}">${r.g >= 0 ? '+' : ''}${f(r.g)}</td><td style="${td}">${f(r.x)}</td></tr>`).join('')}</table>` : '<div style="color:#4f6781;margin-top:6px">還沒有足夠資料（每張地圖至少要掛滿 10 分鐘才會列出來）</div>') +
@@ -1720,8 +1720,8 @@ const CORE_VERSION = '2.58.0';
         if (have.length < 3) h += '<div class="pc-mu" style="margin-top:4px">資料還不夠（每個時段至少要累積 30 分鐘）</div>';
         else { const mx = Math.max(1, ...have.map(Math.abs)), bw = (W - L - R) / 24, y0 = have.some(v => v < 0) ? T + (HH - T - B) / 2 : HH - B, sc = (have.some(v => v < 0) ? (HH - T - B) / 2 : HH - T - B) / mx, best = rate.indexOf(Math.max(...have)), worst = rate.indexOf(Math.min(...have));
           h += `<div class="pc-mu" style="margin-top:4px">一隻角色在這個小時平均淨賺多少天幣。最好 <b style="color:#05ffa1">${best} 點（${fN(rate[best])}／時）</b>，最差 <b style="color:#ff5c8a">${worst} 點（${fN(rate[worst])}／時）</b></div><svg viewBox="0 0 ${W} ${HH}" class="pc-svg"><line x1="${L}" x2="${W - R}" y1="${y0}" y2="${y0}" class="gl"/><text x="${L - 4}" y="${T + 8}" text-anchor="end" class="ax">${fN(mx)}</text>${rate.map((v, n) => (v == null ? '' : `<rect x="${L + bw * n + 2}" y="${v >= 0 ? y0 - Math.abs(v) * sc : y0}" width="${bw - 4}" height="${Math.max(1, Math.abs(v) * sc)}" fill="${n === best ? '#05ffa1' : n === worst ? '#ff2a6d' : '#00f0ff'}"><title>${n} 點：${fN(v)}／時</title></rect>`) + (n % 2 ? '' : `<text x="${L + bw * (n + .5)}" y="${HH - 6}" text-anchor="middle" class="ax">${n}</text>`)).join('')}</svg>`; }
-        const rows = Object.keys(M).filter(z => M[z].ms >= 30 * 60000).map(z => ({ z, h: M[z].ms / 3600e3, g: M[z].gold / (M[z].ms / 3600e3), x: M[z].exp / (M[z].ms / 3600e3), who: M[z].who })).sort((a, b) => (ZONE_LV[a.z] ?? 999) - (ZONE_LV[b.z] ?? 999) || Math.abs(ZONE_AC[a.z] ?? 0) - Math.abs(ZONE_AC[b.z] ?? 0)); const bestG = rows.length ? Math.max(...rows.map(r => r.g)) : 0;
-        h += `<div style="margin-top:16px">${Hd('🗺 地圖效益實測（5 組合併，最近 7 天）')}</div>` + (rows.length ? `<table class="pc-tb"><tr><td>地圖（等級小→大）</td><td class="r">怪 Lv／防禦</td><td class="r">累計小時</td><td class="r">天幣／時</td><td class="r">經驗／時</td><td>誰掛過</td></tr>${rows.map(r => `<tr><td>${r.g === bestG && rows.length > 1 ? '★ ' : ''}${esc(r.z)}</td><td class="r pc-mu">${ZONE_LV[r.z] ?? '?'}／${ZONE_AC[r.z] ?? '?'}</td><td class="r">${r.h.toFixed(1)}</td><td class="r" style="color:${r.g >= 0 ? '#05ffa1' : '#ff5c8a'}">${r.g >= 0 ? '+' : ''}${fN(r.g)}</td><td class="r">${fN(r.x)}</td><td class="pc-mu">${esc(r.who.join('、'))}</td></tr>`).join('')}</table>` : '<div class="pc-mu" style="margin-top:4px">每張地圖至少要累積 30 分鐘才會列出來</div>') + '<div class="pc-mu" style="margin-top:4px">每一格都是「一隻角色掛一小時」的平均，已經扣掉補給和傳送費。想測新地圖：到角色卡「排程・升級換圖・找最賺地圖」按「🔍 自動找最賺地圖」，它會每張各掛 2 小時再回報，數字也會進這張表。</div>';
+        const rows = Object.keys(M).filter(z => M[z].ms >= 30 * 60000).map(z => ({ z, h: M[z].ms / 3600e3, g: M[z].gold / (M[z].ms / 3600e3), x: M[z].exp / (M[z].ms / 3600e3), who: M[z].who })).sort((a, b) => Math.abs(ZONE_AC[a.z] ?? 99) - Math.abs(ZONE_AC[b.z] ?? 99) || (ZONE_LV[a.z] ?? 999) - (ZONE_LV[b.z] ?? 999)); const bestG = rows.length ? Math.max(...rows.map(r => r.g)) : 0;
+        h += `<div style="margin-top:16px">${Hd('🗺 地圖效益實測（5 組合併，最近 7 天）')}</div>` + (rows.length ? `<table class="pc-tb"><tr><td>地圖（建議防禦小→大）</td><td class="r">防禦／怪 Lv</td><td class="r">累計小時</td><td class="r">天幣／時</td><td class="r">經驗／時</td><td>誰掛過</td></tr>${rows.map(r => `<tr><td>${r.g === bestG && rows.length > 1 ? '★ ' : ''}${esc(r.z)}</td><td class="r pc-mu">${ZONE_AC[r.z] ?? '?'}／${ZONE_LV[r.z] ?? '?'}</td><td class="r">${r.h.toFixed(1)}</td><td class="r" style="color:${r.g >= 0 ? '#05ffa1' : '#ff5c8a'}">${r.g >= 0 ? '+' : ''}${fN(r.g)}</td><td class="r">${fN(r.x)}</td><td class="pc-mu">${esc(r.who.join('、'))}</td></tr>`).join('')}</table>` : '<div class="pc-mu" style="margin-top:4px">每張地圖至少要累積 30 分鐘才會列出來</div>') + '<div class="pc-mu" style="margin-top:4px">每一格都是「一隻角色掛一小時」的平均，已經扣掉補給和傳送費。想測新地圖：到角色卡「排程・升級換圖・找最賺地圖」按「🔍 自動找最賺地圖」，它會每張各掛 2 小時再回報，數字也會進這張表。</div>';
       }
       {   // 寵物總表
         const dk = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })(); let rows = '';
@@ -1798,7 +1798,7 @@ const CORE_VERSION = '2.58.0';
     box.querySelector('#pcLogSlot').onchange = paintLog; box.querySelector('#pcLogImp').onchange = paintLog; _si(paintLog, 15000); paintLog();
     const tm = _si(paint, 2000); paint();
     box.querySelector('#pcX').onclick = () => box.remove();
-    box.querySelector('#pcAllMap').innerHTML += MAPS.map(n => `<option value="${n}">${n}（怪 Lv.${ZONE_LV[n]}／建議防禦 ${ZONE_AC[n]}）</option>`).join('');
+    box.querySelector('#pcAllMap').innerHTML += MAPS.map(n => `<option value="${n}">防 ${ZONE_AC[n]}｜Lv.${ZONE_LV[n]}　${n}</option>`).join('');
     box.querySelector('#pcAllGo').onclick = () => { const m = box.querySelector('#pcAllMap').value; if (!m) return; for (let i = 1; i <= SLOTS; i++) { sendCmd(i, { t: Date.now(), map: m }); GM_setValue('home' + i, m); } paint(); };
     box.querySelector('#pcAllWh').onclick = e => { const b = e.currentTarget; if (!Object.values(GM_getValue('whRule', {}) || {}).includes('put')) { alert('還沒有勾任何要存倉的東西。先到角色卡的「🎒 背包」把要存的打勾。'); return; } if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再按一次：5 組都回村存倉'; _st(() => { delete b.dataset.sure; b.textContent = '📦 全部存倉'; }, 5000); return; } delete b.dataset.sure; b.textContent = '📦 全部存倉'; for (let i = 1; i <= SLOTS; i++) sendCmd(i, { t: Date.now(), type: 'wh' }); paint(); };
     box.querySelector('#pcAllTown').onclick = e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再按一次：5 組都回村停住'; _st(() => { delete b.dataset.sure; b.textContent = '🏠 全部回村'; }, 5000); return; } delete b.dataset.sure; b.textContent = '🏠 全部回村'; for (let i = 1; i <= SLOTS; i++) sendCmd(i, { t: Date.now(), type: 'town' }); paint(); };

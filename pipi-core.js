@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.65.6';
+const CORE_VERSION = '2.65.7';
 (function () {
   'use strict';
 
@@ -472,7 +472,8 @@ const CORE_VERSION = '2.65.6';
   let ST = GM_getValue(SKEY, null) || S0();
   let stDirty = false, dayAcc = { mg: 0, sp: 0, sl: 0, of: 0 };
   const num = t => +String(t || '').replace(/[,\s]/g, '').replace('−', '-') || 0;
-  function ev(type, name, n) { ST.ev.push([Date.now(), type, name, n]); stDirty = true;
+  const BADLOOT = /種物品|戰利品|^[\s\d]|^共/;
+  function ev(type, name, n) { if (type === 'loot' && BADLOOT.test(String(name))) return; ST.ev.push([Date.now(), type, name, n]); stDirty = true;
     if (type === 'gold') dayAcc.mg += +n || 0; else if (type === 'spend') dayAcc.sp += +n || 0; else if (type === 'sell') dayAcc.sl += +n || 0; else if (type === 'netgold') dayAcc.of += +n || 0;
     if (type === 'death' && slot !== '?') { try { const d = new Date(), dk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), D = GM_getValue('day' + slot, {}) || {}; if (D[dk]) { D[dk].d = (D[dk].d || 0) + 1; GM_setValue('day' + slot, D); } } catch (e) {} } }
   setInterval(() => {
@@ -602,7 +603,7 @@ const CORE_VERSION = '2.65.6';
   function sumUp(slotN, since) {
     const st = String(slotN) === slot ? ST : (GM_getValue('stats' + slotN, null) || S0());
     const E = st.ev.filter(e => e[0] >= since), sm = st.samples.filter(e => e[0] >= since);
-    const agg = (type) => { const o = {}; E.filter(e => e[1] === type).forEach(e => o[e[2]] = (o[e[2]] || 0) + e[3]); return o; };
+    const agg = (type) => { const o = {}; E.filter(e => e[1] === type && !(type === 'loot' && BADLOOT.test(String(e[2])))).forEach(e => o[e[2]] = (o[e[2]] || 0) + e[3]); return o; };
     const tot = (type) => E.filter(e => e[1] === type).reduce((a, e) => a + e[3], 0);
     return { name: DEFAULTS[slotN - 1][1], first: sm[0], last: sm[sm.length - 1], expOn: Math.round(E.filter(e => e[1] === 'exp' && e[2] === '線上').reduce((a, e) => a + e[3], 0)),
       expOff: tot('exp') - Math.round(E.filter(e => e[1] === 'exp' && e[2] === '線上').reduce((a, e) => a + e[3], 0)),
@@ -1662,6 +1663,7 @@ const CORE_VERSION = '2.65.6';
         c.querySelector('[data-feed]').innerHTML = (st && st.feed || []).slice().reverse().map(f => `<div style="color:${f[1] === '掉落' ? '#fcee0a' : '#a9c4d8'}"><span style="color:#4f6781">${f[0]}</span> ${f[1] === '掉落' ? '🎁' : '⚔'} ${esc(f[2])}</div>`).join('') || '<span style="color:#4f6781">（還沒有戰鬥／掉落訊息）</span>';
       }
     };
+    let lootC = localStorage.getItem('pipiLootC') || '全部', lootS = localStorage.getItem('pipiLootS') || 'many';
     let earnH = 24, whQ = '', whS = localStorage.getItem('pipiWhS') || 'many', whC = localStorage.getItem('pipiWhC') || '全部';
     const MATS = new Set(CRAFTS.flatMap(r => r[5].map(m => m[0])));
     const paintEarn = () => {
@@ -1711,7 +1713,7 @@ const CORE_VERSION = '2.65.6';
           if (!M) return head + '<div style="color:#4f6781;font-size:12px">每 6 小時會自動讀一次（只看不買賣）。</div>';
           const npc = {}; for (let i = 1; i <= SLOTS; i++) ((GM_getValue('stats' + i, null) || {}).ev || []).forEach(e => { if (e[1] === 'sell') { const r = npc[e[2]] || (npc[e[2]] = [0, 0]); r[0] += e[4] || 1; r[1] += e[3]; } });
           const have = {}; for (let i = 1; i <= SLOTS; i++) { const w = GM_getValue('whInv' + i, null); if (w && w.items) for (const k in w.items) have[k] = (have[k] || 0) + num(w.items[k]); }
-          const from0 = GM_getValue('lootFrom', 0) || 0, drop = {}; for (let i = 1; i <= SLOTS; i++) ((GM_getValue('stats' + i, null) || {}).ev || []).forEach(e => { if (e[1] === 'loot' && e[0] >= Math.max(since, from0)) drop[e[2]] = (drop[e[2]] || 0) + e[3]; });
+          const from0 = GM_getValue('lootFrom', 0) || 0, drop = {}; for (let i = 1; i <= SLOTS; i++) ((GM_getValue('stats' + i, null) || {}).ev || []).forEach(e => { if (e[1] === 'loot' && !BADLOOT.test(String(e[2])) && e[0] >= Math.max(since, from0)) drop[e[2]] = (drop[e[2]] || 0) + e[3]; });
           const names = [...new Set(Object.keys(drop).concat(Object.keys(have)))].filter(n => M.buy[n] || M.sell[n]);
           const rows = names.map(n => { const b = M.buy[n], s = M.sell[n], np = npc[n] ? npc[n][1] / npc[n][0] : null, bn = b ? b[0] * 0.9 : null, sn = s ? s[0] * 0.9 : null, best = Math.max(bn || 0, np || 0, sn || 0), cnt = (drop[n] || 0) + (have[n] || 0);
             return { n, b, s, np, bn, sn, cnt, drop: drop[n] || 0, have: have[n] || 0, val: best * cnt, ex: Math.max(bn || 0, sn || 0) > (np || 0) * 1.2 }; }).sort((a, b) => b.val - a.val || b.cnt - a.cnt);
@@ -1723,9 +1725,13 @@ const CORE_VERSION = '2.65.6';
         (() => {   // 戰利品：這段期間合計＋每天一筆；「清除」只是從現在重新算起（lootFrom），不動各視窗的原始資料
           const from0 = GM_getValue('lootFrom', 0) || 0;
           const range = (fromT, toT) => { const all = {}, per = []; let gold = 0;
-            for (let i = 1; i <= SLOTS; i++) { const ev = ((GM_getValue('stats' + i, null) || {}).ev || []).filter(e => e[0] >= Math.max(fromT, from0) && e[0] < toT); const lo = {}; let g = 0; ev.forEach(e => { if (e[1] === 'loot') lo[e[2]] = (lo[e[2]] || 0) + e[3]; else if (e[1] === 'gold') g += e[3]; }); gold += g; const ks = Object.keys(lo).sort((x, y) => lo[y] - lo[x]); ks.forEach(k => all[k] = (all[k] || 0) + lo[k]); per.push(`<div style="margin-top:3px"><b style="color:#a9c4d8">${esc(DEFAULTS[i - 1][1])}</b>　金幣 <b style="color:#05ffa1">${f(g)}</b>${ks.length ? '　' + ks.map(k => `${esc(k)}×${f(lo[k])}`).join('、') : ''}</div>`); }
+            for (let i = 1; i <= SLOTS; i++) { const ev = ((GM_getValue('stats' + i, null) || {}).ev || []).filter(e => e[0] >= Math.max(fromT, from0) && e[0] < toT); const lo = {}; let g = 0; ev.forEach(e => { if (e[1] === 'loot' && !BADLOOT.test(String(e[2]))) lo[e[2]] = (lo[e[2]] || 0) + e[3]; else if (e[1] === 'gold') g += e[3]; }); gold += g; const ks = Object.keys(lo).sort((x, y) => lo[y] - lo[x]); ks.forEach(k => all[k] = (all[k] || 0) + lo[k]); per.push(`<div style="margin-top:3px"><b style="color:#a9c4d8">${esc(DEFAULTS[i - 1][1])}</b>　金幣 <b style="color:#05ffa1">${f(g)}</b>${ks.length ? '　' + ks.map(k => `${esc(k)}×${f(lo[k])}`).join('、') : ''}</div>`); }
             return { all, gold, per, ak: Object.keys(all).sort((x, y) => all[y] - all[x]) }; };
-          const items = r => r.ak.length ? `<div style="columns:3 150px;margin-top:4px">${r.ak.map(k => `<div>${esc(k)} <b style="color:#05ffa1">×${f(r.all[k])}</b></div>`).join('')}</div>` : '<div style="color:#4f6781">沒有記到物品</div>';
+          const items = r => { if (!r.ak.length) return '<div style="color:#4f6781">沒有記到物品</div>';
+            const M = GM_getValue('market', null), val = k => { const b = M && M.buy[k], sl = M && M.sell[k]; return Math.max(b ? b[0] * 0.9 : 0, sl ? sl[0] * 0.9 : 0); };
+            const LS = { many: ['數量多→少', (a, b) => r.all[b] - r.all[a]], val: ['估價高→低', (a, b) => val(b) * r.all[b] - val(a) * r.all[a]], name: ['名稱', (a, b) => a.localeCompare(b, 'zh-Hant')] };
+            let ks = r.ak.filter(k => !BADLOOT.test(k)); if (lootC === '製作材料') ks = ks.filter(k => MATS.has(k)); else if (lootC === '其他') ks = ks.filter(k => !MATS.has(k)); ks.sort((LS[lootS] || LS.many)[1]);
+            return `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${['全部', '製作材料', '其他'].map(c => `<button class="pb sm ${c === lootC ? 'pri' : ''}" data-lootc="${c}">${c}</button>`).join('')}<select id="pcLootS" class="pc-sel" style="max-width:130px;min-height:30px">${Object.entries(LS).map(([k, v]) => `<option value="${k}" ${k === lootS ? 'selected' : ''}>${v[0]}</option>`).join('')}</select><span style="font-size:12px;color:#6f8aa6">點物品看行情和用途</span></div><div style="columns:3 150px;margin-top:4px">${ks.map(k => `<div data-lootk="${esc(k)}" style="cursor:pointer">${esc(k)} <b style="color:#05ffa1">×${f(r.all[k])}</b>${val(k) ? `<span style="color:#6f8aa6;font-size:11px"> ≈${f(val(k) * r.all[k])}</span>` : ''}</div>`).join('')}</div>`; };
           const now = Date.now(), R = range(since, now + 1), wk = '日一二三四五六', days = [];
           for (let d = 0; d < 7; d++) { const st = new Date(); st.setHours(0, 0, 0, 0); st.setDate(st.getDate() - d); const t0 = st.getTime(), r = range(t0, t0 + 864e5); if (!r.gold && !r.ak.length) continue;
             days.push(`<details style="margin-top:4px;border-top:1px solid #101a2e;padding-top:4px"><summary style="cursor:pointer"><b>${st.getMonth() + 1}/${st.getDate()}（${wk[st.getDay()]}）${d === 0 ? ' 今天' : ''}</b>　金幣 <b style="color:#05ffa1">${f(r.gold)}</b>　物品 ${r.ak.length} 種 ${f(r.ak.reduce((x, k) => x + r.all[k], 0))} 個</summary>${items(r)}<div style="margin-top:4px;color:#6f8aa6">各角色：</div>${r.per.join('')}</details>`); }
@@ -1747,6 +1753,10 @@ const CORE_VERSION = '2.65.6';
         })() +
         '<div style="color:#4f6781;font-size:12px;margin-top:4px">天幣＝實際餘額變化（已扣掉自動補給、傳送費）；經驗＝畫面飄出的 +EXP 加總。只計算遊戲視窗開著的時間。</div>';
       box.querySelectorAll('[data-eh]').forEach(b => b.onclick = () => { earnH = +b.dataset.eh; paintEarn(); });
+      box.querySelectorAll('[data-lootc]').forEach(b => b.onclick = () => { lootC = b.dataset.lootc; localStorage.setItem('pipiLootC', lootC); paintEarn(); });
+      { const ls = box.querySelector('#pcLootS'); if (ls) ls.onchange = e => { lootS = e.target.value; localStorage.setItem('pipiLootS', lootS); paintEarn(); }; }
+      box.querySelectorAll('[data-lootk]').forEach(d => d.onclick = () => { const n = d.dataset.lootk, M = GM_getValue('market', null), b = M && M.buy[n], sl = M && M.sell[n], use = [...new Set(CRAFTS.filter(r => r[5].some(m => m[0] === n)).map(r => r[2]))];
+        toast(`${n}｜${b ? '有人收購 ' + f(b[0]) + '（實拿 ' + f(b[0] * 0.9) + '）' : '沒人收購'}｜${sl ? '別人賣 ' + f(sl[0]) : '沒人在賣'}｜${use.length ? '可以做：' + use.slice(0, 6).join('、') + (use.length > 6 ? '…' : '') : '配方用不到'}`); });
       { const q = box.querySelector('#pcMktQ'); if (q) q.onclick = () => { GM_setValue('mktq', Date.now()); toast('已送出：1～2 分鐘內會由一隻角色去讀交易所（只看不買賣）'); _st(paintEarn, 300); };
         box.querySelectorAll('[data-supon]').forEach(b => b.onclick = () => { GM_setValue('supOn' + b.dataset.supon, Date.now()); toast('已送出：重新打開這一組的原地自動補給'); });
         const pa = box.querySelector('#pcPotAuto'); if (pa) pa.onchange = e => { GM_setValue('potAuto', e.target.checked); toast(e.target.checked ? '自動調整補給量：開' : '自動調整補給量：關（照固定值）'); }; }

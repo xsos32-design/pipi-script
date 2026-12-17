@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.65.0';
+const CORE_VERSION = '2.65.1';
 (function () {
   'use strict';
 
@@ -1660,7 +1660,8 @@ const CORE_VERSION = '2.65.0';
         c.querySelector('[data-feed]').innerHTML = (st && st.feed || []).slice().reverse().map(f => `<div style="color:${f[1] === '掉落' ? '#fcee0a' : '#a9c4d8'}"><span style="color:#4f6781">${f[0]}</span> ${f[1] === '掉落' ? '🎁' : '⚔'} ${esc(f[2])}</div>`).join('') || '<span style="color:#4f6781">（還沒有戰鬥／掉落訊息）</span>';
       }
     };
-    let earnH = 24;
+    let earnH = 24, whQ = '', whS = localStorage.getItem('pipiWhS') || 'many', whC = localStorage.getItem('pipiWhC') || '全部';
+    const MATS = new Set(CRAFTS.flatMap(r => r[5].map(m => m[0])));
     const paintEarn = () => {
       if (!box.isConnected) return;
       const since = Date.now() - earnH * 3600e3, rows = [], f = n => Math.round(n).toLocaleString();
@@ -1670,11 +1671,18 @@ const CORE_VERSION = '2.65.0';
           const a = sm[0], b = sm[sm.length - 1], hrs = (b[0] - a[0]) / 3600e3, gain = (b[1] - a[1]) * 100 + (b[2] - a[2]); if (hrs < 0.15 || gain <= 0) continue;
           const rate = gain / hrs, left = (100 - b[2]) / rate; box._eta[i] = `每小時 +${rate.toFixed(2)}% 經驗，照這個速度約 ${left < 1 ? Math.round(left * 60) + ' 分鐘' : left.toFixed(1) + ' 小時'}後升 Lv.${b[1] + 1}（推估）`; }
       }
-      {   // 共用倉庫
-        const el = box.querySelector('#pcWh'); let h = '<b style="color:#fcee0a;font-size:15px">🏦 倉庫（每個帳號各自一個，不互通）</b>';
-        for (let i = 1; i <= SLOTS; i++) { const wi = GM_getValue('whInv' + i, null), ks = wi && wi.items ? Object.keys(wi.items).sort((x, y) => wi.items[y] - wi.items[x]) : [];
-          h += `<details style="margin-top:8px;border-top:1px solid #1b3554;padding-top:6px" ${ks.length ? 'open' : ''}><summary style="cursor:pointer"><b>${esc(DEFAULTS[i - 1][1])}</b>　${ks.length ? `${ks.length} 種　<span style="color:#6f8aa6;font-size:12px">${new Date(wi.t).toLocaleString()} 存倉時看到的</span>` : '<span style="color:#6f8aa6">還沒有資料（下次存倉後顯示）</span>'}</summary>${ks.length ? `<div style="columns:3 150px;margin-top:6px">${ks.map(k => `<div>${esc(k)} <b style="color:#05ffa1">×${f(wi.items[k])}</b></div>`).join('')}</div>` : ''}</details>`; }
-        el.innerHTML = h + '<div style="color:#6f8aa6;font-size:12px;margin-top:8px">領出每種 30 天幣。</div>';
+      whb: {   // 共用倉庫
+        const el = box.querySelector('#pcWh'); if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) break whb;
+        const WS = { many: ['數量多→少', (a, b, it) => it[b] - it[a]], few: ['數量少→多', (a, b, it) => it[a] - it[b]], name: ['名稱', (a, b) => a.localeCompare(b, 'zh-Hant')] };
+        let h = `<b style="color:#fcee0a;font-size:15px">🏦 倉庫（每個帳號各自一個，不互通）</b><div style="display:flex;gap:4px;flex-wrap:wrap;margin:6px 0">${['全部', '製作材料', '其他'].map(c => `<button class="pb sm ${c === whC ? 'pri' : ''}" data-whc="${c}">${c}</button>`).join('')}<input id="pcWhQ" class="pc-in" placeholder="搜尋物品" value="${esc(whQ)}" style="max-width:140px;min-height:30px"><select id="pcWhS" class="pc-sel" style="max-width:130px;min-height:30px">${Object.entries(WS).map(([k, v]) => `<option value="${k}" ${k === whS ? 'selected' : ''}>${v[0]}</option>`).join('')}</select><button class="pb sm" id="pcWhR">🔄 5 隻都重讀倉庫</button></div>`;
+        for (let i = 1; i <= SLOTS; i++) { const wi = GM_getValue('whInv' + i, null), ks = wi && wi.items ? Object.keys(wi.items).filter(k => (!whQ || k.includes(whQ)) && (whC === '全部' || (whC === '製作材料') === MATS.has(k))).sort((x, y) => WS[whS][1](x, y, wi.items)) : [];
+          h += `<details style="margin-top:8px;border-top:1px solid #1b3554;padding-top:6px" ${ks.length ? 'open' : ''}><summary style="cursor:pointer"><b>${esc(DEFAULTS[i - 1][1])}</b>　${ks.length ? `${ks.length} 種　<span style="color:#6f8aa6;font-size:12px">${new Date(wi.t).toLocaleString('zh-TW')} 讀取</span>` : '<span style="color:#6f8aa6">還沒有資料（按上面「5 隻都重讀倉庫」）</span>'}</summary>${ks.length ? `<div style="columns:3 150px;margin-top:6px">${ks.map(k => `<div data-whi="${esc(k)}" style="cursor:pointer">${esc(k)}${MATS.has(k) ? '<span style="color:#00f0ff;font-size:11px"> 材</span>' : ''} <b style="color:#05ffa1">×${f(wi.items[k])}</b></div>`).join('')}</div>` : ''}</details>`; }
+        el.innerHTML = h + '<div style="color:#6f8aa6;font-size:12px;margin-top:8px">領出每種 30 天幣。點物品名稱可以看哪些配方用得到。</div>';
+        el.querySelectorAll('[data-whc]').forEach(b => b.onclick = () => { whC = b.dataset.whc; localStorage.setItem('pipiWhC', whC); paintEarn(); });
+        el.querySelector('#pcWhQ').oninput = e => { whQ = e.target.value.trim(); clearTimeout(el._t); el._t = _st(() => { e.target.blur(); paintEarn(); const n = el.querySelector('#pcWhQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 500); };
+        el.querySelector('#pcWhS').onchange = e => { whS = e.target.value; localStorage.setItem('pipiWhS', whS); e.target.blur(); paintEarn(); };
+        el.querySelector('#pcWhR').onclick = () => { for (let i = 1; i <= SLOTS; i++) GM_setValue('whReadq' + i, Date.now()); toast('已送出：5 隻會回村讀倉庫（約 1 分鐘）再回去掛機'); };
+        el.querySelectorAll('[data-whi]').forEach(d => d.onclick = () => { const n = d.dataset.whi, use = CRAFTS.filter(r => r[5].some(m => m[0] === n)).map(r => `${r[2]}（${r[1]}，每批 ${r[5].find(m => m[0] === n)[1]}）`); toast(use.length ? `${n} 可以拿去做：` + use.slice(0, 8).join('、') + (use.length > 8 ? '…' : '') : `${n}：目前的配方都用不到`); });
       }
       for (let i = 1; i <= SLOTS; i++) { const e = earnBy(i, since); for (const z in e) if (e[z].ms >= 10 * 60000) rows.push({ i, z, h: e[z].ms / 3600e3, g: e[z].gold / (e[z].ms / 3600e3), x: e[z].exp / (e[z].ms / 3600e3) }); }
       rows.sort((a, b) => a.i - b.i || Math.abs(ZONE_AC[a.z] ?? 99) - Math.abs(ZONE_AC[b.z] ?? 99) || (ZONE_LV[a.z] ?? 999) - (ZONE_LV[b.z] ?? 999));   // 角色 1→5，同一隻的地圖照建議防禦小→大（村莊排最後）
@@ -1915,7 +1923,7 @@ const CORE_VERSION = '2.65.0';
     };
     box.querySelector('#pcLogSlot').onchange = paintLog; box.querySelector('#pcLogImp').onchange = paintLog; _si(() => { if (!document.hidden) paintLog(); }, 15000); paintLog();
     { // 🛠 批次製作
-      const f = n => Math.round(+n || 0).toLocaleString(), el = box.querySelector('#pcCraft'); let who = +(localStorage.getItem('pipiCrWho') || 1), pickI = -1, qty = 1, flt = '', sure = 0;
+      const f = n => Math.round(+n || 0).toLocaleString(), el = box.querySelector('#pcCraft'); let who = +(localStorage.getItem('pipiCrWho') || 1), pickI = -1, qty = 1, flt = '', sure = 0, ccat = localStorage.getItem('pipiCrCat') || '全部', csrt = localStorage.getItem('pipiCrSrt') || 'can';
       const clsOf = i => (((GM_getValue('st' + i, null) || {}).lv || '').match(/Lv\.\d+\s*(\S+)/) || [])[1] || '';
       const ago = t => !t ? '沒讀過' : Date.now() - t < 3600e3 ? Math.round((Date.now() - t) / 60000) + ' 分鐘前' : Math.round((Date.now() - t) / 3600e3) + ' 小時前';
       const data = () => { const b = GM_getValue('bag' + who, null), w = GM_getValue('whInv' + who, null), bag = {}, wh = {}; if (b && b.items) for (const k in b.items) bag[k] = num(b.items[k]); if (w && w.items) for (const k in w.items) wh[k] = num(w.items[k]);
@@ -1923,10 +1931,12 @@ const CORE_VERSION = '2.65.0';
       const paintCraft = () => {
         if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
         const D = data(), J = GM_getValue('craftq' + who, null), list = CRAFTS.map((r, k) => ({ r, k })).filter(x => (D.elf || x.r[0] !== '妖精森林') && (!flt || x.r[2].includes(flt) || x.r[1].includes(flt)));
-        const rows = list.map(x => ({ ...x, n: craftMax(x.r, D.bag, D.wh, D.elf, D.money), nb: craftMax(x.r, D.bag, {}, D.elf, D.money) })).sort((a, c) => (c.n > 0) - (a.n > 0) || a.r[0].localeCompare(c.r[0]) || a.r[1].localeCompare(c.r[1]) || a.r[2].localeCompare(c.r[2], 'zh-Hant'));
+        const catR = r => r[4] || '其他', CS = { can: ['能做的在前', (a, c) => (c.n > 0) - (a.n > 0) || a.r[0].localeCompare(c.r[0]) || a.r[1].localeCompare(c.r[1]) || a.r[2].localeCompare(c.r[2], 'zh-Hant')], most: ['可做批數多→少', (a, c) => c.n - a.n], name: ['名稱', (a, c) => a.r[2].localeCompare(c.r[2], 'zh-Hant')], npc: ['NPC', (a, c) => a.r[1].localeCompare(c.r[1]) || a.r[2].localeCompare(c.r[2], 'zh-Hant')], gold: ['製作費低→高', (a, c) => (a.r[6] || 0) - (c.r[6] || 0)] };
+        const all = list.map(x => ({ ...x, n: craftMax(x.r, D.bag, D.wh, D.elf, D.money), nb: craftMax(x.r, D.bag, {}, D.elf, D.money) })), cats = ['全部', '可以做的', ...new Set(all.map(x => catR(x.r)))];
+        const rows = all.filter(x => ccat === '全部' || (ccat === '可以做的' ? x.n > 0 : catR(x.r) === ccat)).sort(CS[csrt] ? CS[csrt][1] : CS.can[1]);
         let h = `<b style="color:#fcee0a;font-size:15px">🛠 批次製作</b><div style="font-size:12px;color:var(--mu);margin:4px 0">選角色 → 點物品 → 填數量 → 開始。背包先用、不夠的從倉庫領（每種 30 天幣），中間材料缺多少會先做多少，做完自動回去掛機。</div>
           <div class="pc-row" style="gap:6px;flex-wrap:wrap"><select id="pcCrWho" class="pc-sel" style="max-width:180px">${[1, 2, 3, 4, 5].map(i => `<option value="${i}" ${i === who ? 'selected' : ''}>${esc(DEFAULTS[i - 1][1].replace(/^大嶼山/, ''))}（${esc(DEFAULTS[i - 1][0])}・${esc(clsOf(i) || '?')}）</option>`).join('')}</select><input id="pcCrF" class="pc-in" placeholder="搜尋物品或 NPC" value="${esc(flt)}" style="max-width:150px"><button class="pb sm" id="pcCrBag">🔄 重讀背包＋倉庫</button><button class="pb sm" id="pcCrAll">5 隻都重讀</button></div>
-          <div style="font-size:12px;color:#6f8aa6;margin-top:4px">背包資料：${ago(D.b && D.b.t)}｜倉庫資料：${ago(D.w && D.w.t)}｜身上天幣 ${f(D.money)}${D.elf ? '' : '｜不是妖精，妖精森林的配方不列出'}</div>`;
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">${cats.map(c => `<button class="pb sm ${c === ccat ? 'pri' : ''}" data-ccat="${esc(c)}">${esc(c)}</button>`).join('')}<select id="pcCrS" class="pc-sel" style="max-width:150px;min-height:30px">${Object.entries(CS).map(([k, v]) => `<option value="${k}" ${k === csrt ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div><div style="font-size:12px;color:#6f8aa6;margin-top:4px">背包資料：${ago(D.b && D.b.t)}｜倉庫資料：${ago(D.w && D.w.t)}｜身上天幣 ${f(D.money)}${D.elf ? '' : '｜不是妖精，妖精森林的配方不列出'}</div>`;
         if (J && (J.st === 'run' || !J.st || Date.now() - (J.end || J.t) < 3 * 3600e3)) h += `<div class="pc-card" style="margin:6px 0;border-color:${J.st === 'fail' ? '#ff2a6d' : J.st === 'done' ? '#05ffa1' : '#fcee0a'}"><b>${J.st === 'run' ? '⏳ 製作中' : J.st === 'done' ? '✅ 完成' : J.st === 'fail' ? '⚠ 中止' : '⏳ 排隊中（約 5 秒內開始）'}：${esc(J.name)} ×${J.qty}</b>${(J.res || []).map(x => `<div style="font-size:12px">${esc(x)}</div>`).join('')}${!J.st ? '<button class="pb sm" id="pcCrCancel" style="margin-top:4px">取消</button>' : ''}</div>`;
         if (pickI >= 0) { const r = CRAFTS[pickI], mx = craftMax(r, D.bag, D.wh, D.elf, D.money), P = craftPlan(r, qty * r[3], D.bag, D.wh, D.elf), wf = Object.keys(P.take).length * 30;
           h += `<div class="pc-card" style="margin:8px 0;border-color:#00f0ff"><b style="color:#00f0ff">${esc(r[2])}</b>　<span style="color:#6f8aa6;font-size:12px">${esc(r[0])}・${esc(r[1])}・每批產出 ${r[3]}</span>
@@ -1939,6 +1949,8 @@ const CORE_VERSION = '2.65.0';
             <div class="pc-row" style="gap:6px;margin-top:8px"><button class="pb pri" id="pcCrGo" ${P.ok && !(J && (J.st === 'run' || (J && !J.st))) ? '' : 'disabled'}>${sure ? '再按一次：確定開始' : '▶ 開始製作'}</button><button class="pb sm" id="pcCrX">收起</button></div></div>`; }
         h += `<div style="max-height:420px;overflow:auto;margin-top:6px"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:#6f8aa6"><td style="padding:3px 6px">物品</td><td style="padding:3px 6px">NPC</td><td style="padding:3px 6px;text-align:right">可做（背包＋倉庫）</td></tr>${rows.map(x => `<tr data-cr="${x.k}" style="cursor:pointer;${x.k === pickI ? 'background:rgba(0,240,255,.12)' : ''}"><td style="padding:4px 6px;border-bottom:1px solid #101a2e">${esc(x.r[2])}${x.r[3] > 1 ? `<span style="color:#6f8aa6;font-size:11px"> ×${x.r[3]}/批</span>` : ''}</td><td style="padding:4px 6px;border-bottom:1px solid #101a2e;color:#6f8aa6;font-size:12px">${esc(x.r[1])}・${esc(x.r[0].replace('村', ''))}</td><td style="padding:4px 6px;border-bottom:1px solid #101a2e;text-align:right;color:${x.n ? '#05ffa1' : '#4f6781'}"><b>${f(x.n)}</b> 批${x.n !== x.nb ? `<span style="color:#6f8aa6;font-size:11px">（只用背包 ${f(x.nb)}）</span>` : ''}</td></tr>`).join('')}</table></div>`;
         el.innerHTML = h;
+        el.querySelectorAll('[data-ccat]').forEach(b => b.onclick = () => { ccat = b.dataset.ccat; localStorage.setItem('pipiCrCat', ccat); paintCraft(); });
+        el.querySelector('#pcCrS').onchange = e => { csrt = e.target.value; localStorage.setItem('pipiCrSrt', csrt); e.target.blur(); paintCraft(); };
         el.querySelector('#pcCrWho').onchange = e => { who = +e.target.value; localStorage.setItem('pipiCrWho', who); pickI = -1; paintCraft(); };
         el.querySelector('#pcCrF').oninput = e => { flt = e.target.value.trim(); clearTimeout(el._ft); el._ft = _st(() => { const p = e.target.selectionStart; paintCraft(); const n = el.querySelector('#pcCrF'); n.focus(); try { n.setSelectionRange(p, p); } catch (x) {} }, 400); };
         el.querySelector('#pcCrBag').onclick = () => { GM_setValue('whReadq' + who, Date.now()); toast('已送出：這一隻會回村讀倉庫和背包（約 1 分鐘），讀完自動回去掛機'); };

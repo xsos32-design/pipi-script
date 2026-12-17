@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.65.5';
+const CORE_VERSION = '2.65.6';
 (function () {
   'use strict';
 
@@ -1085,9 +1085,10 @@ const CORE_VERSION = '2.65.5';
       try {
         closePopups(); await cfgWait(400);
         const bb = [...document.querySelectorAll('button,a,div')].find(b => visible(b) && b.children.length < 4 && cfgTxt(b) === '背包'); if (bb) { bb.click(); await cfgWait(1400); }
+        try { await bagLoadAll(); } catch (e) {}
         const items = {}, eq = {}; let dbg = '';
         document.querySelectorAll('button.bag-tile').forEach(t => { const n = t.dataset.itemKey || t.title; if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1] || cfgTxt(t)) || 1; items[n] = (items[n] || 0) + c; if (/equip|worn|wearing|is-on|裝備中|使用中|已裝備/i.test(t.className + ' ' + (t.getAttribute('aria-label') || '') + ' ' + cfgTxt(t))) eq[n] = 1; if (/(^|\s)ON(\s|$)/.test(cfgTxt(t))) eq[n] = 1; if (!dbg && /^象牙塔/.test(n)) dbg = t.outerHTML.slice(0, 600); });
-        let C = {}; try { C = await bagCats(); } catch (e) {}
+        let C = {}; try { C = await bagCats(); } catch (e) {} try { await bagLoadAll(); } catch (e) {}
         const L = bagList(C);
         GM_setValue('bag' + slot, { t: Date.now(), items, eq, dbg, L, weight: hudWeight() });
         closePopups(); await cfgWait(400);
@@ -1505,7 +1506,7 @@ const CORE_VERSION = '2.65.5';
       const drawItems = () => { if (!m.isConnected) return; const bag = GM_getValue('bag' + i, null), T = GM_getValue('tips' + i, {}) || {}, R = GM_getValue('itemRes' + i, []) || [], pend = (GM_getValue('itemq' + i, []) || []).length;
         const sig = JSON.stringify([bag && bag.t, Object.keys(T).length, R[0] && R[0][0], openTip, sureU, pend, cat, srt]); if (sig === lastSig) return; lastSig = sig;
         const box2 = m.querySelector('[data-items]'); if (!bag || !bag.L) { box2.innerHTML = '<div style="color:#6f8aa6;font-size:13px">🧰 物品操作：按上面「🔄 重新讀取」後就會列出可以穿脫、使用的物品</div>'; return; }
-        const tipOf = x => T[x[0]] || T[x[1]], lvOf = x => { const tp = tipOf(x); return tp ? ((tp.tx.match(/等級限制[：:]\s*(\d+)/) || [])[1] || '') : ''; }, isEq = x => { const tp = tipOf(x); return x[4] || x[5] === '裝備' || (GM_getValue('itemCat', {}) || {})[x[1]] === '裝備' || (tp && /防禦|攻擊|可使用職業/.test(tp.tx)); };
+        const tipOf = x => T[x[0]] || T[x[1]], lvOf = x => { const tp = tipOf(x); return tp ? ((tp.tx.match(/等級限制[：:]\s*(\d+)/) || [])[1] || '') : ''; }, isEq = x => { const tp = tipOf(x); if (x[4]) return true; const kc = (x[5] && x[5] !== '其他') ? x[5] : (GM_getValue('itemCat', {}) || {})[x[1]]; if (kc) return kc === '裝備'; if (/^(魔法書|魔法水晶|精靈水晶|卷軸)|藥水$|卷軸$/.test(x[1])) return false; return !!(tp && /(^|\n)(防禦|攻擊力)[：:]/.test(tp.tx)); };
         const row = x => { const tp = tipOf(x), lv = lvOf(x), dl = tp && ((tp.tx.match(/剩餘期限[：:]\s*([^\n]+)/) || tp.tx.match(/[（(]剩\s*([^）)\n]+)[）)]/) || [])[1]);
           return `<div style="border-bottom:1px solid #101a2e;padding:4px 0"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:120px">${x[4] ? '<b style="color:#05ffa1">【穿著】</b>' : ''}${esc(x[2])}${x[3] > 1 ? ` <b style="color:#05ffa1">×${Number(x[3]).toLocaleString()}</b>` : ''}${lv ? `<span style="color:#fcee0a;font-size:12px">　Lv.${lv} 可用</span>` : ''}${dl ? `<span style="color:#ff5c8a;font-size:12px">　剩 ${esc(dl)}</span>` : ''}</span>
             <button class="pb sm" data-tip="${esc(x[0] || x[1])}">ℹ 詳細</button>${catOf(x) === '材料' && !x[4] ? '' : `<button class="pb sm ${sureU === (x[0] || x[1]) ? 'dan' : ''}" data-use="${esc(x[0] || x[1])}">${sureU === (x[0] || x[1]) ? '再按一次確定' : x[4] ? '脫下' : isEq(x) ? '穿上' : catOf(x) === '消耗' || tipOf(x) ? '使用' : '穿上／使用'}</button>`}</div>
@@ -2343,14 +2344,20 @@ const CORE_VERSION = '2.65.5';
     GM_setValue('craftq' + slot, J); GM_setValue('hold' + slot, 0);
     const q = GM_getValue('cfgq' + slot, []) || []; if (!q.some(c => c.bag)) { q.push({ bag: 1 }); GM_setValue('cfgq' + slot, q); }   // 做完重讀背包
   }
+  // 背包格子是捲動時才畫出來的（背景視窗尤其），讀之前先捲到底讓全部格子出現
+  async function bagLoadAll() {
+    const wait = ms => new Promise(r => _st(r, ms)), t0 = document.querySelector('button.bag-tile'); if (!t0) return;
+    let sc = t0.parentElement; while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement; if (!sc || sc === document.body) return;
+    let n = -1; for (let k = 0; k < 10; k++) { sc.scrollTop = sc.scrollHeight; sc.dispatchEvent(new Event('scroll')); await wait(350); const m = document.querySelectorAll('button.bag-tile').length; if (m === n && k > 1) break; n = m; }
+    sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll')); await wait(200); }
   // 背包分類：點遊戲背包的「裝備／消耗／材料」分頁，記下每格屬於哪一類，最後切回「全部」
   async function bagCats() {
     const wait = ms => new Promise(r => _st(r, ms)), C = {}; const t0 = document.querySelector('button.bag-tile'); if (!t0) return C;
     const tab = n => [...document.querySelectorAll('button.er-br-tab')].find(b => (b.innerText || '').trim() === n);
-    const sig = () => [...document.querySelectorAll('button.bag-tile')].map(t => t.dataset.inventoryId).join(','); let prev = sig();
+    const sig = () => [...document.querySelectorAll('button.bag-tile')].map(t => t.dataset.inventoryId).join(','); let prev = sig(); const all0 = document.querySelectorAll('button.bag-tile').length;
     for (const n of ['裝備', '消耗', '材料']) { const b = tab(n); if (!b) continue; b.click(); let cur = prev; for (let k = 0; k < 16; k++) { await wait(250); cur = sig(); if (cur !== prev) break; } await wait(300); cur = sig();
       if (cur === prev) continue; prev = cur; [...document.querySelectorAll('button.bag-tile')].forEach(t => { if (t.dataset.inventoryId && !C[t.dataset.inventoryId]) C[t.dataset.inventoryId] = n; }); }
-    const a = tab('全部'); if (a) { a.click(); await wait(800); }
+    const a = tab('全部'); if (a) { a.click(); for (let k = 0; k < 20; k++) { await wait(300); if (document.querySelectorAll('button.bag-tile').length >= all0) break; } await wait(300); }
     const M = GM_getValue('itemCat', {}) || {}; let add = 0; document.querySelectorAll('button.bag-tile').forEach(t => { const c = C[t.dataset.inventoryId], n = t.dataset.itemKey; if (c && n && M[n] !== c) { M[n] = c; add++; } }); if (add) GM_setValue('itemCat', M);   // 5 隻共用：物品名稱→分類
     return C; }
   const bagList = C => [...document.querySelectorAll('button.bag-tile')].map(t => [t.dataset.inventoryId || '', t.dataset.itemKey || '', t.title || t.dataset.itemKey || '', num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1, /ON/.test(cfgTxt(t)) ? 1 : 0, (C || {})[t.dataset.inventoryId] || (GM_getValue('itemCat', {}) || {})[t.dataset.itemKey] || '其他']).filter(x => x[1] && x[1] !== '天幣');
@@ -2363,6 +2370,7 @@ const CORE_VERSION = '2.65.5';
     try {
       const tile = (id, key) => [...document.querySelectorAll('button.bag-tile')].find(t => id && t.dataset.inventoryId === String(id)) || [...document.querySelectorAll('button.bag-tile')].find(t => t.dataset.itemKey === key);
       if (!document.querySelector('button.bag-tile')) { closePopups(); await wait(300); const bb = [...document.querySelectorAll('button,a,div')].find(b => visible(b) && b.children.length < 4 && cfgTxt(b) === '背包'); if (bb) { bb.click(); await wait(1400); } }
+      try { await bagLoadAll(); } catch (e) {}
       const T = GM_getValue('tips' + slot, {}) || {}, R = GM_getValue('itemRes' + slot, []) || [];
       const readTip = async t => { t.click(); await wait(650); const tp = document.getElementById('er-item-tooltip'); const tx = tp ? (tp.innerText || '').trim() : ''; if (tx) T[t.dataset.inventoryId || t.dataset.itemKey] = { t: Date.now(), tx: tx.slice(0, 800) }; return tx; };
       for (const c of q) {
@@ -2378,7 +2386,7 @@ const CORE_VERSION = '2.65.5';
           R.unshift([Date.now(), msg]); log('🎒 ' + msg);
         }
       }
-      GM_setValue('tips' + slot, T); GM_setValue('itemRes' + slot, R.slice(0, 20));
+      GM_setValue('tips' + slot, T); GM_setValue('itemRes' + slot, R.slice(0, 20)); try { await bagLoadAll(); } catch (e) {}
       const items = {}, eq = {}; document.querySelectorAll('button.bag-tile').forEach(t => { const n = t.dataset.itemKey || t.title; if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1; items[n] = (items[n] || 0) + c; if (/ON/.test(cfgTxt(t))) eq[n] = 1; });
       const C0 = {}; ((GM_getValue('bag' + slot, null) || {}).L || []).forEach(x => { if (x[5]) C0[x[0]] = x[5]; }); const L = bagList(C0);
       if (L.length) GM_setValue('bag' + slot, { t: Date.now(), items, eq, L, weight: hudWeight() });

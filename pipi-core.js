@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.63.1';
+const CORE_VERSION = '2.63.2';
 (function () {
   'use strict';
 
@@ -1592,7 +1592,7 @@ const CORE_VERSION = '2.63.1';
         const warn = [parseInt(st && st.food, 10) < 20 ? '飽食過低' : '', parseInt(st && st.weight, 10) >= 50 ? '負重過高' : ''].filter(Boolean).join('、');
         c.style.borderColor = !live || /待機|卡住/.test(state) || warn ? '#ff2a6d' : '';
         c.style.order = !live ? 0 : /待機|卡住/.test(state) ? 1 : warn || parseInt(st && st.weight, 10) >= 45 ? 2 : /✅/.test(state) ? 9 : 4;
-        c.querySelector('[data-top]').innerHTML = `<div class="pc-hd"><span class="pc-no">${i}</span><span class="pc-nm">${esc(st && st.name || DEFAULTS[i - 1][1])}</span><span class="pc-pill ${/✅/.test(state) ? 'ok' : ''}">${esc(state)}</span></div>` +
+        c.querySelector('[data-top]').innerHTML = `<div class="pc-hd"><span class="pc-no">${i}</span><span class="pc-nm">${esc(st && st.name || DEFAULTS[i - 1][1])}<span style="font-size:.7em;color:var(--mu);font-weight:400">（${esc(DEFAULTS[i - 1][0])}）</span></span><span class="pc-pill ${/✅/.test(state) ? 'ok' : ''}">${esc(state)}</span></div>` +
           `<div class="pc-meta">${esc(st && st.lv || '')}　📍 ${esc(st && st.zone || '？')}　${esc(st && st.exp || '')}</div>` + bar(st && st.hp, 'linear-gradient(90deg,#ff2a6d,#ff7a3d)') + bar(st && st.mp, 'linear-gradient(90deg,#0066ff,#00f0ff)') +
           `<div class="pc-st"><div><small>天幣</small>${esc(st && st.gold || '—')}</div><div><small>飽食</small>${esc(st && st.food || '—')}</div><div><small>負重</small>${esc(st && st.weight || '—')}</div><div><small>寵物</small>${esc(st && st.pets || '—')}</div></div>` + (warn ? `<div class="pc-warn">⚠ ${warn}（回血回魔停止）</div>` : parseInt(st && st.weight, 10) >= 45 ? '<div class="pc-warn" style="color:var(--ac)">⚠ 負重快到 50%，該整理背包了</div>' : '');
         { const pp = GM_getValue('pets' + i, null), et = (box._eta || {})[i];
@@ -1897,7 +1897,7 @@ const CORE_VERSION = '2.63.1';
         const D = data(), J = GM_getValue('craftq' + who, null), list = CRAFTS.map((r, k) => ({ r, k })).filter(x => (D.elf || x.r[0] !== '妖精森林') && (!flt || x.r[2].includes(flt) || x.r[1].includes(flt)));
         const rows = list.map(x => ({ ...x, n: craftMax(x.r, D.bag, D.wh, D.elf, D.money), nb: craftMax(x.r, D.bag, {}, D.elf, D.money) })).sort((a, c) => (c.n > 0) - (a.n > 0) || a.r[0].localeCompare(c.r[0]) || a.r[1].localeCompare(c.r[1]) || a.r[2].localeCompare(c.r[2], 'zh-Hant'));
         let h = `<b style="color:#fcee0a;font-size:15px">🛠 批次製作</b><div style="font-size:12px;color:var(--mu);margin:4px 0">選角色 → 點物品 → 填數量 → 開始。背包先用、不夠的從倉庫領（每種 30 天幣），中間材料缺多少會先做多少，做完自動回去掛機。</div>
-          <div class="pc-row" style="gap:6px;flex-wrap:wrap"><select id="pcCrWho" class="pc-sel" style="max-width:180px">${[1, 2, 3, 4, 5].map(i => `<option value="${i}" ${i === who ? 'selected' : ''}>${esc(DEFAULTS[i - 1][1].replace(/^大嶼山/, ''))}（${esc(clsOf(i) || '?')}）</option>`).join('')}</select><input id="pcCrF" class="pc-in" placeholder="搜尋物品或 NPC" value="${esc(flt)}" style="max-width:150px"><button class="pb sm" id="pcCrBag">🔄 重讀背包＋倉庫</button><button class="pb sm" id="pcCrAll">5 隻都重讀</button></div>
+          <div class="pc-row" style="gap:6px;flex-wrap:wrap"><select id="pcCrWho" class="pc-sel" style="max-width:180px">${[1, 2, 3, 4, 5].map(i => `<option value="${i}" ${i === who ? 'selected' : ''}>${esc(DEFAULTS[i - 1][1].replace(/^大嶼山/, ''))}（${esc(DEFAULTS[i - 1][0])}・${esc(clsOf(i) || '?')}）</option>`).join('')}</select><input id="pcCrF" class="pc-in" placeholder="搜尋物品或 NPC" value="${esc(flt)}" style="max-width:150px"><button class="pb sm" id="pcCrBag">🔄 重讀背包＋倉庫</button><button class="pb sm" id="pcCrAll">5 隻都重讀</button></div>
           <div style="font-size:12px;color:#6f8aa6;margin-top:4px">背包資料：${ago(D.b && D.b.t)}｜倉庫資料：${ago(D.w && D.w.t)}｜身上天幣 ${f(D.money)}${D.elf ? '' : '｜不是妖精，妖精森林的配方不列出'}</div>`;
         if (J && (J.st === 'run' || !J.st || Date.now() - (J.end || J.t) < 3 * 3600e3)) h += `<div class="pc-card" style="margin:6px 0;border-color:${J.st === 'fail' ? '#ff2a6d' : J.st === 'done' ? '#05ffa1' : '#fcee0a'}"><b>${J.st === 'run' ? '⏳ 製作中' : J.st === 'done' ? '✅ 完成' : J.st === 'fail' ? '⚠ 中止' : '⏳ 排隊中（約 5 秒內開始）'}：${esc(J.name)} ×${J.qty}</b>${(J.res || []).map(x => `<div style="font-size:12px">${esc(x)}</div>`).join('')}${!J.st ? '<button class="pb sm" id="pcCrCancel" style="margin-top:4px">取消</button>' : ''}</div>`;
         if (pickI >= 0) { const r = CRAFTS[pickI], mx = craftMax(r, D.bag, D.wh, D.elf, D.money), P = craftPlan(r, qty * r[3], D.bag, D.wh, D.elf), wf = Object.keys(P.take).length * 30;

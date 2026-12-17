@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.65.3';
+const CORE_VERSION = '2.65.4';
 (function () {
   'use strict';
 
@@ -1274,7 +1274,7 @@ const CORE_VERSION = '2.65.3';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 10000) return;   // 手機沒在看：10 秒才問一次，而且不上傳資料
@@ -1501,15 +1501,16 @@ const CORE_VERSION = '2.65.3';
       // 🧰 穿脫裝備・使用物品・看詳細
       let openTip = null, sureU = null, lastSig = '', cat = localStorage.getItem('pipiBagCat') || '全部', srt = localStorage.getItem('pipiBagSort') || 'def';
       const iq = o => { const q = GM_getValue('itemq' + i, []) || []; q.push(o); GM_setValue('itemq' + i, q); };
+      { const M = GM_getValue('itemCat', {}) || {}; let add = 0; for (let j = 1; j <= SLOTS; j++) ((GM_getValue('bag' + j, null) || {}).L || []).forEach(x => { if (/^(裝備|消耗|材料)$/.test(x[5] || '') && M[x[1]] !== x[5]) { M[x[1]] = x[5]; add++; } }); if (add) GM_setValue('itemCat', M); }
       const drawItems = () => { if (!m.isConnected) return; const bag = GM_getValue('bag' + i, null), T = GM_getValue('tips' + i, {}) || {}, R = GM_getValue('itemRes' + i, []) || [], pend = (GM_getValue('itemq' + i, []) || []).length;
         const sig = JSON.stringify([bag && bag.t, Object.keys(T).length, R[0] && R[0][0], openTip, sureU, pend, cat, srt]); if (sig === lastSig) return; lastSig = sig;
         const box2 = m.querySelector('[data-items]'); if (!bag || !bag.L) { box2.innerHTML = '<div style="color:#6f8aa6;font-size:13px">🧰 物品操作：按上面「🔄 重新讀取」後就會列出可以穿脫、使用的物品</div>'; return; }
-        const tipOf = x => T[x[0]] || T[x[1]], lvOf = x => { const tp = tipOf(x); return tp ? ((tp.tx.match(/等級限制[：:]\s*(\d+)/) || [])[1] || '') : ''; }, isEq = x => { const tp = tipOf(x); return x[4] || x[5] === '裝備' || (tp && /防禦|攻擊|可使用職業/.test(tp.tx)); };
+        const tipOf = x => T[x[0]] || T[x[1]], lvOf = x => { const tp = tipOf(x); return tp ? ((tp.tx.match(/等級限制[：:]\s*(\d+)/) || [])[1] || '') : ''; }, isEq = x => { const tp = tipOf(x); return x[4] || x[5] === '裝備' || (GM_getValue('itemCat', {}) || {})[x[1]] === '裝備' || (tp && /防禦|攻擊|可使用職業/.test(tp.tx)); };
         const row = x => { const tp = tipOf(x), lv = lvOf(x), dl = tp && ((tp.tx.match(/剩餘期限[：:]\s*([^\n]+)/) || tp.tx.match(/[（(]剩\s*([^）)\n]+)[）)]/) || [])[1]);
           return `<div style="border-bottom:1px solid #101a2e;padding:4px 0"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:120px">${x[4] ? '<b style="color:#05ffa1">【穿著】</b>' : ''}${esc(x[2])}${x[3] > 1 ? ` <b style="color:#05ffa1">×${Number(x[3]).toLocaleString()}</b>` : ''}${lv ? `<span style="color:#fcee0a;font-size:12px">　Lv.${lv} 可用</span>` : ''}${dl ? `<span style="color:#ff5c8a;font-size:12px">　剩 ${esc(dl)}</span>` : ''}</span>
-            <button class="pb sm" data-tip="${esc(x[0] || x[1])}">ℹ 詳細</button>${x[5] === '材料' && !x[4] ? '' : `<button class="pb sm ${sureU === (x[0] || x[1]) ? 'dan' : ''}" data-use="${esc(x[0] || x[1])}">${sureU === (x[0] || x[1]) ? '再按一次確定' : x[4] ? '脫下' : isEq(x) ? '穿上' : x[5] === '消耗' || tipOf(x) ? '使用' : '穿上／使用'}</button>`}</div>
+            <button class="pb sm" data-tip="${esc(x[0] || x[1])}">ℹ 詳細</button>${catOf(x) === '材料' && !x[4] ? '' : `<button class="pb sm ${sureU === (x[0] || x[1]) ? 'dan' : ''}" data-use="${esc(x[0] || x[1])}">${sureU === (x[0] || x[1]) ? '再按一次確定' : x[4] ? '脫下' : isEq(x) ? '穿上' : catOf(x) === '消耗' || tipOf(x) ? '使用' : '穿上／使用'}</button>`}</div>
             ${openTip === (x[0] || x[1]) ? `<div style="white-space:pre-wrap;font-size:12px;color:#a9c4d8;background:#04050a;border:1px solid #1b3554;padding:6px;margin-top:4px">${tp ? esc(tp.tx) + `<div style="color:#4f6781">（${new Date(tp.t).toLocaleTimeString()} 讀取）</div>` : '讀取中…（約 5 秒）'}</div>` : ''}</div>`; };
-        const catOf = x => x[5] && x[5] !== '其他' ? x[5] : isEq(x) ? '裝備' : '其他', cats = ['全部', '穿著中', '裝備', '消耗', '材料', '其他'];
+        const IC = GM_getValue('itemCat', {}) || {}, catOf = x => x[5] && x[5] !== '其他' ? x[5] : IC[x[1]] || (isEq(x) ? '裝備' : '其他'), cats = ['全部', '穿著中', '裝備', '消耗', '材料', '其他'];
         const cnt = c => c === '全部' ? bag.L.length : c === '穿著中' ? bag.L.filter(x => x[4]).length : bag.L.filter(x => catOf(x) === c).length;
         const daysOf = x => { const tp = tipOf(x); if (!tp) return 1e9; const m = tp.tx.match(/(\d+)\s*天\s*(\d+)\s*時/); return m ? +m[1] * 24 + +m[2] : 1e9; };
         const SORT = { def: ['遊戲順序', null], name: ['名稱', (a, b) => a[1].localeCompare(b[1], 'zh-Hant')], many: ['數量多→少', (a, b) => b[3] - a[3]], few: ['數量少→多', (a, b) => a[3] - b[3]], lv: ['等級限制低→高', (a, b) => (+lvOf(a) || 999) - (+lvOf(b) || 999)], exp: ['快到期的先', (a, b) => daysOf(a) - daysOf(b)] };
@@ -2349,8 +2350,10 @@ const CORE_VERSION = '2.65.3';
     const sig = () => [...document.querySelectorAll('button.bag-tile')].map(t => t.dataset.inventoryId).join(','); let prev = sig();
     for (const n of ['裝備', '消耗', '材料']) { const b = tab(n); if (!b) continue; b.click(); let cur = prev; for (let k = 0; k < 16; k++) { await wait(250); cur = sig(); if (cur !== prev) break; } await wait(300); cur = sig();
       if (cur === prev) continue; prev = cur; [...document.querySelectorAll('button.bag-tile')].forEach(t => { if (t.dataset.inventoryId && !C[t.dataset.inventoryId]) C[t.dataset.inventoryId] = n; }); }
-    const a = tab('全部'); if (a) { a.click(); await wait(800); } return C; }
-  const bagList = C => [...document.querySelectorAll('button.bag-tile')].map(t => [t.dataset.inventoryId || '', t.dataset.itemKey || '', t.title || t.dataset.itemKey || '', num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1, /ON/.test(cfgTxt(t)) ? 1 : 0, (C || {})[t.dataset.inventoryId] || '其他']).filter(x => x[1] && x[1] !== '天幣');
+    const a = tab('全部'); if (a) { a.click(); await wait(800); }
+    const M = GM_getValue('itemCat', {}) || {}; let add = 0; document.querySelectorAll('button.bag-tile').forEach(t => { const c = C[t.dataset.inventoryId], n = t.dataset.itemKey; if (c && n && M[n] !== c) { M[n] = c; add++; } }); if (add) GM_setValue('itemCat', M);   // 5 隻共用：物品名稱→分類
+    return C; }
+  const bagList = C => [...document.querySelectorAll('button.bag-tile')].map(t => [t.dataset.inventoryId || '', t.dataset.itemKey || '', t.title || t.dataset.itemKey || '', num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1, /ON/.test(cfgTxt(t)) ? 1 : 0, (C || {})[t.dataset.inventoryId] || (GM_getValue('itemCat', {}) || {})[t.dataset.itemKey] || '其他']).filter(x => x[1] && x[1] !== '天幣');
   // ════════ 背包物品操作（中控）：看詳細、穿／脫、使用 ════════
   let itemBusy = false;
   _si(async () => {

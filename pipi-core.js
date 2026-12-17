@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.65.2';
+const CORE_VERSION = '2.65.3';
 (function () {
   'use strict';
 
@@ -2346,9 +2346,9 @@ const CORE_VERSION = '2.65.2';
   async function bagCats() {
     const wait = ms => new Promise(r => _st(r, ms)), C = {}; const t0 = document.querySelector('button.bag-tile'); if (!t0) return C;
     const tab = n => [...document.querySelectorAll('button.er-br-tab')].find(b => (b.innerText || '').trim() === n);
-    const all = document.querySelectorAll('button.bag-tile').length;
-    for (const n of ['裝備', '消耗', '材料']) { const b = tab(n); if (!b) continue; b.click(); for (let k = 0; k < 8; k++) { await wait(250); if (document.querySelectorAll('button.bag-tile').length !== all) break; } await wait(300);
-      const ts = [...document.querySelectorAll('button.bag-tile')]; if (ts.length === all) continue; ts.forEach(t => { if (t.dataset.inventoryId && !C[t.dataset.inventoryId]) C[t.dataset.inventoryId] = n; }); }
+    const sig = () => [...document.querySelectorAll('button.bag-tile')].map(t => t.dataset.inventoryId).join(','); let prev = sig();
+    for (const n of ['裝備', '消耗', '材料']) { const b = tab(n); if (!b) continue; b.click(); let cur = prev; for (let k = 0; k < 16; k++) { await wait(250); cur = sig(); if (cur !== prev) break; } await wait(300); cur = sig();
+      if (cur === prev) continue; prev = cur; [...document.querySelectorAll('button.bag-tile')].forEach(t => { if (t.dataset.inventoryId && !C[t.dataset.inventoryId]) C[t.dataset.inventoryId] = n; }); }
     const a = tab('全部'); if (a) { a.click(); await wait(800); } return C; }
   const bagList = C => [...document.querySelectorAll('button.bag-tile')].map(t => [t.dataset.inventoryId || '', t.dataset.itemKey || '', t.title || t.dataset.itemKey || '', num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1, /ON/.test(cfgTxt(t)) ? 1 : 0, (C || {})[t.dataset.inventoryId] || '其他']).filter(x => x[1] && x[1] !== '天幣');
   // ════════ 背包物品操作（中控）：看詳細、穿／脫、使用 ════════
@@ -2385,7 +2385,7 @@ const CORE_VERSION = '2.65.2';
   }, 2500);
   // 每隻自動更新：背包 30 分鐘一次、物品詳細（等級、期限）12 小時一次，中控 5 隻都有資料
   setInterval(() => { if (CONSOLE_ONLY || DEAD || PAUSE || step !== 'done' || craftBusy || whBusy || supplyBusy || cmdBusy || cfgBusy || itemBusy) return;
-    const b = GM_getValue('bag' + slot, null); if ((!b || !b.L || !b.L.some(x => x[5] && x[5] !== '其他') || Date.now() - b.t > 30 * 60000) && Date.now() - GM_getValue('bagTry' + slot, 0) > 15 * 60000) { GM_setValue('bagTry' + slot, Date.now()); const q = GM_getValue('cfgq' + slot, []) || []; if (!q.some(c => c.bag)) { q.push({ bag: 1 }); GM_setValue('cfgq' + slot, q); } return; }
+    const b = GM_getValue('bag' + slot, null); if ((!b || !b.L || !b.L.some(x => x[5] === '消耗' || x[5] === '材料') || Date.now() - b.t > 30 * 60000) && Date.now() - GM_getValue('bagTry' + slot, 0) > 15 * 60000) { GM_setValue('bagTry' + slot, Date.now()); const q = GM_getValue('cfgq' + slot, []) || []; if (!q.some(c => c.bag)) { q.push({ bag: 1 }); GM_setValue('cfgq' + slot, q); } return; }
     if (Date.now() - GM_getValue('tipsAt' + slot, 0) > 12 * 3600e3) { GM_setValue('tipsAt' + slot, Date.now()); const q = GM_getValue('itemq' + slot, []) || []; if (!q.some(c => c.op === 'tipAll')) { q.push({ op: 'tipAll' }); GM_setValue('itemq' + slot, q); } } }, 3 * 60000);
   // 只讀倉庫（不存不領）：中控按「讀倉庫」
   async function whRead() {

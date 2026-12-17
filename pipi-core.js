@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.64.1';
+const CORE_VERSION = '2.65.0';
 (function () {
   'use strict';
 
@@ -1087,7 +1087,8 @@ const CORE_VERSION = '2.64.1';
         const bb = [...document.querySelectorAll('button,a,div')].find(b => visible(b) && b.children.length < 4 && cfgTxt(b) === '背包'); if (bb) { bb.click(); await cfgWait(1400); }
         const items = {}, eq = {}; let dbg = '';
         document.querySelectorAll('button.bag-tile').forEach(t => { const n = t.dataset.itemKey || t.title; if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1] || cfgTxt(t)) || 1; items[n] = (items[n] || 0) + c; if (/equip|worn|wearing|is-on|裝備中|使用中|已裝備/i.test(t.className + ' ' + (t.getAttribute('aria-label') || '') + ' ' + cfgTxt(t))) eq[n] = 1; if (/(^|\s)ON(\s|$)/.test(cfgTxt(t))) eq[n] = 1; if (!dbg && /^象牙塔/.test(n)) dbg = t.outerHTML.slice(0, 600); });
-        const L = [...document.querySelectorAll('button.bag-tile')].map(t => [t.dataset.inventoryId || '', t.dataset.itemKey || '', t.title || t.dataset.itemKey || '', num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1, /ON/.test(cfgTxt(t)) ? 1 : 0]).filter(x => x[1] && x[1] !== '天幣');
+        let C = {}; try { C = await bagCats(); } catch (e) {}
+        const L = bagList(C);
         GM_setValue('bag' + slot, { t: Date.now(), items, eq, dbg, L, weight: hudWeight() });
         closePopups(); await cfgWait(400);
       } catch (e) { log('⚠ 讀背包失敗：' + e.message); }
@@ -1498,21 +1499,29 @@ const CORE_VERSION = '2.64.1';
       m.querySelector('[data-scan]').onclick = () => { ask(); m.querySelector('[data-msg]').textContent = '重新讀取中…'; };
       m.querySelector('[data-go]').onclick = () => { sendCmd(i, { t: Date.now(), type: 'wh' }); m.querySelector('[data-msg]').textContent = '已送出：這一組會回村存倉，再傳回固定地圖（約 1 分鐘），之後按「重新讀取」看結果'; };
       // 🧰 穿脫裝備・使用物品・看詳細
-      let openTip = null, sureU = null, lastSig = '';
+      let openTip = null, sureU = null, lastSig = '', cat = localStorage.getItem('pipiBagCat') || '全部', srt = localStorage.getItem('pipiBagSort') || 'def';
       const iq = o => { const q = GM_getValue('itemq' + i, []) || []; q.push(o); GM_setValue('itemq' + i, q); };
       const drawItems = () => { if (!m.isConnected) return; const bag = GM_getValue('bag' + i, null), T = GM_getValue('tips' + i, {}) || {}, R = GM_getValue('itemRes' + i, []) || [], pend = (GM_getValue('itemq' + i, []) || []).length;
-        const sig = JSON.stringify([bag && bag.t, Object.keys(T).length, R[0] && R[0][0], openTip, sureU, pend]); if (sig === lastSig) return; lastSig = sig;
+        const sig = JSON.stringify([bag && bag.t, Object.keys(T).length, R[0] && R[0][0], openTip, sureU, pend, cat, srt]); if (sig === lastSig) return; lastSig = sig;
         const box2 = m.querySelector('[data-items]'); if (!bag || !bag.L) { box2.innerHTML = '<div style="color:#6f8aa6;font-size:13px">🧰 物品操作：按上面「🔄 重新讀取」後就會列出可以穿脫、使用的物品</div>'; return; }
-        const tipOf = x => T[x[0]] || T[x[1]], lvOf = x => { const tp = tipOf(x); return tp ? ((tp.tx.match(/等級限制[：:]\s*(\d+)/) || [])[1] || '') : ''; }, isEq = x => { const tp = tipOf(x); return x[4] || (tp && /防禦|攻擊|可使用職業/.test(tp.tx)); };
+        const tipOf = x => T[x[0]] || T[x[1]], lvOf = x => { const tp = tipOf(x); return tp ? ((tp.tx.match(/等級限制[：:]\s*(\d+)/) || [])[1] || '') : ''; }, isEq = x => { const tp = tipOf(x); return x[4] || x[5] === '裝備' || (tp && /防禦|攻擊|可使用職業/.test(tp.tx)); };
         const row = x => { const tp = tipOf(x), lv = lvOf(x), dl = tp && ((tp.tx.match(/剩餘期限[：:]\s*([^\n]+)/) || tp.tx.match(/[（(]剩\s*([^）)\n]+)[）)]/) || [])[1]);
           return `<div style="border-bottom:1px solid #101a2e;padding:4px 0"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:120px">${x[4] ? '<b style="color:#05ffa1">【穿著】</b>' : ''}${esc(x[2])}${x[3] > 1 ? ` <b style="color:#05ffa1">×${Number(x[3]).toLocaleString()}</b>` : ''}${lv ? `<span style="color:#fcee0a;font-size:12px">　Lv.${lv} 可用</span>` : ''}${dl ? `<span style="color:#ff5c8a;font-size:12px">　剩 ${esc(dl)}</span>` : ''}</span>
-            <button class="pb sm" data-tip="${esc(x[0] || x[1])}">ℹ 詳細</button><button class="pb sm ${sureU === (x[0] || x[1]) ? 'dan' : ''}" data-use="${esc(x[0] || x[1])}">${sureU === (x[0] || x[1]) ? '再按一次確定' : x[4] ? '脫下' : isEq(x) ? '穿上' : tipOf(x) ? '使用' : '穿上／使用'}</button></div>
+            <button class="pb sm" data-tip="${esc(x[0] || x[1])}">ℹ 詳細</button>${x[5] === '材料' && !x[4] ? '' : `<button class="pb sm ${sureU === (x[0] || x[1]) ? 'dan' : ''}" data-use="${esc(x[0] || x[1])}">${sureU === (x[0] || x[1]) ? '再按一次確定' : x[4] ? '脫下' : isEq(x) ? '穿上' : x[5] === '消耗' || tipOf(x) ? '使用' : '穿上／使用'}</button>`}</div>
             ${openTip === (x[0] || x[1]) ? `<div style="white-space:pre-wrap;font-size:12px;color:#a9c4d8;background:#04050a;border:1px solid #1b3554;padding:6px;margin-top:4px">${tp ? esc(tp.tx) + `<div style="color:#4f6781">（${new Date(tp.t).toLocaleTimeString()} 讀取）</div>` : '讀取中…（約 5 秒）'}</div>` : ''}</div>`; };
-        const L = bag.L, worn = L.filter(x => x[4]), gear = L.filter(x => !x[4] && isEq(x)), other = L.filter(x => !x[4] && !isEq(x));
-        box2.innerHTML = `<details open style="border:1px solid #1b3554;padding:6px 8px"><summary style="cursor:pointer;color:#fcee0a;font-weight:bold">🧰 穿脫裝備・使用物品・看詳細</summary><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button class="pb sm" data-tipall>📋 讀全部詳細（約 1 分鐘，看等級、期限）</button>${pend ? '<span style="color:#fcee0a;font-size:12px">⏳ 執行中…</span>' : ''}</div>${R.slice(0, 3).map(r => `<div style="font-size:12px;color:${/^✗|沒有變化/.test(r[1]) ? '#ff5c8a' : '#05ffa1'}">${new Date(r[0]).toLocaleTimeString()}　${esc(r[1])}</div>`).join('')}
-          <div style="color:#fcee0a;margin-top:6px">穿在身上（${worn.length}）</div>${worn.map(row).join('') || '<div style="color:#4f6781">沒有</div>'}<div style="color:#fcee0a;margin-top:8px">裝備（沒穿）（${gear.length}）</div>${gear.map(row).join('') || '<div style="color:#4f6781;font-size:12px">（按「讀全部詳細」後才分得出哪些是裝備）</div>'}<div style="color:#fcee0a;margin-top:8px">其他物品（${other.length}）</div>${other.map(row).join('')}<div style="color:#4f6781;font-size:12px;margin-top:6px">「穿上／脫下／使用」都是在遊戲裡對那樣物品點兩下，按一次會先問，再按一次才做。穿上同部位的裝備會自動換下原本那件。</div></details>`;
+        const catOf = x => x[5] && x[5] !== '其他' ? x[5] : isEq(x) ? '裝備' : '其他', cats = ['全部', '穿著中', '裝備', '消耗', '材料', '其他'];
+        const cnt = c => c === '全部' ? bag.L.length : c === '穿著中' ? bag.L.filter(x => x[4]).length : bag.L.filter(x => catOf(x) === c).length;
+        const daysOf = x => { const tp = tipOf(x); if (!tp) return 1e9; const m = tp.tx.match(/(\d+)\s*天\s*(\d+)\s*時/); return m ? +m[1] * 24 + +m[2] : 1e9; };
+        const SORT = { def: ['遊戲順序', null], name: ['名稱', (a, b) => a[1].localeCompare(b[1], 'zh-Hant')], many: ['數量多→少', (a, b) => b[3] - a[3]], few: ['數量少→多', (a, b) => a[3] - b[3]], lv: ['等級限制低→高', (a, b) => (+lvOf(a) || 999) - (+lvOf(b) || 999)], exp: ['快到期的先', (a, b) => daysOf(a) - daysOf(b)] };
+        let L = bag.L.slice(); if (cat === '穿著中') L = L.filter(x => x[4]); else if (cat !== '全部') L = L.filter(x => catOf(x) === cat); if (SORT[srt] && SORT[srt][1]) L.sort(SORT[srt][1]);
+        const worn = L.filter(x => x[4]), gear = L.filter(x => !x[4] && isEq(x)), other = L.filter(x => !x[4] && !isEq(x));
+        const bar = `<div style="display:flex;gap:4px;flex-wrap:wrap;margin:6px 0">${cats.map(c => `<button class="pb sm ${c === cat ? 'pri' : ''}" data-cat="${c}">${c} ${cnt(c)}</button>`).join('')}</div><div style="display:flex;gap:6px;align-items:center;margin-bottom:4px"><span style="font-size:12px;color:var(--mu)">排序</span><select data-srt class="pc-sel" style="max-width:170px;min-height:30px">${Object.entries(SORT).map(([k, v]) => `<option value="${k}" ${k === srt ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div>`;
+        box2.innerHTML = `<details open style="border:1px solid #1b3554;padding:6px 8px"><summary style="cursor:pointer;color:#fcee0a;font-weight:bold">🧰 穿脫裝備・使用物品・看詳細</summary><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button class="pb sm" data-tipall>📋 讀全部詳細（約 1 分鐘，看等級、期限）</button>${pend ? '<span style="color:#fcee0a;font-size:12px">⏳ 執行中…</span>' : ''}</div>${R.slice(0, 3).map(r => `<div style="font-size:12px;color:${/^✗|沒有變化/.test(r[1]) ? '#ff5c8a' : '#05ffa1'}">${new Date(r[0]).toLocaleTimeString()}　${esc(r[1])}</div>`).join('')}${bar}
+          ${srt !== 'def' || cat !== '全部' ? (L.map(row).join('') || '<div style="color:#4f6781">這一類沒有東西</div>') : `<div style="color:#fcee0a;margin-top:6px">穿在身上（${worn.length}）</div>${worn.map(row).join('') || '<div style="color:#4f6781">沒有</div>'}<div style="color:#fcee0a;margin-top:8px">裝備（沒穿）（${gear.length}）</div>${gear.map(row).join('') || '<div style="color:#4f6781;font-size:12px">（沒有）</div>'}<div style="color:#fcee0a;margin-top:8px">其他物品（${other.length}）</div>${other.map(row).join('')}`}${bag.L.some(x => x[5]) ? '' : '<div style="color:#4f6781;font-size:12px">（分類要按上面「🔄 重新讀取」一次才會有）</div>'}<div style="color:#4f6781;font-size:12px;margin-top:6px">「穿上／脫下／使用」都是在遊戲裡對那樣物品點兩下，按一次會先問，再按一次才做。穿上同部位的裝備會自動換下原本那件。</div></details>`;
         box2.querySelectorAll('[data-tip]').forEach(b => b.onclick = () => { const k = b.dataset.tip; if (openTip === k) { openTip = null; drawItems(); return; } openTip = k; const x = bag.L.find(y => (y[0] || y[1]) === k); if (!tipOf(x)) iq({ op: 'tip', id: x[0], key: x[1] }); lastSig = ''; drawItems(); });
         box2.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { const k = b.dataset.use, x = bag.L.find(y => (y[0] || y[1]) === k); if (sureU !== k) { sureU = k; lastSig = ''; drawItems(); _st(() => { if (sureU === k) { sureU = null; lastSig = ''; drawItems(); } }, 6000); return; } sureU = null; iq({ op: 'use', id: x[0], key: x[1] }); lastSig = ''; drawItems(); });
+        box2.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { cat = b.dataset.cat; localStorage.setItem('pipiBagCat', cat); drawItems(); });
+        box2.querySelector('[data-srt]').onchange = e => { srt = e.target.value; localStorage.setItem('pipiBagSort', srt); drawItems(); };
         const ta = box2.querySelector('[data-tipall]'); if (ta) ta.onclick = () => { iq({ op: 'tipAll' }); lastSig = ''; drawItems(); };
       };
       const tmb = _si(() => { if (!m.isConnected) { clearInterval(tmb); return; } draw(false); drawItems(); }, 1500); draw(true); drawItems();
@@ -2321,6 +2330,14 @@ const CORE_VERSION = '2.64.1';
     GM_setValue('craftq' + slot, J); GM_setValue('hold' + slot, 0);
     const q = GM_getValue('cfgq' + slot, []) || []; if (!q.some(c => c.bag)) { q.push({ bag: 1 }); GM_setValue('cfgq' + slot, q); }   // 做完重讀背包
   }
+  // 背包分類：點遊戲背包的「裝備／消耗／材料」分頁，記下每格屬於哪一類，最後切回「全部」
+  async function bagCats() {
+    const wait = ms => new Promise(r => _st(r, ms)), C = {}; const t0 = document.querySelector('button.bag-tile'); if (!t0) return C;
+    let w = t0; while (w && ![...w.querySelectorAll('button')].some(b => (b.innerText || '').trim() === '材料')) w = w.parentElement; if (!w) return C;
+    const tab = n => [...w.querySelectorAll('button')].find(b => visible(b) && (b.innerText || '').trim() === n && !b.classList.contains('bag-tile'));
+    for (const n of ['裝備', '消耗', '材料']) { const b = tab(n); if (!b) continue; b.click(); await wait(500); document.querySelectorAll('button.bag-tile').forEach(t => { if (visible(t) && t.dataset.inventoryId && !C[t.dataset.inventoryId]) C[t.dataset.inventoryId] = n; }); }
+    const a = tab('全部'); if (a) { a.click(); await wait(500); } return C; }
+  const bagList = C => [...document.querySelectorAll('button.bag-tile')].map(t => [t.dataset.inventoryId || '', t.dataset.itemKey || '', t.title || t.dataset.itemKey || '', num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1, /ON/.test(cfgTxt(t)) ? 1 : 0, (C || {})[t.dataset.inventoryId] || '其他']).filter(x => x[1] && x[1] !== '天幣');
   // ════════ 背包物品操作（中控）：看詳細、穿／脫、使用 ════════
   let itemBusy = false;
   _si(async () => {
@@ -2347,7 +2364,7 @@ const CORE_VERSION = '2.64.1';
       }
       GM_setValue('tips' + slot, T); GM_setValue('itemRes' + slot, R.slice(0, 20));
       const items = {}, eq = {}; document.querySelectorAll('button.bag-tile').forEach(t => { const n = t.dataset.itemKey || t.title; if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1; items[n] = (items[n] || 0) + c; if (/ON/.test(cfgTxt(t))) eq[n] = 1; });
-      const L = [...document.querySelectorAll('button.bag-tile')].map(t => [t.dataset.inventoryId || '', t.dataset.itemKey || '', t.title || t.dataset.itemKey || '', num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1, /ON/.test(cfgTxt(t)) ? 1 : 0]).filter(x => x[1] && x[1] !== '天幣');
+      const C0 = {}; ((GM_getValue('bag' + slot, null) || {}).L || []).forEach(x => { if (x[5]) C0[x[0]] = x[5]; }); const L = bagList(C0);
       if (L.length) GM_setValue('bag' + slot, { t: Date.now(), items, eq, L, weight: hudWeight() });
       closePopups();
     } catch (e) { log('⚠ 物品操作失敗：' + e.message); closePopups(); }

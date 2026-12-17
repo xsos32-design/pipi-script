@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.65.7';
+const CORE_VERSION = '2.66.0';
 (function () {
   'use strict';
 
@@ -1980,6 +1980,43 @@ const CORE_VERSION = '2.65.7';
       };
       const pc0 = paintCraft; const safe = () => { try { pc0(); } catch (e) { el.innerHTML = '<div style="color:#ff5c8a">製作面板出錯：' + esc(e.message) + '</div>'; } };
       safe(); _si(() => { if (!document.hidden && el.offsetParent) safe(); }, 10000);
+    }
+    { // ════ 版面整理：上方改成「戰況總覽」，全體操作和隊伍設定收進摺疊 ════
+      const pane = box.querySelector('[data-pane="chars"]'), tops = [...pane.querySelectorAll(':scope > .pc-top')];
+      const ops = document.createElement('details'); ops.className = 'pc-sec'; ops.style.marginBottom = '12px'; ops.open = localStorage.getItem('pipiOpsOpen') === '1';
+      ops.innerHTML = '<summary style="cursor:pointer;font-weight:700;color:var(--ac)">⚡ 全體操作 <span class="pc-mu" style="font-weight:400">5 隻一起傳送・回村・存倉・停止</span></summary>'; tops.forEach(t => { t.style.margin = '8px 0 0'; ops.appendChild(t); });
+      ops.addEventListener('toggle', () => localStorage.setItem('pipiOpsOpen', ops.open ? '1' : '0'));
+      const dash = document.createElement('div'); dash.id = 'pcDash'; dash.className = 'pc-sec'; dash.style.marginBottom = '12px';
+      pane.insertBefore(ops, pane.firstChild); pane.insertBefore(dash, ops);
+      const pty = pane.querySelector('#pcPty'); if (pty) { const set = document.createElement('details'); set.className = 'pc-more'; set.innerHTML = '<summary>⚙ 隊伍設定・好友</summary>';
+        [...pty.children].filter(c => c !== pty.firstElementChild && c.id !== 'pcPtyList').forEach(c => set.appendChild(c)); pty.appendChild(set); }
+      const COLD = ['#00f0ff', '#ff2a6d', '#fcee0a', '#05ffa1', '#b967ff'];
+      let dashT = 0;
+      const paintDash = force => { if (!dash.isConnected || (!force && Date.now() - dashT < 15000)) return; dashT = Date.now();
+        const now = Date.now(), t1 = now - 3600e3, d0 = new Date(); d0.setHours(0, 0, 0, 0); const M = GM_getValue('market', null);
+        const val = k => { const b = M && M.buy[k], sl = M && M.sell[k]; return Math.max(b ? b[0] * 0.9 : 0, sl ? sl[0] * 0.9 : 0); };
+        let tGold = 0, tNet = 0, tGh = 0, live = 0; const rows = [], drops = {};
+        for (let i = 1; i <= SLOTS; i++) { const st = GM_getValue('st' + i, null) || {}, S = GM_getValue('stats' + i, null) || {}, sm = (S.samples || []), ac = GM_getValue('ac' + i, null), on = st.t && now - st.t < 60000;
+          if (on && /✅/.test(st.state || '')) live++; tGold += num(st.gold);
+          const h = sm.filter(e => e[0] >= t1); let gh = null, xh = null, eta = '', etaH = null;
+          if (h.length >= 5) { const a = h[0], b = h[h.length - 1], hr = (b[0] - a[0]) / 3600e3; if (hr > 0.15) { let g = 0; for (let k = 1; k < h.length; k++) { const d = h[k][3] - h[k - 1][3]; if (d > -20000) g += d; } gh = g / hr; const gain = (b[1] - a[1]) * 100 + (b[2] - a[2]); if (gain > 0) { xh = gain / hr; const left = (100 - b[2]) / xh; etaH = left; eta = left < 1 ? Math.round(left * 60) + '分' : left < 48 ? left.toFixed(1) + '時' : Math.round(left / 24) + '天'; } } }
+          const td = sm.filter(e => e[0] >= d0.getTime()); let net = 0; for (let k = 1; k < td.length; k++) { const d = td[k][3] - td[k - 1][3]; if (d > -20000) net += d; } tNet += net; if (gh) tGh += gh;
+          (S.ev || []).forEach(e => { if (e[1] === 'loot' && e[0] >= d0.getTime() && !BADLOOT.test(String(e[2]))) drops[e[2]] = (drops[e[2]] || 0) + e[3]; });
+          rows.push({ i, st, on, ac, need: ZONE_AC[st.zone], gh, xh, eta, etaH, net }); }
+        const goal = +GM_getValue('goal', 0), best = rows.filter(r => r.gh != null).sort((a, b) => b.gh - a.gh)[0], fast = rows.filter(r => r.etaH != null).sort((a, b) => a.etaH - b.etaH)[0];
+        const topDrop = Object.entries(drops).map(([k, n]) => [k, n, val(k) * n]).sort((a, b) => b[2] - a[2] || b[1] - a[1]).slice(0, 3);
+        const chip = (l, v, c) => `<div style="flex:1 1 0;min-width:0;background:#060a14;border:1px solid var(--bd);border-bottom:2px solid ${c};padding:6px 6px;text-align:center"><div style="font-size:11px;color:${c};opacity:.85">${l}</div><div style="font-weight:800;font-size:14px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${v}</div></div>`;
+        const sg = v => (v >= 0 ? '+' : '') + Math.round(v).toLocaleString();
+        dash.innerHTML = `<div class="pc-row" style="align-items:center"><b class="pc-h" style="font-size:16px">📡 戰況總覽</b><span class="pc-sp"></span><span class="pc-mu" style="font-size:11px">每 15 秒更新</span></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${chip('掛機中', `${live}/${SLOTS}`, live === SLOTS ? '#05ffa1' : '#fcee0a')}${chip('今天淨賺', sg(tNet), tNet >= 0 ? '#05ffa1' : '#ff2a6d')}${chip('現在每小時', sg(tGh), '#00f0ff')}${chip('5 組天幣', Math.round(tGold).toLocaleString(), '#fcee0a')}</div>
+          ${goal > 0 ? `<div style="margin-top:8px;font-size:12px;color:var(--mu)">🎯 今日目標 ${goal.toLocaleString()}：<b style="color:#fff">${Math.max(0, Math.min(100, Math.round(tNet / goal * 100)))}%</b>${tGh > 0 && tNet < goal ? `，照現在速度約 ${((goal - tNet) / tGh).toFixed(1)} 小時後達成（推估）` : tNet >= goal ? ' 已達成 🎉' : ''}<div style="height:6px;background:#101a2e;margin-top:3px"><div style="height:6px;width:${Math.max(0, Math.min(100, tNet / goal * 100))}%;background:linear-gradient(90deg,#00f0ff,#05ffa1)"></div></div></div>` : ''}
+          <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:12.5px"><tr style="color:var(--mu);font-size:11px"><td style="padding:2px 4px">角色</td><td>等級</td><td style="text-align:right">經驗/時</td><td style="text-align:right">升級</td><td style="text-align:right">天幣/時</td><td style="text-align:right">防禦</td></tr>
+          ${rows.map(r => { const bad = r.ac != null && r.need != null && r.ac > r.need, lv = ((r.st.lv || '').match(/Lv\.(\d+)\s*(\S+)/) || []); return `<tr data-dj="${r.i}" style="cursor:pointer;border-top:1px solid #101a2e"><td style="padding:5px 4px;white-space:nowrap"><span style="color:${r.on ? (/✅/.test(r.st.state || '') ? '#05ffa1' : '#fcee0a') : '#ff2a6d'}">●</span> <b style="color:${COLD[r.i - 1]}">${esc(DEFAULTS[r.i - 1][1].replace(/^大嶼山/, ''))}</b></td><td style="white-space:nowrap">${lv[1] ? `${lv[1]}<span class="pc-mu" style="font-size:10px"> ${esc(lv[2] || '')} ${esc(r.st.exp || '')}</span>` : '—'}</td><td style="text-align:right">${r.xh != null ? '+' + r.xh.toFixed(2) + '%' : '—'}</td><td style="text-align:right;color:#fcee0a">${r.eta || '—'}</td><td style="text-align:right;color:${r.gh == null ? 'var(--mu)' : r.gh >= 0 ? '#05ffa1' : '#ff5c8a'}">${r.gh == null ? '—' : sg(r.gh)}</td><td style="text-align:right;color:${bad ? '#ff5c8a' : '#fff'}">${r.ac == null ? '—' : r.ac}</td></tr>`; }).join('')}</table>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;font-size:12px">${best ? `<span style="background:#0b1a12;border:1px solid #05ffa1;padding:3px 8px">💰 最會賺：<b>${esc(DEFAULTS[best.i - 1][1].replace(/^大嶼山/, ''))}</b> ${sg(best.gh)}/時</span>` : ''}${fast ? `<span style="background:#1a170b;border:1px solid #fcee0a;padding:3px 8px">⏫ 最快升級：<b>${esc(DEFAULTS[fast.i - 1][1].replace(/^大嶼山/, ''))}</b> ${fast.eta}</span>` : ''}${topDrop.map(d => `<span style="background:#0b1320;border:1px solid #00f0ff;padding:3px 8px">🎁 ${esc(d[0])} ×${d[1].toLocaleString()}${d[2] ? ` ≈${Math.round(d[2]).toLocaleString()}` : ''}</span>`).join('')}</div>
+          <div class="pc-mu" style="font-size:11px;margin-top:6px">點角色那一列會跳到它的卡片。經驗、天幣／時用最近 1 小時算，升級時間是推估。</div>`;
+        dash.querySelectorAll('[data-dj]').forEach(tr => tr.onclick = () => { const c = [...box.querySelectorAll('.pc-card')].find(x => ((x.querySelector('.pc-no') || {}).textContent || '').trim() === tr.dataset.dj); if (c) { if (c.classList.contains('mini')) { const t = c.querySelector('[data-top]'); if (t) t.click(); } c.scrollIntoView({ behavior: 'smooth', block: 'start' }); c.style.outline = '2px solid #fcee0a'; _st(() => c.style.outline = '', 1500); } });
+      };
+      paintDash(true); _si(() => { if (!document.hidden) paintDash(); }, 5000);
     }
     const tm = _si(paint, 2000); paint();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastPaint = 0; paint(); } });

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.64.0';
+const CORE_VERSION = '2.64.1';
 (function () {
   'use strict';
 
@@ -1504,7 +1504,7 @@ const CORE_VERSION = '2.64.0';
         const sig = JSON.stringify([bag && bag.t, Object.keys(T).length, R[0] && R[0][0], openTip, sureU, pend]); if (sig === lastSig) return; lastSig = sig;
         const box2 = m.querySelector('[data-items]'); if (!bag || !bag.L) { box2.innerHTML = '<div style="color:#6f8aa6;font-size:13px">🧰 物品操作：按上面「🔄 重新讀取」後就會列出可以穿脫、使用的物品</div>'; return; }
         const tipOf = x => T[x[0]] || T[x[1]], lvOf = x => { const tp = tipOf(x); return tp ? ((tp.tx.match(/等級限制[：:]\s*(\d+)/) || [])[1] || '') : ''; }, isEq = x => { const tp = tipOf(x); return x[4] || (tp && /防禦|攻擊|可使用職業/.test(tp.tx)); };
-        const row = x => { const tp = tipOf(x), lv = lvOf(x), dl = tp && (tp.tx.match(/剩餘期限[：:]\s*([^\n]+)/) || [])[1];
+        const row = x => { const tp = tipOf(x), lv = lvOf(x), dl = tp && ((tp.tx.match(/剩餘期限[：:]\s*([^\n]+)/) || tp.tx.match(/[（(]剩\s*([^）)\n]+)[）)]/) || [])[1]);
           return `<div style="border-bottom:1px solid #101a2e;padding:4px 0"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:120px">${x[4] ? '<b style="color:#05ffa1">【穿著】</b>' : ''}${esc(x[2])}${x[3] > 1 ? ` <b style="color:#05ffa1">×${Number(x[3]).toLocaleString()}</b>` : ''}${lv ? `<span style="color:#fcee0a;font-size:12px">　Lv.${lv} 可用</span>` : ''}${dl ? `<span style="color:#ff5c8a;font-size:12px">　剩 ${esc(dl)}</span>` : ''}</span>
             <button class="pb sm" data-tip="${esc(x[0] || x[1])}">ℹ 詳細</button><button class="pb sm ${sureU === (x[0] || x[1]) ? 'dan' : ''}" data-use="${esc(x[0] || x[1])}">${sureU === (x[0] || x[1]) ? '再按一次確定' : x[4] ? '脫下' : isEq(x) ? '穿上' : tipOf(x) ? '使用' : '穿上／使用'}</button></div>
             ${openTip === (x[0] || x[1]) ? `<div style="white-space:pre-wrap;font-size:12px;color:#a9c4d8;background:#04050a;border:1px solid #1b3554;padding:6px;margin-top:4px">${tp ? esc(tp.tx) + `<div style="color:#4f6781">（${new Date(tp.t).toLocaleTimeString()} 讀取）</div>` : '讀取中…（約 5 秒）'}</div>` : ''}</div>`; };

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.67.0';
+const CORE_VERSION = '2.67.1';
 (function () {
   'use strict';
 
@@ -49,7 +49,11 @@ const CORE_VERSION = '2.67.0';
     const cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
     const latest = GM_getValue('latestVer', '0.0.0');
     if (cmp(CORE_VERSION, latest) > 0) GM_setValue('latestVer', CORE_VERSION);
-    _si(() => { if (PAUSE) return; const l = GM_getValue('latestVer', '0.0.0'); if (cmp(l, CORE_VERSION) > 0 && Date.now() - (+sessionStorage.getItem('pipiVerReload') || 0) > 10 * 60000) { sessionStorage.setItem('pipiVerReload', Date.now()); location.reload(); } }, 60000);
+    _si(() => { if (PAUSE && !/[?&]pipiConsole=1/.test(location.search)) return; const l = GM_getValue('latestVer', '0.0.0'); if (!(cmp(l, CORE_VERSION) > 0)) return;
+      if (/[?&]pipiConsole=1/.test(location.search) && !document.hidden) {   // 中控正在看：不要自己重整跳回頁首，改成顯示「有新版」按鈕讓你自己按
+        if (!document.getElementById('pipiNewVer')) { const b = document.createElement('button'); b.id = 'pipiNewVer'; b.textContent = '🆕 有新版 v' + l + '，點這裡更新'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top,0px));z-index:2147483647;background:#fcee0a;color:#000;border:0;padding:8px 14px;font-weight:800;border-radius:20px;box-shadow:0 0 14px rgba(252,238,10,.6);cursor:pointer'; b.onclick = () => location.reload(); document.body.appendChild(b); }
+        return; }
+      if (Date.now() - (+sessionStorage.getItem('pipiVerReload') || 0) > 10 * 60000) { sessionStorage.setItem('pipiVerReload', Date.now()); location.reload(); } }, 60000);
   }
   const CONSOLE_ONLY = /[?&]pipiConsole=1/.test(location.search);   // 中控分頁：只顯示控制台，不登入、不跑遊戲流程
   let DEAD = false;   // 同一組被另一個比較晚開的視窗接手了：這個視窗停手，不再互踢
@@ -1335,7 +1339,17 @@ const CORE_VERSION = '2.67.0';
     { const showTab = t => { box.querySelectorAll('[data-pane]').forEach(p => p.style.display = p.dataset.pane === t ? '' : 'none'); box.querySelectorAll('.pc-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); try { localStorage.setItem('pipiTab', t); } catch (e) {} };
       box.querySelectorAll('.pc-tab').forEach(b => b.onclick = () => showTab(b.dataset.tab)); let t0 = 'chars'; try { t0 = localStorage.getItem('pipiTab') || 'chars'; } catch (e) {} showTab(/^(chars|earn|wh|log)$/.test(t0) ? t0 : 'chars'); }
     document.documentElement.appendChild(box);
-    ['#pcSum', '#pcGold'].forEach(q => { const e = box.querySelector(q); if (e) { const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'); let last = null; Object.defineProperty(e, 'innerHTML', { configurable: true, get() { return d.get.call(this); }, set(h) { h = String(h); if (h === last) return; last = h; d.set.call(this, h); } }); } });
+    // 重畫時：內容一樣就不動；不一樣就保留你展開／收起的區塊和捲動位置，不會跳回頁首
+    const keepHTML = e => { if (!e || e._kh) return; e._kh = 1; const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'); let last = null;
+      Object.defineProperty(e, 'innerHTML', { configurable: true, get() { return d.get.call(this); }, set(h) { h = String(h); if (h === last) return; last = h;
+        const st = {}; this.querySelectorAll('details').forEach((x, k) => { const t = ((x.querySelector('summary') || {}).textContent || '').replace(/[\d,.:+\-%]+/g, '#').trim() || '#' + k; st[t] = x.open; });
+        const IN = '[style*="overflow:auto"],[style*="overflow-y:auto"],[style*="overflow: auto"]', isc = [...this.querySelectorAll(IN)].map(x => x.scrollTop);
+        const sc = box.scrollTop, wy = window.scrollY, ae = document.activeElement && this.contains(document.activeElement) ? document.activeElement.id : '';
+        d.set.call(this, h);
+        this.querySelectorAll('details').forEach((x, k) => { const t = ((x.querySelector('summary') || {}).textContent || '').replace(/[\d,.:+\-%]+/g, '#').trim() || '#' + k; if (t in st) x.open = st[t]; });
+        [...this.querySelectorAll(IN)].forEach((x, k) => { if (isc[k]) x.scrollTop = isc[k]; });
+        if (box.scrollTop !== sc) box.scrollTop = sc; if (window.scrollY !== wy) window.scrollTo(0, wy); if (ae) { const n = document.getElementById(ae); if (n) try { n.focus({ preventScroll: true }); } catch (x) {} } } }); };
+    ['#pcSum', '#pcGold', '#pcEarn', '#pcTrend', '#pcWh', '#pcFind', '#pcCraft', '#pcLog', '#pcPtyList', '#pcNews'].forEach(q => keepHTML(box.querySelector(q)));
     const grid = box.querySelector('#pcGrid'), sel = {};
     // 流暢度：同一塊內容沒變就不重畫（不閃、不跳、捲動位置不會被重設）；統計／每日帳本這種大資料 20 秒才重讀一次
     const ihDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
@@ -2006,7 +2020,7 @@ const CORE_VERSION = '2.67.0';
       const ops = document.createElement('details'); ops.className = 'pc-sec'; ops.style.marginBottom = '12px'; ops.open = localStorage.getItem('pipiOpsOpen') === '1';
       ops.innerHTML = '<summary style="cursor:pointer;font-weight:700;color:var(--ac)">⚡ 全體操作 <span class="pc-mu" style="font-weight:400">5 隻一起傳送・回村・存倉・停止</span></summary>'; tops.forEach(t => { t.style.margin = '8px 0 0'; ops.appendChild(t); });
       ops.addEventListener('toggle', () => localStorage.setItem('pipiOpsOpen', ops.open ? '1' : '0'));
-      const dash = document.createElement('div'); dash.id = 'pcDash'; dash.className = 'pc-sec'; dash.style.marginBottom = '12px';
+      const dash = document.createElement('div'); keepHTML(dash); dash.id = 'pcDash'; dash.className = 'pc-sec'; dash.style.marginBottom = '12px';
       pane.insertBefore(ops, pane.firstChild); pane.insertBefore(dash, ops);
       const pty = pane.querySelector('#pcPty'); if (pty) { const set = document.createElement('details'); set.className = 'pc-more'; set.innerHTML = '<summary>⚙ 隊伍設定・好友</summary>';
         [...pty.children].filter(c => c !== pty.firstElementChild && c.id !== 'pcPtyList').forEach(c => set.appendChild(c)); pty.appendChild(set); }

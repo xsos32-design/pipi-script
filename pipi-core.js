@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.67.1';
+const CORE_VERSION = '2.68.0';
 (function () {
   'use strict';
 
@@ -1369,7 +1369,7 @@ const CORE_VERSION = '2.67.1';
     for (let i = 1; i <= SLOTS; i++) {
       const c = document.createElement('div'); c.style.cssText = 'background:#121922;border:1px solid #243041;border-radius:10px;padding:10px';
       c.className = 'pc-card'; c.style.cssText = '';
-      c.innerHTML = `<div data-top></div><div data-now></div><div class="pc-go"><select data-map class="pc-sel"></select><button data-go class="pb pri">傳送</button><button data-rl class="pb" title="這一組重新整理、重新登入掛機">🔄</button></div><div data-quick class="pc-quick"></div><div class="pc-act"><button data-rui class="pb"><b>🖥</b>遠端操作</button><button data-cfg class="pb"><b>⚙</b>掛機設定</button><button data-bag class="pb"><b>🎒</b>背包</button><button data-wh class="pb"><b>📦</b>存倉庫</button><button data-town class="pb"><b>🏠</b>回村停住</button></div><div data-home></div><div data-cmd style="color:var(--mu)"></div><div data-ab-st style="color:var(--ac)"></div><div data-extra></div><details class="pc-more"><summary>排程・升級換圖・找最賺地圖</summary><div class="pc-mrow"><label><input type="checkbox" data-allmaps> 下拉選單也列出防禦不夠的地圖</label></div><div class="pc-mrow"><button data-ab class="pb sm">🔍 自動找最賺地圖</button></div><div class="pc-mrow">⏰ 每天 <input data-hm type="time" class="pc-in" style="min-height:30px"> 去上面選的地圖 <button data-add class="pb sm">＋排程</button></div><div data-sched style="font-size:12px;margin-top:4px"></div><div class="pc-mrow">⏫ 升到 Lv <input data-lvn type="number" min="1" max="99" class="pc-in" style="min-height:30px;width:64px"> 就改去上面選的地圖 <button data-lvadd class="pb sm">＋規則</button></div><div data-lvl style="font-size:12px;margin-top:4px"></div></details><details class="pc-more"><summary>最近動態</summary><div data-feed></div></details>`;
+      c.innerHTML = `<div data-top></div><div data-now></div><div class="pc-go"><select data-map class="pc-sel"></select><button data-go class="pb pri">傳送</button><button data-rl class="pb" title="這一組重新整理、重新登入掛機">🔄</button></div><div data-quick class="pc-quick"></div><div class="pc-act"><button data-rui class="pb"><b>🖥</b>遊戲畫面</button><button data-cfg class="pb"><b>🛠</b>製作</button><button data-bag class="pb"><b>🎒</b>背包</button><button data-wh class="pb"><b>📦</b>存倉庫</button><button data-town class="pb"><b>🏠</b>回村停住</button></div><div data-home></div><div data-cmd style="color:var(--mu)"></div><div data-ab-st style="color:var(--ac)"></div><div data-extra></div><details class="pc-more"><summary>排程・升級換圖・找最賺地圖</summary><div class="pc-mrow"><label><input type="checkbox" data-allmaps> 下拉選單也列出防禦不夠的地圖</label></div><div class="pc-mrow"><button data-ab class="pb sm">🔍 自動找最賺地圖</button></div><div class="pc-mrow">⏰ 每天 <input data-hm type="time" class="pc-in" style="min-height:30px"> 去上面選的地圖 <button data-add class="pb sm">＋排程</button></div><div data-sched style="font-size:12px;margin-top:4px"></div><div class="pc-mrow">⏫ 升到 Lv <input data-lvn type="number" min="1" max="99" class="pc-in" style="min-height:30px;width:64px"> 就改去上面選的地圖 <button data-lvadd class="pb sm">＋規則</button></div><div data-lvl style="font-size:12px;margin-top:4px"></div></details><details class="pc-more"><summary>最近動態</summary><div data-feed></div></details>`;
       grid.appendChild(c); sel[i] = c; c.querySelectorAll('[data-top],[data-now],[data-home],[data-cmd],[data-ab-st],[data-extra],[data-sched],[data-lvl],[data-feed],[data-quick]').forEach(lazyH);
       c.querySelector('[data-go]').onclick = () => {
         const m = c.querySelector('[data-map]').value; if (!m) return;
@@ -1383,7 +1383,7 @@ const CORE_VERSION = '2.67.1';
       c._fill = fillMaps; fillMaps(); c.querySelector('[data-allmaps]').onchange = fillMaps;
       c.querySelector('[data-extra]').addEventListener('click', e => { const m = e.target.dataset && e.target.dataset.qm; if (m) c.querySelector('[data-quick]').onclick({ target: e.target }); });
       c.querySelector('[data-quick]').onclick = e => { const m = e.target.dataset && e.target.dataset.qm; if (!m) return; const sl = c.querySelector('[data-map]'); if (![...sl.options].some(o => o.value === m)) { c.querySelector('[data-allmaps]').checked = true; c._fill(); } sl.value = m; c.querySelector('[data-go]').click(); };
-      c.querySelector('[data-cfg]').onclick = () => openRui(i, 'button.mobile-ats-settings');
+      c.querySelector('[data-cfg]').onclick = () => { localStorage.setItem('pipiCrWho', i); const t = box.querySelector('[data-tab=wh]'); if (t) t.click(); _st(() => { const s = box.querySelector('#pcCrWho'); if (s && +s.value !== i) { s.value = String(i); s.dispatchEvent(new Event('change')); } const el = box.querySelector('#pcCraft'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 250); };
       c.querySelector('[data-rui]').onclick = () => openRui(i);
       c.querySelector('[data-bag]').onclick = () => openBag(i);
       c.querySelector('[data-wh]').onclick = () => sendCmd(i, { t: Date.now(), type: 'wh' });
@@ -1448,7 +1448,12 @@ const CORE_VERSION = '2.67.1';
       m.innerHTML = `<div class="ru-wrap" style="width:min(820px,100%)"><div class="ru-head"><div style="display:flex;gap:8px;align-items:center"><span class="ru-ttl">🖥 ${esc(DEFAULTS[i - 1][1])}</span><span data-t style="color:var(--mu);font-size:12px"></span><button data-x class="ru-tb dan" style="margin-left:auto">結束</button></div><div class="ru-tools"><button data-home class="ru-tb">🏠 主畫面</button><button data-back class="ru-tb">← 關掉上層</button><button data-snap class="ru-tb">🔄 重讀</button><label class="ru-ck" style="min-height:34px;font-size:13px;color:var(--mu)"><input data-dbl type="checkbox">雙擊（用背包物品）</label></div><div data-msg style="margin-top:6px;font-size:13px"></div></div><div data-body class="ru-body"></div><div data-foot class="ru-foot"></div><details class="ru-note"><summary style="cursor:pointer">說明</summary>這裡顯示的是那一組遊戲視窗「現在開著的東西」，按了由那一組代按，約 2 秒後更新。亮黃框＝已選取／已開啟。操作期間那一組的自動檢查會先暫停 40 秒（掛機照常）；按「結束」會把視窗都關掉、恢復自動。🔒 是先鎖住的功能（銷毀、封印、PVP、與玩家交易、配點確認、離開遊戲）。</details></div>`;
       document.documentElement.appendChild(m);
       let seenT = -1;
-      const push = o => { const q = GM_getValue('ruiq' + i, []) || []; q.push(o); GM_setValue('ruiq' + i, q); m.querySelector('[data-msg]').innerHTML = '<span style="color:#fcee0a">⏳ 已送出…</span>'; };
+      let sentAt = 0;
+      const push = o => { const q = GM_getValue('ruiq' + i, []) || []; q.push(o); GM_setValue('ruiq' + i, q); sentAt = Date.now(); m.querySelector('[data-msg]').innerHTML = '<span style="color:#fcee0a">⏳ 已送出，等遊戲回應…</span>'; m.querySelector('.ru-wrap').style.opacity = '.75'; };
+      const waitT = _si(() => { if (!m.isConnected) { clearInterval(waitT); return; } if (!sentAt) return; const r = GM_getValue('rui' + i, null), el = m.querySelector('[data-msg]'), w = m.querySelector('.ru-wrap');
+        if (r && r.t >= sentAt - 500) { sentAt = 0; w.style.opacity = ''; return; }
+        const s = Math.round((Date.now() - sentAt) / 1000); el.innerHTML = `<span style="color:#fcee0a">⏳ 已送出，等遊戲回應 ${s} 秒…</span>${s >= 8 ? '<span style="color:#6f8aa6;font-size:12px">　遊戲視窗在電腦背景時比較慢，通常 5～30 秒</span>' : ''}${s >= 45 ? '　<button class="pb sm" data-rre>再送一次</button>' : ''}`;
+        const rr = el.querySelector('[data-rre]'); if (rr) rr.onclick = () => push({ op: 'snap' }); }, 1000);
       const inp = 'padding:4px 6px;background:#101a2e;color:#d9f7ff;border:1px solid #1b3554;border-radius:6px';
       const draw = () => {
         if (!m.isConnected) return;

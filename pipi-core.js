@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.1.0';
+const CORE_VERSION = '3.1.1';
 (function () {
   'use strict';
 
@@ -280,6 +280,7 @@ const CORE_VERSION = '3.1.0';
     if (!document.title.startsWith(want)) document.title = want + base;
     // 心跳：寫進共用儲存，任何一個視窗的統計面板都看得到 5 組狀態
     try { const hb = GM_getValue('hb', {}); hb[slot] = [Date.now(), s0]; GM_setValue('hb', hb); } catch (e) {}
+    try { const lv = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?', L = GM_getValue('loaderVer', {}) || {}; if (L[slot] !== lv) { L[slot] = lv; GM_setValue('loaderVer', L); } } catch (e) {}
   }, 5000);
 
   // ════════ 工具 ════════
@@ -1312,7 +1313,7 @@ const CORE_VERSION = '3.1.0';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -2144,6 +2145,32 @@ const CORE_VERSION = '3.1.0';
         #pipiCon .pc-bnav .pc-tab{font-size:12px!important}
         #pipiCon #pcGrid{display:none!important}
         #pipiCon #pcDash table,#pipiCon #pcDash>.pc-mu:last-child{display:none}
+        #pipiCon .pc-bnav .pc-tab{min-height:62px!important;font-size:13px!important;padding:4px 0 calc(4px + env(safe-area-inset-bottom,0px))!important}
+        #pipiCon .pc-bnav .pc-tab .v3i{width:30px;height:30px}
+        #pcSheet .sh-tabs button{min-height:52px;font-size:15px}
+        #pcSheet .sh-tabs button img{width:24px;height:24px}
+        #pcSheet .sh-hd [data-x]{min-height:44px;font-size:15px}
+        .v3-ops{grid-template-columns:repeat(3,1fr)!important;gap:8px!important}
+        .v3-ops button{min-height:72px!important;font-size:14px!important}
+        .v3-ops button img{width:34px!important;height:34px!important}
+        .v3-mrow{grid-template-columns:84px 1fr!important;padding:10px 0!important}
+        .v3-mrow img{width:84px!important;height:56px!important}
+        .v3-mrow .bt{display:grid!important;grid-template-columns:1.4fr 1fr;gap:8px!important}
+        .v3-mrow .bt .pb{min-height:44px!important;font-size:14px!important;padding:0 6px!important;justify-content:center}
+        .v3-mrow .bt .v3-sch{grid-column:1/-1;background:none!important;border:0!important;min-height:28px!important;color:#6f8aa6!important;font-size:12.5px!important;justify-content:flex-start;padding:0!important}
+        .v3-irow{padding:10px 0!important}
+        .v3-irow .st4{grid-template-columns:repeat(2,1fr)!important;gap:6px!important}
+        .v3-irow .st4 .pb{min-height:42px!important;font-size:14px!important;opacity:.5}
+        .v3-irow .st4 .pb.on{opacity:1}
+        @media (min-width:700px){.v3-irow .st4{grid-template-columns:repeat(4,1fr)!important}}
+        .v3-seg .pb{min-height:40px!important;font-size:14px!important}
+        .v3-in{min-height:44px!important;font-size:16px!important}
+        .v3-card{grid-template-columns:64px 1fr!important}
+        .v3-card .pt{width:64px!important;height:64px!important}
+        .v3-q{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+        .v3-q button{min-height:44px;font-size:14px;display:flex;align-items:center;justify-content:center;gap:4px}
+        .v3-q button img{width:22px;height:22px;border-radius:4px}
+        .v3-card .more{font-size:12px;color:#00f0ff;margin-top:6px}
         #v3Ov{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:8px;margin-bottom:10px}
         #v3Ov .v3-card{margin:0}
         @media (min-width:900px){#pcSheet .sh-bd>*{max-width:860px;margin-left:auto;margin-right:auto}}
@@ -2264,6 +2291,7 @@ const CORE_VERSION = '3.1.0';
           tp.innerHTML = `<div style="font-weight:700;color:#fcee0a;margin-bottom:4px">⚔ 怪物過多自動瞬移（5 隻統一）</div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span>身邊怪物超過</span><button class="pb sm" data-tpd="-1">－</button><input class="v3-in" data-tpv type="number" min="1" max="30" value="${want}" style="width:64px;text-align:center"><button class="pb sm" data-tpd="1">＋</button><span>隻就瞬間移動</span><button class="pb sm pri" data-tps>套用到 5 隻</button></div>
             <div style="font-size:12.5px;margin-top:6px">${Array.from({ length: SLOTS }, (_, k) => { const o = GM_getValue('tpMobOk' + (k + 1), null); return `${esc(shortN3(k + 1))} ${!o ? '⏳ 還沒對齊' : o.ok && o.v === want ? '✅ ' + o.v + ' 隻' : o.v !== want ? '⏳ 套用中' : '⚠ ' + esc(o.err || ('遊戲裡是 ' + o.got + ' 隻'))}`; }).join('　')}</div>
+            <div style="font-size:12.5px;margin-top:8px">🔧 載入器版本：${(() => { const L = GM_getValue('loaderVer', {}) || {}; return Array.from({ length: SLOTS }, (_, k) => `${esc(shortN3(k + 1))} ${L[k + 1] ? (L[k + 1] === '3.2.0' ? '✅ ' : '⚠ ') + esc(L[k + 1]) : '—'}`).join('　'); })()}</div>
             <div style="font-size:11.5px;color:#6f8aa6;margin-top:4px">遊戲掛機設定 → 狩獵設定 → 怪物過多自動瞬移。各組約 3 分鐘內自己改好，之後每 6 小時確認一次；格數、血量瞬移等其他設定不動。</div>`;
           const inp = tp.querySelector('[data-tpv]'); tp.querySelectorAll('[data-tpd]').forEach(b => b.onclick = () => { inp.value = Math.max(1, Math.min(30, (+inp.value || 6) + +b.dataset.tpd)); });
           tp.querySelector('[data-tps]').onclick = () => { const v = Math.max(1, Math.min(30, Math.round(+inp.value || 6))); GM_setValue('tpMob', v); for (let i = 1; i <= SLOTS; i++) GM_setValue('tpMobOk' + i, null); toast('⚔ 5 隻改成：怪物超過 ' + v + ' 隻就瞬移（約 3 分鐘內套用）'); inp.blur(); paintTp(); }; };
@@ -2282,8 +2310,10 @@ const CORE_VERSION = '3.1.0';
               <div class="ln"><span>${lv[1] ? 'Lv.' + lv[1] : ''} ${esc(lv[2] || '')}</span><span style="color:#fcee0a">${esc(st.gold || '')} 天幣</span>${gh != null ? `<span style="color:${gh >= 0 ? '#05ffa1' : '#ff2a6d'}">${sg(gh)}/時</span>` : ''}${ac != null && need != null && ac > need ? `<span class="v3-tag" style="color:#ff2a6d">防禦 ${ac}／需 ${need}</span>` : ''}</div>
               <div class="mp"><img src="${IMG}m_${MFAM(st.zone)}.webp" alt=""><div style="min-width:0;flex:1"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 ${esc(st.zone || '—')}</div><div style="font-size:11px;color:${home ? '#fcee0a' : '#6f8aa6'}">${home ? '📌 固定：' + esc(home) : '沒有固定地圖'}</div></div></div>
               <div style="display:flex;gap:6px;align-items:center;margin-top:4px"><div class="v3-bar"><b style="width:${pct(st.hp)}%;background:#ff2a6d"></b></div><div class="v3-bar"><b style="width:${pct(st.mp)}%;background:#00a8ff"></b></div></div>
-              <div class="v3-st" style="color:${stc}">● ${esc(stt)}</div></div></div>`; }).join('');
-        ov.querySelectorAll('[data-ov]').forEach(d => d.onclick = () => openSheet(+d.dataset.ov)); };
+              <div class="v3-st" style="color:${stc}">● ${esc(stt)}</div></div>
+              <div class="v3-q" style="grid-column:1/-1"><button class="pb" data-qk="map" data-qi="${i}"><img src="${IMG}i_tp.webp" alt="">換地圖</button><button class="pb" data-qk="bag" data-qi="${i}"><img src="${IMG}i_bag.webp" alt="">背包</button><button class="pb" data-qk="scr" data-qi="${i}"><img src="${IMG}i_screen.webp" alt="">遊戲畫面</button></div>
+              <div class="more" style="grid-column:1/-1;text-align:center">點卡片其他地方：看全部狀態與操作 ›</div></div>`; }).join('');
+        ov.querySelectorAll('[data-ov]').forEach(d => d.onclick = e => { const q = e.target.closest('[data-qk]'); if (q) { e.stopPropagation(); const i = +q.dataset.qi, k = q.dataset.qk; if (k === 'map') { shSub = 'map'; openSheet(i); } else { const c = sel[i], b = c && c.querySelector(k === 'bag' ? '[data-bag]' : '[data-rui]'); if (b) b.click(); } return; } shSub = 'st'; openSheet(+d.dataset.ov); }); };
 
       // ── 角色詳細頁 ──
       let shI = 0, shSub = 'st';
@@ -2322,7 +2352,7 @@ const CORE_VERSION = '3.1.0';
         const S = { ac: (a, b) => ZONE_AC[b] - ZONE_AC[a] || ZONE_LV[a] - ZONE_LV[b], lv: (a, b) => ZONE_LV[a] - ZONE_LV[b], name: (a, b) => a.localeCompare(b, 'zh-Hant') }; L.sort(S[mlSort] || S.ac);
         const top = [home, st.zone].filter((n, k, a) => n && a.indexOf(n) === k && ZONE_AC[n] != null);
         const row = n => { const bad = ac != null && ac > ZONE_AC[n]; return `<div class="v3-mrow"><img src="${IMG}m_${MFAM(n)}.webp" alt=""><div style="min-width:0"><div class="nm">${esc(n)} ${n === st.zone ? '<span class="v3-tag" style="color:#05ffa1">目前在這</span>' : ''}${n === home ? '<span class="v3-tag" style="color:#fcee0a">📌 固定</span>' : ''}</div><div style="font-size:12px;color:${bad ? '#ff2a6d' : '#a9c4d8'}">建議防禦 ${ZONE_AC[n]}・推薦 Lv.${ZONE_LV[n]}${bad ? '・你的防禦不夠' : ''}</div>
-          <div class="bt"><button class="pb pri" data-mgo="${esc(n)}">🚀 傳送並固定</button>${n !== home ? `<button class="pb" data-mfix="${esc(n)}">📌 只固定</button>` : `<button class="pb" data-munfix>✕ 取消固定</button>`}<button class="pb" data-msel="${esc(n)}" title="選這張，下面的排程／升級換圖會用它">⏰ 排程用</button></div></div></div>`; };
+          <div class="bt"><button class="pb pri" data-mgo="${esc(n)}">🚀 去這裡＋固定</button>${n !== home ? `<button class="pb" data-mfix="${esc(n)}">📌 只設固定</button>` : `<button class="pb" data-munfix>✕ 取消固定</button>`}<button class="pb v3-sch" data-msel="${esc(n)}">⏰ 用這張設排程／升級換圖 ›</button></div></div></div>`; };
         shMl.innerHTML = `<div class="v3-h"><img src="${IMG}i_tp.webp" alt="">地圖</div>
           <div style="font-size:13px;margin-bottom:6px">${home ? `📌 固定地圖：<b style="color:#fcee0a">${esc(home)}</b>（被送回村會自動回這裡）` : '目前沒有固定地圖：回村後依等級自動挑（降兩階）'}</div>
           <div class="v3-seg"><button class="pb ${mode === 'sug' ? 'pri' : ''}" data-mm="sug">💡 建議（防禦打得動）</button><button class="pb ${mode === 'all' ? 'pri' : ''}" data-mm="all">📌 自選（全部 ${MAPS.length} 張）</button></div>
@@ -2342,7 +2372,7 @@ const CORE_VERSION = '3.1.0';
 
       // ── 物品管理：販售／存倉／留身上／保護 一個地方決定 ──
       let itCat = 'have', itQ = '', itSort = 'val', itSure = '', itOpen = '', itT = 0;
-      const ST4 = [['sell', '🛒 販售', '#ff2a6d'], ['put', '📦 存倉', '#00f0ff'], ['keep', '🎒 留身上', '#a9c4d8'], ['prot', '🛡 保護', '#05ffa1']];
+      const ST4 = [['sell', '🛒 自動賣掉', '#ff2a6d'], ['put', '📦 存進倉庫', '#00f0ff'], ['keep', '🎒 留在身上', '#a9c4d8'], ['prot', '🛡 保護不動', '#05ffa1']];
       const stateOf = (n, SL, PL, R) => PL.includes(n) ? 'prot' : SL.includes(n) ? 'sell' : R[n] === 'put' ? 'put' : 'keep';
       const setState = (n, s) => { const SC = GM_getValue('sellAll', null), PL = GM_getValue('protect', []) || [], R = GM_getValue('whRule', {}) || {};
         if (s === 'sell' && !SC) { alert('統一販售清單還沒啟用：到「物品」頁最下面「各組販售同步狀態」按一次啟用'); return; }

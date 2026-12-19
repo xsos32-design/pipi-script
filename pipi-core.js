@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.0.1';
+const CORE_VERSION = '3.0.2';
 (function () {
   'use strict';
 
@@ -2181,6 +2181,8 @@ const CORE_VERSION = '3.0.1';
         `; document.documentElement.appendChild(cs); }
       const CLS = s => { s = String(s || ''); return /黑暗妖精/.test(s) ? 'darkelf' : /妖精/.test(s) ? 'elf' : /法師/.test(s) ? 'mage' : /騎士/.test(s) ? 'knight' : /王族|君主/.test(s) ? 'royal' : 'knight'; };
       const MFAM = z => { z = String(z || ''); return /水晶/.test(z) ? 'crystal' : /火龍|龍之谷/.test(z) ? 'volcano' : /風龍|山脈/.test(z) ? 'mountain' : /沙漠/.test(z) ? 'desert' : /洞穴|洞窟|窟/.test(z) ? 'cave' : /地監/.test(z) ? 'dungeon' : /森林|之谷/.test(z) ? 'forest' : /島/.test(z) ? 'island' : /激戰|要塞|被遺棄/.test(z) ? 'battle' : /神殿|祝福|屍/.test(z) ? 'temple' : /塔/.test(z) ? 'tower' : 'field'; };
+      const CLS0 = { 1: 'elf', 2: 'mage', 3: 'mage', 4: 'elf', 5: 'mage' };
+      const clsOf = i => { const lv = (GM_getValue('st' + i, null) || {}).lv; if (lv && /妖精|法師|騎士|王族|君主/.test(lv)) { const c = CLS(lv); try { localStorage.setItem('pipiCls' + i, c); } catch (e) {} return c; } try { return localStorage.getItem('pipiCls' + i) || CLS0[i] || 'knight'; } catch (e) { return CLS0[i] || 'knight'; } };
       const shortN3 = i => DEFAULTS[i - 1][1].replace(/^大嶼山/, ''), accN = i => DEFAULTS[i - 1][0] || ('xsos' + (31 + i));
       const fmt = n => Math.round(+n || 0).toLocaleString(), sg = v => (v >= 0 ? '+' : '') + fmt(v);
       const pct = s => { const m = String(s || '').match(/(\d+)\s*\/\s*(\d+)/); return m ? Math.max(0, Math.min(100, +m[1] / +m[2] * 100)) : 0; };
@@ -2198,7 +2200,7 @@ const CORE_VERSION = '3.0.1';
         ((GM_getValue('sellAll', null) || {}).list || []).forEach(n => want.add(n)); (GM_getValue('protect', []) || []).forEach(n => want.add(n));
         want.forEach(n => { const k = String(n).replace(/^\+\d+\s*/, '').trim(); if (!I[k] && CAT[k]) { I[k] = ICON_BASE + CAT[k]; add++; } }); if (add) GM_setValue('icons', I); };
       _st(syncIcons, 4000); _si(() => { if (!document.hidden) syncIcons(); }, 120000);
-      let _mk = null, _mkT = 0; const mkt = n => { if (Date.now() - _mkT > 10000) { _mk = GM_getValue('market', null); _mkT = Date.now(); } const M = _mk, b = M && M.buy[n], sl = M && M.sell[n]; return Math.max(b ? b[0] * 0.9 : 0, sl ? sl[0] * 0.9 : 0); };
+      let _mk = null, _mkT = 0; const mkt = n => { if (Date.now() - _mkT > 10000) { _mk = GM_getValue('market', null); _mkT = Date.now(); } const M = _mk, b = M && M.buy[n], sl = M && M.sell[n]; if (b) return b[0] * 0.9; return sl && (+sl[1] || 0) >= 10 ? sl[0] * 0.9 : 0; };   // 有人收購就用收購價；只有零星幾件在賣的價格不準，不估
       const ghOf = i => { const sm = (statsGet(i) || {}).samples || [], t1 = Date.now() - 3600e3, h = sm.filter(e => e[0] >= t1); if (h.length < 5) return null; const hr = (h[h.length - 1][0] - h[0][0]) / 3600e3; if (hr < 0.15) return null; let g = 0; for (let k = 1; k < h.length; k++) { const d = h[k][3] - h[k - 1][3]; if (d > -20000) g += d; } return g / hr; };
 
       // ── 頁首：Gemini 主視覺 ──
@@ -2208,7 +2210,7 @@ const CORE_VERSION = '3.0.1';
       bar.insertBefore(hero, bar.firstChild);
       ['#pcPhone', '#pcX'].forEach(q => { const b = row0.querySelector(q); if (b) hero.querySelector('#v3HdB').appendChild(b); });
       row0.style.display = 'none';
-      const paintHero = () => { const g = box.querySelector('#pcGold'); hero.querySelector('#v3Gold').textContent = g ? g.textContent.replace(/^\s*💰?\s*/, '') : ''; const ck = box.querySelector('#pcClock'); hero.querySelector('#v3Sub').textContent = (ck && ck.textContent) || ('腳本 v' + CORE_VERSION); };
+      const paintHero = () => { let tg = 0; for (let i = 1; i <= SLOTS; i++) tg += num((GM_getValue('st' + i, null) || {}).gold) || 0; hero.querySelector('#v3Gold').textContent = tg ? '5 組合計 ' + fmt(tg) + ' 天幣' : ''; const ck = box.querySelector('#pcClock'); hero.querySelector('#v3Sub').textContent = (ck && ck.textContent) || ('腳本 v' + CORE_VERSION); };
 
       // ── 分頁：總覽／物品／製作／收益／更多 ──
       const tabs = box.querySelector('.pc-tabs'), main = box.querySelector('.pc-main');
@@ -2241,7 +2243,7 @@ const CORE_VERSION = '3.0.1';
       const paintOv = () => { if (!ov.isConnected) return; const now = Date.now();
         ov.innerHTML = Array.from({ length: SLOTS }, (_, k) => { const i = k + 1, st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < 60000, ok = on && /✅/.test(st.state || ''), home = GM_getValue('home' + i, ''), ac = GM_getValue('ac' + i, null), need = ZONE_AC[st.zone], gh = ghOf(i), lv = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [];
           const stc = !on ? '#ff2a6d' : ok ? '#05ffa1' : '#fcee0a', stt = !on ? '視窗沒在回報' : String(st.state || '').replace(/^[✅⚠⏳\s]+/, '');
-          return `<div class="v3-card" data-ov="${i}" style="--c:${COLV[k]}"><img class="pt" src="${IMG}${CLS(st.lv)}.webp" alt="">
+          return `<div class="v3-card" data-ov="${i}" style="--c:${COLV[k]}"><img class="pt" src="${IMG}${clsOf(i)}.webp" alt="">
             <div style="min-width:0"><div class="nm">${esc(shortN3(i))} <span class="ac">${esc(accN(i))}</span></div>
               <div class="ln"><span>${lv[1] ? 'Lv.' + lv[1] : ''} ${esc(lv[2] || '')}</span><span style="color:#fcee0a">${esc(st.gold || '')} 天幣</span>${gh != null ? `<span style="color:${gh >= 0 ? '#05ffa1' : '#ff2a6d'}">${sg(gh)}/時</span>` : ''}${ac != null && need != null && ac > need ? `<span class="v3-tag" style="color:#ff2a6d">防禦 ${ac}／需 ${need}</span>` : ''}</div>
               <div class="mp"><img src="${IMG}m_${MFAM(st.zone)}.webp" alt=""><div style="min-width:0;flex:1"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 ${esc(st.zone || '—')}</div><div style="font-size:11px;color:${home ? '#fcee0a' : '#6f8aa6'}">${home ? '📌 固定：' + esc(home) : '沒有固定地圖'}</div></div></div>
@@ -2269,7 +2271,7 @@ const CORE_VERSION = '3.0.1';
         if (s === 'map') { const d = c.querySelector('details.pc-sch'); if (d) d.open = true; paintMapList(true); }
         if (s === 'st') { const d = c.querySelector('details.pc-feed'); if (d) d.open = true; } };
       sheet.querySelectorAll('.sh-tabs button').forEach(b => b.onclick = () => setSub(b.dataset.sub));
-      const paintSheetHd = () => { if (!shI) return; const st = GM_getValue('st' + shI, null) || {}; sheet.querySelector('[data-pt]').src = IMG + CLS(st.lv) + '.webp'; sheet.querySelector('[data-nm]').textContent = `${shortN3(shI)}（${accN(shI)}）`; sheet.querySelector('[data-sb]').textContent = `${st.lv || ''}　📍 ${st.zone || '—'}　${st.gold || ''} 天幣`; };
+      const paintSheetHd = () => { if (!shI) return; const st = GM_getValue('st' + shI, null) || {}; sheet.querySelector('[data-pt]').src = IMG + clsOf(shI) + '.webp'; sheet.querySelector('[data-nm]').textContent = `${shortN3(shI)}（${accN(shI)}）`; sheet.querySelector('[data-sb]').textContent = `${st.lv || ''}　📍 ${st.zone || '—'}　${st.gold || ''} 天幣`; };
       const opsHTML = () => [['wh', '存倉庫', 'i_wh'], ['town', '回村停住', 'i_town'], ['rl', '重新整理', 'i_reload'], ['bag', '背包', 'i_bag'], ['rui', '遊戲畫面', 'i_screen'], ['map', '換地圖', 'i_tp']].map(([k, t, ic]) => `<button class="pb" data-op="${k}"><img src="${IMG}${ic}.webp" alt="">${t}</button>`).join('');
       shOps.innerHTML = opsHTML();
       shOps.onclick = e => { const b = e.target.closest('[data-op]'); if (!b) return; const c = sel[shI], k = b.dataset.op; if (k === 'map') return setSub('map'); const q = { wh: '[data-wh]', town: '[data-town]', rl: '[data-rl]', bag: '[data-bag]', rui: '[data-rui]' }[k]; const t = c && c.querySelector(q); if (t) t.click(); };

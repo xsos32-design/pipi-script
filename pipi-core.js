@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.1.1';
+const CORE_VERSION = '3.2.0';
 (function () {
   'use strict';
 
@@ -96,8 +96,9 @@ const CORE_VERSION = '3.1.1';
         tag.textContent = PAUSE === 'hunt' ? '⏹ 已全部停止掛機（ATS 已停、腳本不動作，可以手動調整角色）' : '⏸ 已全部停止腳本（遊戲 ATS 照常，腳本不動作）';
         tag.style.display = '';
       } else {
-        mk('⏸ 停止腳本', '#9b1c1c', () => { GM_setValue('paused', 'script'); });
-        mk('⏹ 停止掛機', '#5a1a3a', () => { GM_setValue('paused', 'hunt'); });
+        const sure = (b, txt, fn) => { if (b.dataset.sure) { fn(); return; } b.dataset.sure = 1; const o = b.textContent; b.textContent = txt; _st(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = o; } }, 4000); };   // 按兩次才生效，避免誤觸
+        mk('⏸ 停止腳本', '#9b1c1c', e => sure(e.currentTarget, '再按一次：5 組都停止腳本', () => GM_setValue('paused', 'script')));
+        mk('⏹ 停止掛機', '#5a1a3a', e => sure(e.currentTarget, '再按一次：5 組都停止掛機', () => GM_setValue('paused', 'hunt')));
         tag.style.display = 'none';
       }
     };
@@ -1195,6 +1196,40 @@ const CORE_VERSION = '3.1.1';
   const RUI_BLOCK = /銷毀|封印|PVP|與玩家交易|確認分配|離開遊戲/;   // 做了收不回的，先鎖住
   const RUI_CT = 'button,select,input:not([type=hidden]),textarea,[role=button]';
   const RUI_SKIP = '#pipiMenu,#pipiMB,#pipiStats,#pipiCon,.mobile-log-lines';
+  // ════════ 職業標準設定：指定一隻當某職業的標準（存一份快照），同職業的其他隻自動照它改（自動販賣、自動補給不抄） ════════
+  const STD_SKIP = /^自動(販賣|販售|補給)/;
+  const myCls = () => { const st = GM_getValue('st' + slot, null), m = st && st.lv && String(st.lv).match(/Lv\.?\s*\d+\s*(\S+)/); return (m && m[1]) || ''; };
+  const stdDiff = (A, B) => { const L = []; A.tabs.forEach(ta => { if (STD_SKIP.test(ta.name)) return; const tb = B.tabs.find(x => x.name === ta.name); if (!tb) return;
+    ta.items.forEach(a => { const b = tb.items.find(x => x.i === a.i); if (!b || b.k !== a.k || b.dis || a.dis || (b.label || '') !== (a.label || '') || (b.rl || '') !== (a.rl || '') || String(b.v) === String(a.v)) return; if (a.k === 'S' && !(b.opts || []).includes(a.v)) return;
+      L.push({ tab: ta.name, i: a.i, k: a.k, label: a.label, v: a.v }); }); }); return L; };
+  let stdAsk = 0, stdPhase = '', stdAt = 0;
+  setInterval(() => {
+    if (!GM_getValue('clsStdSeed1', 0)) { GM_setValue('clsStdSeed1', 1); if (!(GM_getValue('clsStdMeta', {}) || {})['法師']) { const R0 = GM_getValue('clsStdReq', {}) || {}; R0['法師'] = { src: 2, t: Date.now() }; GM_setValue('clsStdReq', R0); } }   // 2026/12/20 Wei 指定：大陸雞現在的設定＝法師標準
+    if (CONSOLE_ONLY || DEAD || step !== 'done' || cfgBusy) return; const c = myCls(); if (!c) return; const now = Date.now();
+    const pend = (GM_getValue('cfgq' + slot, []) || []).length; if (pend) return;
+    const cfg = GM_getValue('cfg' + slot, null), req = GM_getValue('clsStdReq', {}) || {};
+    if (req[c] && +req[c].src === +slot) {   // 我被指定為這個職業的標準：讀一次最新設定，存成快照
+      if (!stdAsk || stdPhase !== 'save') { stdAsk = now; stdPhase = 'save'; GM_setValue('cfgq' + slot, [{ scan: 1 }]); return; }
+      if (cfg && cfg.t > stdAsk && cfg.tabs && cfg.tabs.some(t => t.items.length)) {
+        const STD = GM_getValue('clsStd', {}) || {}; STD[c] = { src: slot, t: now, tabs: cfg.tabs.filter(t => !STD_SKIP.test(t.name)) }; GM_setValue('clsStd', STD);
+        const M = GM_getValue('clsStdMeta', {}) || {}; M[c] = { src: slot, t: now, n: STD[c].tabs.reduce((a, t) => a + t.items.length, 0) }; GM_setValue('clsStdMeta', M);
+        const R2 = GM_getValue('clsStdReq', {}) || {}; delete R2[c]; GM_setValue('clsStdReq', R2); stdAsk = 0; stdPhase = ''; log(`📌 已把這隻的掛機設定存成「${c}」標準（${M[c].n} 項），同職業的會自動照它改`); }
+      else if (now - stdAsk > 5 * 60000) { stdAsk = 0; stdPhase = ''; }
+      return; }
+    const std = (GM_getValue('clsStd', {}) || {})[c]; if (!std || +std.src === +slot) return;
+    const ok = GM_getValue('stdOk' + slot, null);
+    if (ok && ok.ok && ok.v === std.t && now - ok.t < 6 * 3600e3) return;   // 已經一樣：6 小時再比一次
+    if (now - stdAt < 2 * 60000 && stdPhase !== 'cmp') return;
+    if (stdPhase !== 'cmp') { stdAt = now; stdAsk = now; stdPhase = 'cmp'; GM_setValue('cfgq' + slot, [{ scan: 1 }]); return; }   // 先讀自己現在的設定
+    if (!cfg || !(cfg.t > stdAsk)) { if (now - stdAsk > 5 * 60000) stdPhase = ''; return; }
+    const L = stdDiff(std, cfg); stdPhase = ''; stdAt = now;
+    if (!L.length) { GM_setValue('stdOk' + slot, { t: now, v: std.t, ok: true, n: 0 }); return; }
+    if (ok && ok.v === std.t && (ok.tries || 0) >= 3) { GM_setValue('stdOk' + slot, { ...ok, t: now, ok: false, left: L.length }); return; }   // 改了 3 次還對不上的就不再硬改
+    GM_setValue('cfgq' + slot, L.map(x => ({ tab: x.tab, i: x.i, k: x.k, label: x.label, v: x.v })).concat([{ scan: 1 }]));
+    GM_setValue('stdOk' + slot, { t: now, v: std.t, ok: false, n: L.length, tries: (ok && ok.v === std.t ? ok.tries || 0 : 0) + 1 });
+    log(`📌 照「${c}」標準（${DEFAULTS[std.src - 1][1].replace(/^大嶼山/, '')}）改了 ${L.length} 項掛機設定`);
+  }, 30000);
+
   // ════════ 怪物過多自動瞬移：5 組統一（中控設定「怪物超過幾隻」，預設 6），每組自己對齊 ════════
   let tpAt = 0;
   setInterval(async () => {
@@ -1313,7 +1348,7 @@ const CORE_VERSION = '3.1.1';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -2296,6 +2331,17 @@ const CORE_VERSION = '3.1.1';
           const inp = tp.querySelector('[data-tpv]'); tp.querySelectorAll('[data-tpd]').forEach(b => b.onclick = () => { inp.value = Math.max(1, Math.min(30, (+inp.value || 6) + +b.dataset.tpd)); });
           tp.querySelector('[data-tps]').onclick = () => { const v = Math.max(1, Math.min(30, Math.round(+inp.value || 6))); GM_setValue('tpMob', v); for (let i = 1; i <= SLOTS; i++) GM_setValue('tpMobOk' + i, null); toast('⚔ 5 隻改成：怪物超過 ' + v + ' 隻就瞬移（約 3 分鐘內套用）'); inp.blur(); paintTp(); }; };
         paintTp(); _si(() => { if (!document.hidden && tp.offsetParent) paintTp(); }, 5000); }
+      { const sd = document.createElement('div'); sd.className = 'pc-sec'; sd.id = 'v3Std'; pMore.insertBefore(sd, box.querySelector('#v3Tp').nextSibling); keepHTML(sd);
+        const CL = { 1: '妖精', 2: '法師', 3: '法師', 4: '妖精', 5: '法師' }, clsN = i => { const m = String((GM_getValue('st' + i, null) || {}).lv || '').match(/Lv\.?\s*\d+\s*(\S+)/); return (m && m[1]) || CL[i]; };
+        const paintStd = () => { if (sd.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return; const M = GM_getValue('clsStdMeta', {}) || {}, R = GM_getValue('clsStdReq', {}) || {}, G = {};
+          for (let i = 1; i <= SLOTS; i++) (G[clsN(i)] = G[clsN(i)] || []).push(i);
+          sd.innerHTML = `<div style="font-weight:700;color:#fcee0a;margin-bottom:4px">📌 職業標準設定（同職業自動照標準改）</div><div style="font-size:12px;color:#6f8aa6">選一隻當標準，存下它現在全部的掛機設定；同職業其他隻會自動改成一樣，之後每 6 小時對一次。自動販賣（5 隻共用清單）和自動補給（每隻依用量自動調）不抄。</div>
+            ${Object.keys(G).map(c => { const m = M[c], r = R[c], mem = G[c]; return `<div style="margin-top:10px;border-top:1px solid #1b3554;padding-top:8px"><b>${esc(c)}</b>　<span style="color:#a9c4d8;font-size:12.5px">${mem.map(i => esc(shortN3(i))).join('、')}</span>
+              <div style="font-size:13px;margin:4px 0">${r ? `⏳ 正在讀取 ${esc(shortN3(+r.src))} 的設定存成標準…` : m ? `標準：<b style="color:#05ffa1">${esc(shortN3(m.src))}</b>（${new Date(m.t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 存的，${m.n} 項）` : '<span style="color:#6f8aa6">還沒設定標準</span>'}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select class="v3-in" data-sdsel="${esc(c)}">${mem.map(i => `<option value="${i}" ${(m ? m.src : mem[0]) === i ? 'selected' : ''}>${esc(shortN3(i))}</option>`).join('')}</select><button class="pb sm pri" data-sdgo="${esc(c)}">用牠現在的設定當標準</button></div>
+              ${m ? `<div style="font-size:12.5px;margin-top:6px">${mem.filter(i => i !== m.src).map(i => { const o = GM_getValue('stdOk' + i, null); return `${esc(shortN3(i))} ${!o || o.v !== m.t ? '⏳ 等待比對' : o.ok ? '✅ 跟標準一樣' : o.left ? '⚠ 還有 ' + o.left + ' 項改不動（可能沒學那個技能）' : '🔧 改了 ' + o.n + ' 項，確認中'}`; }).join('　') || '這個職業只有標準這一隻'}</div>` : ''}</div>`; }).join('')}`;
+          sd.querySelectorAll('[data-sdgo]').forEach(b => b.onclick = () => { const c = b.dataset.sdgo, src = +sd.querySelector(`[data-sdsel="${c}"]`).value; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `再按一次：${shortN3(src)} 當 ${c} 標準`; return; } const R2 = GM_getValue('clsStdReq', {}) || {}; R2[c] = { src, t: Date.now() }; GM_setValue('clsStdReq', R2); toast(`📌 ${shortN3(src)} 會讀一次自己的設定存成 ${c} 標準（約 1 分鐘）`); paintStd(); }); };
+        paintStd(); _si(() => { if (!document.hidden && sd.offsetParent && !sd.querySelector('[data-sure]')) paintStd(); }, 5000); }
       let t0 = 'chars'; try { t0 = localStorage.getItem('pipiTab3') || 'chars'; } catch (e) {}
 
       // ── 總覽：5 隻角色卡（點開＝角色詳細頁） ──

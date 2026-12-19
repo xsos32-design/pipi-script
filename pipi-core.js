@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.74.0';
+const CORE_VERSION = '3.0.0';
 (function () {
   'use strict';
 
@@ -55,7 +55,8 @@ const CORE_VERSION = '2.74.0';
         return; }
       if (Date.now() - (+sessionStorage.getItem('pipiVerReload') || 0) > 10 * 60000) { sessionStorage.setItem('pipiVerReload', Date.now()); location.reload(); } }, 60000);
   }
-  const CONSOLE_ONLY = /[?&]pipiConsole=1/.test(location.search);   // 中控分頁：只顯示控制台，不登入、不跑遊戲流程
+  const CONSOLE_ONLY = /[?&]pipiConsole=1/.test(location.search);
+  if (!CONSOLE_ONLY && location.hostname === 'pipilineage.com' && location.pathname !== '/') return;   // 只有遊戲首頁才當遊戲視窗（開 robots.txt 之類的頁面不要搶角色）   // 中控分頁：只顯示控制台，不登入、不跑遊戲流程
   let DEAD = false;   // 同一組被另一個比較晚開的視窗接手了：這個視窗停手，不再互踢
   let ruiUntil = 0;   // 中控「遠端操作」進行中：自動化先安靜，免得把你開的視窗關掉
   const setInterval = (fn, ms) => _si(() => { if (!PAUSE && !CONSOLE_ONLY && !DEAD && Date.now() > ruiUntil) return fn(); }, ms);   // 停止時所有定時工作都不做事（不用重整頁面）
@@ -1098,6 +1099,7 @@ const CORE_VERSION = '2.74.0';
         try { await bagLoadAll(); } catch (e) {}
         const items = {}, eq = {}; let dbg = '';
         document.querySelectorAll('button.bag-tile').forEach(t => { const n = t.dataset.itemKey || t.title; if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1] || cfgTxt(t)) || 1; items[n] = (items[n] || 0) + c; if (/equip|worn|wearing|is-on|裝備中|使用中|已裝備/i.test(t.className + ' ' + (t.getAttribute('aria-label') || '') + ' ' + cfgTxt(t))) eq[n] = 1; if (/(^|\s)ON(\s|$)/.test(cfgTxt(t))) eq[n] = 1; if (!dbg && /^象牙塔/.test(n)) dbg = t.outerHTML.slice(0, 600); });
+        try { const I = GM_getValue('icons', {}) || {}; let add = 0; document.querySelectorAll('button.bag-tile').forEach(t => { const n = String(t.dataset.itemKey || t.title || '').replace(/^\+\d+\s*/, '').trim(), im = t.querySelector('img'), u = im && (im.currentSrc || im.src); if (n && u && /^https?:/.test(u) && I[n] !== u) { I[n] = u; add++; } }); if (add) GM_setValue('icons', I); } catch (e) {}
         let C = {}; try { C = await bagCats(); } catch (e) {} try { await bagLoadAll(); } catch (e) {}
         const L = bagList(C);
         GM_setValue('bag' + slot, { t: Date.now(), items, eq, dbg, L, weight: hudWeight() });
@@ -1285,7 +1287,7 @@ const CORE_VERSION = '2.74.0';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -1518,7 +1520,7 @@ const CORE_VERSION = '2.74.0';
     // 背包視窗：看這一組身上有什麼，逐項勾「要存倉」，可以馬上叫它回村存
     const openBag = i => {
       const old = document.getElementById('pcBag'); if (old) old.remove();
-      const m = document.createElement('div'); m.id = 'pcBag';
+      const m = document.createElement('div'); m.id = 'pcBag'; m.dataset.slot = i;
       m.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.6);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 8px calc(12px + env(safe-area-inset-bottom,0px))';
       m.innerHTML = `<div style="background:#090d18;border:1px solid #1b3554;border-radius:12px;width:min(720px,100%);padding:12px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="color:#fcee0a;font-size:16px">🎒 背包：[${i}] ${esc(DEFAULTS[i - 1][1])}</b><span data-t style="color:#6f8aa6;font-size:12px"></span><button data-scan class="pb sm" style="margin-left:auto">🔄 重新讀取</button><button data-x class="pb sm dan">✕ 關閉</button></div><div style="margin-top:8px"><button data-go class="pb pri">📦 現在就回村，把打勾的存進倉庫</button> <span data-msg style="color:#05ffa1"></span></div><div data-items style="margin-top:8px"></div><div data-body style="margin-top:8px"></div><div style="color:#4f6781;font-size:12px;margin-top:8px">打勾＝要存倉庫；沒打勾＝留在身上。你的勾選會記住，5 個帳號共用同一份規則，之後自動存倉也照這份。穿在身上的裝備遊戲不會讓它存。存入免費，領出每種 30 天幣。</div></div>`;
       document.documentElement.appendChild(m);
@@ -2087,6 +2089,284 @@ const CORE_VERSION = '2.74.0';
         const f = el.querySelector('#pcGemF'); f.oninput = e => { gf = e.target.value.trim(); clearTimeout(el._t); el._t = _st(() => { const pos = f.selectionStart; draw(); const n = el.querySelector('#pcGemF'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} }, 400); }; };
       const GGM = () => GM_getValue('market', null);
       el.addEventListener('toggle', () => { if (el.open && !el._d) { el._d = 1; draw(); } }); el.innerHTML = '<summary style="cursor:pointer;font-weight:700;color:#fcee0a">💎 寶石研究袋（威頓村 卡立普）</summary>';
+    }
+    { // ════════ v3 整合版面（2026/12/19）：統一字體、5 個分頁（總覽／物品／製作／收益／更多）、角色詳細頁、地圖清單、物品管理、戰利品圖示 ════════
+      const IMG = 'https://cdn.jsdelivr.net/gh/xsos32-design/pipi-script@main/img/';
+      const FF = '-apple-system,BlinkMacSystemFont,"PingFang TC","Heiti TC","Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif';
+      { const cs = document.getElementById('pipiConCss3') || document.createElement('style'); cs.id = 'pipiConCss3'; cs.textContent = `
+        #pipiCon,#pipiCon *,#pcBag,#pcBag *,#pcSheet,#pcSheet *,.ru-wrap,.ru-wrap *{font-family:${FF}!important;letter-spacing:0!important}
+        #pipiCon,#pcBag,#pcSheet{font-variant-numeric:tabular-nums}
+        #pipiCon{font-size:14px!important;line-height:1.5!important}
+        #pipiCon .pc-bar{padding:0!important;background:none!important}
+        #pipiCon .v3-hero{position:relative;margin:0 0 10px;min-height:96px;border:1px solid var(--bd);background:#04050a url(${IMG}banner.webp) center/cover no-repeat;display:flex;align-items:flex-end;padding:10px 12px;overflow:hidden}
+        #pipiCon .v3-hero:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(4,5,10,.15),rgba(4,5,10,.55) 55%,rgba(4,5,10,.9))}
+        #pipiCon .v3-hero>*{position:relative}
+        #pipiCon .v3-ttl{font-size:22px;font-weight:900;color:#fff;text-shadow:0 0 10px #00f0ff,0 0 2px #000}
+        #pipiCon .v3-ttl i{font-style:normal;color:#fcee0a}
+        #pipiCon .v3-sub{font-size:12px;color:#bfe9ff}
+        #pipiCon .v3-gold{font-size:17px;font-weight:800;color:#fcee0a;text-shadow:0 0 6px rgba(0,0,0,.9)}
+        #pipiCon .pc-tabs:not(.pc-bnav){display:flex;gap:4px;flex-wrap:wrap}
+        #pipiCon .pc-bnav{display:grid!important}
+        #pipiCon .pc-bnav .pc-tab{width:auto!important;min-width:0!important}
+        .v3-mrow .bt .pb,.v3-irow .st4 .pb{min-height:30px!important;padding:0 8px!important;font-size:12.5px!important;--cut:5px;flex:0 0 auto}
+        .v3-irow .st4{display:grid!important;grid-template-columns:repeat(4,1fr)}
+        .v3-irow .st4 .pb{padding:0 2px!important;white-space:nowrap}
+        #v3HdB .pb{min-height:30px!important;padding:0 10px!important}
+        #pipiCon .pc-tab .v3i{width:26px;height:26px;border-radius:6px;display:block;margin:0 auto 2px}
+        #pipiCon .pc-tabs:not(.pc-bnav) .pc-tab{display:flex;align-items:center;gap:6px;padding:6px 12px}
+        #pipiCon .pc-tabs:not(.pc-bnav) .pc-tab .v3i{margin:0;width:22px;height:22px}
+        #pipiCon .pc-bnav{grid-template-columns:repeat(5,1fr)!important}
+        #pipiCon .pc-bnav .pc-tab{font-size:12px!important}
+        #pipiCon #pcGrid{display:none!important}
+        #pipiCon #pcDash table,#pipiCon #pcDash>.pc-mu:last-child{display:none}
+        #v3Ov{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:8px;margin-bottom:10px}
+        #v3Ov .v3-card{margin:0}
+        @media (min-width:900px){#pcSheet .sh-bd>*{max-width:860px;margin-left:auto;margin-right:auto}}
+        .v3-card{background:#070b16;border:1px solid #1b3554;border-left:3px solid var(--c,#00f0ff);margin:0 0 8px;padding:8px;display:grid;grid-template-columns:56px 1fr;gap:8px;cursor:pointer}
+        .v3-card:active{background:#0b1424}
+        .v3-card .pt{width:56px;height:56px;border-radius:8px;object-fit:cover;border:1px solid #1b3554;background:#101a2e}
+        .v3-card .nm{font-weight:800;font-size:15px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .v3-card .ac{font-size:11px;color:#6f8aa6;font-weight:400}
+        .v3-card .ln{display:flex;gap:6px;align-items:center;font-size:12.5px;color:#a9c4d8;flex-wrap:wrap}
+        .v3-card .mp{display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12.5px}
+        .v3-card .mp img{width:54px;height:36px;object-fit:cover;border-radius:4px;border:1px solid #1b3554}
+        .v3-bar{height:6px;background:#101a2e;border-radius:3px;overflow:hidden;flex:1;min-width:50px}
+        .v3-bar b{display:block;height:100%}
+        .v3-st{font-size:12.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .v3-tag{display:inline-block;padding:0 6px;border-radius:4px;font-size:11px;line-height:18px;background:#101a2e;color:#a9c4d8}
+        .v3-btns{display:flex;gap:6px;margin-top:6px}
+        .v3-btns button{flex:1;min-height:38px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:13px}
+        .v3-btns button img{width:20px;height:20px;border-radius:4px}
+        #pcSheet{position:fixed;inset:0;z-index:2147483646;background:#04050a;color:#d9f7ff;display:flex;flex-direction:column}
+        #pcSheet .sh-hd{display:flex;gap:10px;align-items:center;padding:calc(8px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) 8px max(10px,env(safe-area-inset-left,0px));border-bottom:1px solid #1b3554;background:#070b16}
+        #pcSheet .sh-hd img{width:44px;height:44px;border-radius:8px;object-fit:cover}
+        #pcSheet .sh-tabs{display:flex;overflow-x:auto;border-bottom:1px solid #1b3554;background:#070b16;padding:0 max(6px,env(safe-area-inset-left,0px))}
+        #pcSheet .sh-tabs button{flex:1 0 auto;background:none;border:0;border-bottom:3px solid transparent;color:#a9c4d8;padding:9px 10px;font-size:14px;display:flex;align-items:center;gap:4px;cursor:pointer}
+        #pcSheet .sh-tabs button img{width:20px;height:20px;border-radius:4px}
+        #pcSheet .sh-tabs button.on{color:#fff;border-bottom-color:#00f0ff;font-weight:700}
+        #pcSheet .sh-bd{flex:1;overflow:auto;padding:10px max(10px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));-webkit-overflow-scrolling:touch}
+        #pcSheet .pc-card{display:block!important;border:0!important;background:none!important;padding:0!important;margin:0!important;box-shadow:none!important}
+        #pcSheet .pc-card:after,#pcSheet .pc-card:before{display:none!important}
+        #pcSheet .pc-card>*{display:none!important}
+        #pcSheet[data-sub=st] .pc-card>[data-top],#pcSheet[data-sub=st] .pc-card>[data-now],#pcSheet[data-sub=st] .pc-card>[data-extra],#pcSheet[data-sub=st] .pc-card>[data-cmd],#pcSheet[data-sub=st] .pc-card>[data-ab-st],#pcSheet[data-sub=st] .pc-card>details.pc-feed{display:block!important}
+        #pcSheet[data-sub=map] .pc-card>[data-home],#pcSheet[data-sub=map] .pc-card>[data-quick],#pcSheet[data-sub=map] .pc-card>details.pc-sch{display:block!important}
+        #pcSheet .pc-card [data-top]{pointer-events:none}
+        #pcSheet .v3-ml{display:none}
+        #pcSheet[data-sub=map] .v3-ml{display:block}
+        #pcSheet .v3-ops{display:none}
+        #pcSheet[data-sub=st] .v3-ops{display:grid}
+        .v3-ops{grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+        .v3-ops button{min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12.5px}
+        .v3-ops button img{width:28px;height:28px;border-radius:6px}
+        .v3-mrow{display:grid;grid-template-columns:72px 1fr;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #101a2e}
+        .v3-mrow img{width:72px;height:48px;object-fit:cover;border-radius:5px;border:1px solid #1b3554}
+        .v3-mrow .nm{font-weight:700;color:#fff}
+        .v3-mrow .bt{display:flex;gap:6px;margin-top:4px;flex-wrap:wrap}
+        .v3-mrow .bt button{min-height:32px;font-size:12.5px}
+        .v3-seg{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}
+        .v3-seg button{min-height:32px;font-size:12.5px}
+        .v3-in{background:#04050a;border:1px solid #1b3554;color:#fff;padding:6px 8px;min-height:36px;font-size:14px;border-radius:4px}
+        .v3-irow{display:grid;grid-template-columns:36px 1fr;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #101a2e}
+        .v3-ico{width:36px;height:36px;border-radius:6px;background:#101a2e;border:1px solid #1b3554;object-fit:contain;display:flex;align-items:center;justify-content:center;font-weight:800;color:#00f0ff;font-size:15px;overflow:hidden;image-rendering:pixelated}
+        .v3-irow .st4{display:flex;gap:3px;margin-top:4px;flex-wrap:wrap}
+        .v3-irow .st4 button{min-height:30px;padding:0 8px;font-size:12px;opacity:.55}
+        .v3-irow .st4 button.on{opacity:1;outline:2px solid currentColor}
+        .v3-lg{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+        .v3-lt{background:#070b16;border:1px solid #1b3554;padding:6px 4px;text-align:center;font-size:12px;cursor:pointer}
+        .v3-lt .v3-ico{margin:0 auto 3px;width:40px;height:40px}
+        .v3-lt b{display:block;color:#05ffa1;font-size:13px}
+        .v3-lt .n{color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .v3-h{font-size:16px;font-weight:800;color:#fcee0a;margin:4px 0 6px;display:flex;align-items:center;gap:8px}
+        .v3-h img{width:26px;height:26px;border-radius:6px}
+        `; document.documentElement.appendChild(cs); }
+      const CLS = s => { s = String(s || ''); return /黑暗妖精/.test(s) ? 'darkelf' : /妖精/.test(s) ? 'elf' : /法師/.test(s) ? 'mage' : /騎士/.test(s) ? 'knight' : /王族|君主/.test(s) ? 'royal' : 'knight'; };
+      const MFAM = z => { z = String(z || ''); return /水晶/.test(z) ? 'crystal' : /火龍|龍之谷/.test(z) ? 'volcano' : /風龍|山脈/.test(z) ? 'mountain' : /沙漠/.test(z) ? 'desert' : /洞穴|洞窟|窟/.test(z) ? 'cave' : /地監/.test(z) ? 'dungeon' : /森林|之谷/.test(z) ? 'forest' : /島/.test(z) ? 'island' : /激戰|要塞|被遺棄/.test(z) ? 'battle' : /神殿|祝福|屍/.test(z) ? 'temple' : /塔/.test(z) ? 'tower' : 'field'; };
+      const shortN3 = i => DEFAULTS[i - 1][1].replace(/^大嶼山/, ''), accN = i => DEFAULTS[i - 1][0] || ('xsos' + (31 + i));
+      const fmt = n => Math.round(+n || 0).toLocaleString(), sg = v => (v >= 0 ? '+' : '') + fmt(v);
+      const pct = s => { const m = String(s || '').match(/(\d+)\s*\/\s*(\d+)/); return m ? Math.max(0, Math.min(100, +m[1] / +m[2] * 100)) : 0; };
+      // ── 物品圖示：遊戲官方公開的 item-catalog.json（跟遊戲同一套圖）＋遊戲視窗讀背包時抓到的圖 ──
+      const ICON_BASE = 'https://pipilineage.com';
+      let CAT = null;
+      const loadCat = () => { if (CAT || location.hostname !== 'pipilineage.com') return; CAT = {}; const c0 = GM_getValue('iconCatT', 0); if (Date.now() - c0 < 24 * 3600e3) { CAT = GM_getValue('iconCat', {}) || {}; return; }
+        fetch('/item-catalog.json').then(r => r.json()).then(j => { const m = {}; for (const k in j.icons || {}) m[k] = j.icons[k]; for (const k in j.aliases || {}) if (m[j.aliases[k]] && !m[k]) m[k] = m[j.aliases[k]]; CAT = m; GM_setValue('iconCat', m); GM_setValue('iconCatT', Date.now()); }).catch(() => {}); };
+      loadCat();
+      const iconSrc = n => { n = String(n || '').replace(/^\+\d+\s*/, '').trim(); const I = GM_getValue('icons', {}) || {}; let u = I[n] || (CAT && CAT[n]); if (!u) return ''; return /^https?:/.test(u) ? u : ICON_BASE + u; };
+      const ico = (n, cls) => { const u = iconSrc(n); return u ? `<img class="v3-ico ${cls || ''}" src="${esc(u)}" loading="lazy" alt="" onerror="this.outerHTML='<span class=&quot;v3-ico&quot;>${esc(String(n || '?').slice(0, 1))}</span>'">` : `<span class="v3-ico ${cls || ''}">${esc(String(n || '?').replace(/^\+\d+\s*/, '').slice(0, 1))}</span>`; };
+      // 手機中控拿不到官方清單：電腦中控把「看得到的物品」的圖示存成小表 icons（會同步到手機）
+      const syncIcons = () => { if (!CAT || !Object.keys(CAT).length) return; const I = GM_getValue('icons', {}) || {}, want = new Set(); let add = 0;
+        for (let i = 1; i <= SLOTS; i++) { const b = GM_getValue('bag' + i, null); if (b && b.items) Object.keys(b.items).forEach(n => want.add(n)); const w = GM_getValue('whInv' + i, null); if (w && w.items) Object.keys(w.items).forEach(n => want.add(n)); ((statsGet(i) || {}).ev || []).forEach(e => { if (e[1] === 'loot') want.add(String(e[2])); }); }
+        ((GM_getValue('sellAll', null) || {}).list || []).forEach(n => want.add(n)); (GM_getValue('protect', []) || []).forEach(n => want.add(n));
+        want.forEach(n => { const k = String(n).replace(/^\+\d+\s*/, '').trim(); if (!I[k] && CAT[k]) { I[k] = ICON_BASE + CAT[k]; add++; } }); if (add) GM_setValue('icons', I); };
+      _st(syncIcons, 4000); _si(() => { if (!document.hidden) syncIcons(); }, 120000);
+      let _mk = null, _mkT = 0; const mkt = n => { if (Date.now() - _mkT > 10000) { _mk = GM_getValue('market', null); _mkT = Date.now(); } const M = _mk, b = M && M.buy[n], sl = M && M.sell[n]; return Math.max(b ? b[0] * 0.9 : 0, sl ? sl[0] * 0.9 : 0); };
+      const ghOf = i => { const sm = (statsGet(i) || {}).samples || [], t1 = Date.now() - 3600e3, h = sm.filter(e => e[0] >= t1); if (h.length < 5) return null; const hr = (h[h.length - 1][0] - h[0][0]) / 3600e3; if (hr < 0.15) return null; let g = 0; for (let k = 1; k < h.length; k++) { const d = h[k][3] - h[k - 1][3]; if (d > -20000) g += d; } return g / hr; };
+
+      // ── 頁首：Gemini 主視覺 ──
+      const bar = box.querySelector('.pc-bar'), row0 = bar.querySelector('.pc-row');
+      const hero = document.createElement('div'); hero.className = 'v3-hero';
+      hero.innerHTML = `<div style="flex:1;min-width:0"><div class="v3-ttl"><i>皮皮</i>中控</div><div class="v3-sub" id="v3Sub"></div></div><div style="text-align:right"><div class="v3-gold" id="v3Gold"></div><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:4px" id="v3HdB"></div></div>`;
+      bar.insertBefore(hero, bar.firstChild);
+      ['#pcPhone', '#pcX'].forEach(q => { const b = row0.querySelector(q); if (b) hero.querySelector('#v3HdB').appendChild(b); });
+      row0.style.display = 'none';
+      const paintHero = () => { const g = box.querySelector('#pcGold'); hero.querySelector('#v3Gold').textContent = g ? g.textContent.replace(/^\s*💰?\s*/, '') : ''; const ck = box.querySelector('#pcClock'); hero.querySelector('#v3Sub').textContent = (ck && ck.textContent) || ('腳本 v' + CORE_VERSION); };
+
+      // ── 分頁：總覽／物品／製作／收益／更多 ──
+      const tabs = box.querySelector('.pc-tabs'), main = box.querySelector('.pc-main');
+      const mkPane = id => { let p = box.querySelector(`[data-pane="${id}"]`); if (!p) { p = document.createElement('div'); p.dataset.pane = id; main.appendChild(p); } return p; };
+      const pHome = mkPane('chars');
+      ['#pcSum'].forEach(q => { const e = box.querySelector(q); if (e && e.parentElement !== pHome) pHome.insertBefore(e, pHome.firstChild); });
+      const pItems = mkPane('wh'), pCraft = mkPane('craft'), pEarn = mkPane('earn'), pMore = mkPane('log');
+      const TABS = [['chars', '總覽', 'i_home'], ['wh', '物品', 'i_items'], ['craft', '製作', 'i_craft'], ['earn', '收益', 'i_earn'], ['log', '更多', 'i_more']];
+      tabs.innerHTML = TABS.map(([k, t, ic]) => `<button class="pc-tab" data-tab="${k}"><img class="v3i" src="${IMG}${ic}.webp" alt="">${t}</button>`).join('');
+      const showTab = t => { box.querySelectorAll('[data-pane]').forEach(p => p.style.display = p.dataset.pane === t ? '' : 'none'); tabs.querySelectorAll('.pc-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); try { localStorage.setItem('pipiTab3', t); } catch (e) {} box.scrollTop = 0; try { window.scrollTo(0, 0); } catch (e) {} if (t === 'wh') paintItems(true); if (t === 'earn') paintLoot(true); };
+      tabs.querySelectorAll('.pc-tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+      // 搬區塊：製作＋寶石研究 → 製作頁；倉庫設定 → 物品頁；設定、公告、官方消息 → 更多頁
+      const mv = (q, p, before) => { const e = box.querySelector(q); if (e) { if (before) p.insertBefore(e, before); else p.appendChild(e); } return e; };
+      const crH = document.createElement('div'); crH.className = 'v3-h'; crH.innerHTML = `<img src="${IMG}i_craft.webp" alt="">製作・寶石研究`; pCraft.appendChild(crH);
+      mv('#pcCraft', pCraft); const gem = mv('#pcGem', pCraft); if (gem) { gem.open = true; gem.dispatchEvent(new Event('toggle')); }
+      const itH = document.createElement('div'); itH.className = 'v3-h'; itH.innerHTML = `<img src="${IMG}i_items.webp" alt="">物品管理`; pItems.insertBefore(itH, pItems.firstChild);
+      const itBox = document.createElement('div'); itBox.id = 'v3Items'; itBox.className = 'pc-sec'; pItems.insertBefore(itBox, itH.nextSibling);
+      { const adv = document.createElement('details'); adv.className = 'pc-sec'; adv.innerHTML = '<summary style="cursor:pointer;font-weight:700;color:var(--ac)">🛒 各組販售同步狀態・自動存倉門檻</summary>'; pItems.appendChild(adv); ['#pcSet', '#pcSell'].forEach(q => mv(q, adv)); }
+      ['#pcWh', '#pcFind'].forEach(q => mv(q, pItems));
+      { const f = box.querySelector('#pcFind'); if (f) { const st = document.createElement('style'); st.textContent = '#pcFind #pcSug,#pcFind #pcProt{display:none!important}'; f.appendChild(st); } }
+      const moH = document.createElement('div'); moH.className = 'v3-h'; moH.innerHTML = `<img src="${IMG}i_more.webp" alt="">更多`; pMore.insertBefore(moH, pMore.firstChild);
+      { const set = document.createElement('details'); set.className = 'pc-sec'; set.style.marginBottom = '10px'; set.innerHTML = '<summary style="cursor:pointer;font-weight:700;color:var(--ac)">⚙ 設定（職業統一、批次開關、推播、手機）</summary>'; pMore.insertBefore(set, moH.nextSibling); ['#pcCopy', '#pcBatch', '#pcPush'].forEach(q => mv(q, set)); }
+      ['#pcNews', '#pcOff'].forEach(q => mv(q, pMore));
+      let t0 = 'chars'; try { t0 = localStorage.getItem('pipiTab3') || 'chars'; } catch (e) {}
+
+      // ── 總覽：5 隻角色卡（點開＝角色詳細頁） ──
+      const ov = document.createElement('div'); ov.id = 'v3Ov'; keepHTML(ov);
+      { const dash = box.querySelector('#pcDash'); if (dash && dash.parentElement === pHome) pHome.insertBefore(ov, dash.nextSibling); else pHome.insertBefore(ov, pHome.firstChild); }
+      const COLV = ['#00f0ff', '#ff2a6d', '#fcee0a', '#05ffa1', '#b967ff'];
+      const paintOv = () => { if (!ov.isConnected) return; const now = Date.now();
+        ov.innerHTML = Array.from({ length: SLOTS }, (_, k) => { const i = k + 1, st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < 60000, ok = on && /✅/.test(st.state || ''), home = GM_getValue('home' + i, ''), ac = GM_getValue('ac' + i, null), need = ZONE_AC[st.zone], gh = ghOf(i), lv = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [];
+          const stc = !on ? '#ff2a6d' : ok ? '#05ffa1' : '#fcee0a', stt = !on ? '視窗沒在回報' : String(st.state || '').replace(/^[✅⚠⏳\s]+/, '');
+          return `<div class="v3-card" data-ov="${i}" style="--c:${COLV[k]}"><img class="pt" src="${IMG}${CLS(st.lv)}.webp" alt="">
+            <div style="min-width:0"><div class="nm">${esc(shortN3(i))} <span class="ac">${esc(accN(i))}</span></div>
+              <div class="ln"><span>${lv[1] ? 'Lv.' + lv[1] : ''} ${esc(lv[2] || '')}</span><span style="color:#fcee0a">${esc(st.gold || '')} 天幣</span>${gh != null ? `<span style="color:${gh >= 0 ? '#05ffa1' : '#ff2a6d'}">${sg(gh)}/時</span>` : ''}${ac != null && need != null && ac > need ? `<span class="v3-tag" style="color:#ff2a6d">防禦 ${ac}／需 ${need}</span>` : ''}</div>
+              <div class="mp"><img src="${IMG}m_${MFAM(st.zone)}.webp" alt=""><div style="min-width:0;flex:1"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 ${esc(st.zone || '—')}</div><div style="font-size:11px;color:${home ? '#fcee0a' : '#6f8aa6'}">${home ? '📌 固定：' + esc(home) : '沒有固定地圖'}</div></div></div>
+              <div style="display:flex;gap:6px;align-items:center;margin-top:4px"><div class="v3-bar"><b style="width:${pct(st.hp)}%;background:#ff2a6d"></b></div><div class="v3-bar"><b style="width:${pct(st.mp)}%;background:#00a8ff"></b></div></div>
+              <div class="v3-st" style="color:${stc}">● ${esc(stt)}</div></div></div>`; }).join('');
+        ov.querySelectorAll('[data-ov]').forEach(d => d.onclick = () => openSheet(+d.dataset.ov)); };
+
+      // ── 角色詳細頁 ──
+      let shI = 0, shSub = 'st';
+      const sheet = document.createElement('div'); sheet.id = 'pcSheet'; sheet.style.display = 'none';
+      const SUBS = [['st', '狀態', 'i_home'], ['map', '地圖', 'i_tp'], ['bag', '背包', 'i_bag'], ['craft', '製作', 'i_craft'], ['scr', '遊戲畫面', 'i_screen']];
+      sheet.innerHTML = `<div class="sh-hd"><img data-pt src="" alt=""><div style="flex:1;min-width:0"><div data-nm style="font-weight:800;font-size:17px;color:#fff"></div><div data-sb style="font-size:12px;color:#a9c4d8"></div></div><button data-x class="pb">✕ 關閉</button></div>
+        <div class="sh-tabs">${SUBS.map(([k, t, ic]) => `<button data-sub="${k}"><img src="${IMG}${ic}.webp" alt="">${t}</button>`).join('')}</div>
+        <div class="sh-bd"><div class="v3-ops"></div><div class="v3-ml"></div><div data-slot></div></div>`;
+      box.appendChild(sheet);
+      const shBd = sheet.querySelector('.sh-bd'), shSlot = sheet.querySelector('[data-slot]'), shOps = sheet.querySelector('.v3-ops'), shMl = sheet.querySelector('.v3-ml');
+      sheet.querySelector('.sh-hd [data-x]').onclick = () => closeSheet();
+      // 把卡片上的「排程・升級換圖」和「最近動態」做記號，讓詳細頁分到對的分頁
+      Object.values(sel).forEach(c => { const ds = c.querySelectorAll(':scope > details.pc-more'); if (ds[0]) ds[0].classList.add('pc-sch'); if (ds[1]) ds[1].classList.add('pc-feed'); });
+      const setSub = s => { const c = sel[shI]; if (!c) return;
+        if (s === 'bag') { const b = c.querySelector('[data-bag]'); if (b) b.click(); return; }
+        if (s === 'craft') { closeSheet(); showTab('craft'); const w = box.querySelector('#pcCrWho'); if (w) { w.value = String(shI); w.dispatchEvent(new Event('change')); } return; }
+        if (s === 'scr') { const b = c.querySelector('[data-rui]'); if (b) b.click(); return; }
+        shSub = s; sheet.dataset.sub = s; sheet.querySelectorAll('.sh-tabs button').forEach(b => b.classList.toggle('on', b.dataset.sub === s)); shBd.scrollTop = 0;
+        if (s === 'map') { const d = c.querySelector('details.pc-sch'); if (d) d.open = true; paintMapList(true); }
+        if (s === 'st') { const d = c.querySelector('details.pc-feed'); if (d) d.open = true; } };
+      sheet.querySelectorAll('.sh-tabs button').forEach(b => b.onclick = () => setSub(b.dataset.sub));
+      const paintSheetHd = () => { if (!shI) return; const st = GM_getValue('st' + shI, null) || {}; sheet.querySelector('[data-pt]').src = IMG + CLS(st.lv) + '.webp'; sheet.querySelector('[data-nm]').textContent = `${shortN3(shI)}（${accN(shI)}）`; sheet.querySelector('[data-sb]').textContent = `${st.lv || ''}　📍 ${st.zone || '—'}　${st.gold || ''} 天幣`; };
+      const opsHTML = () => [['wh', '存倉庫', 'i_wh'], ['town', '回村停住', 'i_town'], ['rl', '重新整理', 'i_reload'], ['bag', '背包', 'i_bag'], ['rui', '遊戲畫面', 'i_screen'], ['map', '換地圖', 'i_tp']].map(([k, t, ic]) => `<button class="pb" data-op="${k}"><img src="${IMG}${ic}.webp" alt="">${t}</button>`).join('');
+      shOps.innerHTML = opsHTML();
+      shOps.onclick = e => { const b = e.target.closest('[data-op]'); if (!b) return; const c = sel[shI], k = b.dataset.op; if (k === 'map') return setSub('map'); const q = { wh: '[data-wh]', town: '[data-town]', rl: '[data-rl]', bag: '[data-bag]', rui: '[data-rui]' }[k]; const t = c && c.querySelector(q); if (t) t.click(); };
+      const openSheet = i => { closeSheet(true); const c = sel[i]; if (!c) return; shI = i; c._wasMini = c.classList.contains('mini'); c.classList.remove('mini'); shSlot.appendChild(c); sheet.style.display = ''; document.documentElement.style.overflow = 'hidden'; paintSheetHd(); setSub(shSub === 'map' ? 'map' : 'st'); try { paint(); } catch (e) {} };
+      const closeSheet = keep => { const c = sel[shI]; if (c && c.parentElement === shSlot) { if (c._wasMini) c.classList.add('mini'); grid.appendChild(c); } if (!keep) { sheet.style.display = 'none'; document.documentElement.style.overflow = ''; } shI = 0; };
+      // 戰況總覽的角色列 → 開詳細頁
+      { const dash = box.querySelector('#pcDash'); if (dash) dash.addEventListener('click', e => { const tr = e.target.closest('[data-dj]'); if (tr) { e.stopPropagation(); openSheet(+tr.dataset.dj); } }, true); }
+
+      // ── 地圖清單（建議／自選，一頁搞定：傳送＋固定、只固定、排程） ──
+      let mlQ = '', mlSort = 'ac', mlT = 0;
+      const paintMapList = force => { if (!shI || shSub !== 'map' || (!force && Date.now() - mlT < 4000)) return; if (shMl.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; mlT = Date.now();
+        const i = shI, c = sel[i], mode = (() => { try { return localStorage.getItem('pipiMapMode' + i) === 'all' ? 'all' : 'sug'; } catch (e) { return 'sug'; } })(), ac = GM_getValue('ac' + i, null), st = GM_getValue('st' + i, null) || {}, home = GM_getValue('home' + i, '');
+        let L = MAPS.filter(n => mode === 'all' || ac == null || ac <= ZONE_AC[n]); if (mlQ) L = L.filter(n => n.includes(mlQ));
+        const S = { ac: (a, b) => ZONE_AC[b] - ZONE_AC[a] || ZONE_LV[a] - ZONE_LV[b], lv: (a, b) => ZONE_LV[a] - ZONE_LV[b], name: (a, b) => a.localeCompare(b, 'zh-Hant') }; L.sort(S[mlSort] || S.ac);
+        const top = [home, st.zone].filter((n, k, a) => n && a.indexOf(n) === k && ZONE_AC[n] != null);
+        const row = n => { const bad = ac != null && ac > ZONE_AC[n]; return `<div class="v3-mrow"><img src="${IMG}m_${MFAM(n)}.webp" alt=""><div style="min-width:0"><div class="nm">${esc(n)} ${n === st.zone ? '<span class="v3-tag" style="color:#05ffa1">目前在這</span>' : ''}${n === home ? '<span class="v3-tag" style="color:#fcee0a">📌 固定</span>' : ''}</div><div style="font-size:12px;color:${bad ? '#ff2a6d' : '#a9c4d8'}">建議防禦 ${ZONE_AC[n]}・推薦 Lv.${ZONE_LV[n]}${bad ? '・你的防禦不夠' : ''}</div>
+          <div class="bt"><button class="pb pri" data-mgo="${esc(n)}">🚀 傳送並固定</button>${n !== home ? `<button class="pb" data-mfix="${esc(n)}">📌 只固定</button>` : `<button class="pb" data-munfix>✕ 取消固定</button>`}<button class="pb" data-msel="${esc(n)}" title="選這張，下面的排程／升級換圖會用它">⏰ 排程用</button></div></div></div>`; };
+        shMl.innerHTML = `<div class="v3-h"><img src="${IMG}i_tp.webp" alt="">地圖</div>
+          <div style="font-size:13px;margin-bottom:6px">${home ? `📌 固定地圖：<b style="color:#fcee0a">${esc(home)}</b>（被送回村會自動回這裡）` : '目前沒有固定地圖：回村後依等級自動挑（降兩階）'}</div>
+          <div class="v3-seg"><button class="pb ${mode === 'sug' ? 'pri' : ''}" data-mm="sug">💡 建議（防禦打得動）</button><button class="pb ${mode === 'all' ? 'pri' : ''}" data-mm="all">📌 自選（全部 ${MAPS.length} 張）</button></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px"><input class="v3-in" data-mq placeholder="找地圖，例如 眠龍" value="${esc(mlQ)}" style="flex:1;min-width:120px"><select class="v3-in" data-ms>${[['ac', '防禦需求低→高'], ['lv', '推薦等級'], ['name', '名稱']].map(([k, t]) => `<option value="${k}" ${k === mlSort ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          ${top.length && !mlQ ? `<div style="font-size:12px;color:#6f8aa6;margin-top:6px">目前／固定</div>${top.map(row).join('')}<div style="font-size:12px;color:#6f8aa6;margin-top:10px">${mode === 'all' ? '全部地圖' : '防禦打得動的地圖'}（${L.length} 張）</div>` : ''}
+          ${L.filter(n => mlQ || !top.includes(n)).map(row).join('') || '<div style="color:#6f8aa6;padding:8px 0">沒有符合的地圖</div>'}
+          <div style="font-size:12px;color:#6f8aa6;margin:10px 0 4px">⏰ 排程・升級換圖・自動找最賺地圖（用「⏰ 排程用」選的地圖）</div>`;
+        shMl.querySelectorAll('[data-mm]').forEach(b => b.onclick = () => { try { localStorage.setItem('pipiMapMode' + i, b.dataset.mm); } catch (e) {} if (c && c._fill) c._fill(); paintMapList(true); });
+        const q = shMl.querySelector('[data-mq]'); q.oninput = () => { mlQ = q.value.trim(); clearTimeout(q._t); q._t = _st(() => { const p = q.selectionStart; paintMapList(true); const n = shMl.querySelector('[data-mq]'); n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} }, 350); };
+        shMl.querySelector('[data-ms]').onchange = e => { mlSort = e.target.value; paintMapList(true); };
+        const pick = n => { const s = c.querySelector('[data-map]'); if (![...s.options].some(o => o.value === n)) { try { localStorage.setItem('pipiMapMode' + i, 'all'); } catch (e) {} c._fill(); } s.value = n; };
+        shMl.querySelectorAll('[data-mgo]').forEach(b => b.onclick = () => { pick(b.dataset.mgo); c.querySelector('[data-go]').click(); _st(() => paintMapList(true), 300); });
+        shMl.querySelectorAll('[data-mfix]').forEach(b => b.onclick = () => { GM_setValue('home' + i, b.dataset.mfix); toast('📌 固定地圖設為：' + b.dataset.mfix); paintMapList(true); paintOv(); });
+        shMl.querySelectorAll('[data-munfix]').forEach(b => b.onclick = () => { GM_setValue('home' + i, ''); toast('已取消固定地圖'); paintMapList(true); paintOv(); });
+        shMl.querySelectorAll('[data-msel]').forEach(b => b.onclick = () => { pick(b.dataset.msel); toast('排程／升級換圖會用：' + b.dataset.msel); const d = c.querySelector('details.pc-sch'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }); };
+      { const s = document.createElement('style'); s.textContent = '#pcSheet[data-sub=map] .pc-card>[data-home]{display:none!important}'; sheet.appendChild(s); }
+
+      // ── 物品管理：販售／存倉／留身上／保護 一個地方決定 ──
+      let itCat = 'have', itQ = '', itSort = 'val', itSure = '', itOpen = '', itT = 0;
+      const ST4 = [['sell', '🛒 販售', '#ff2a6d'], ['put', '📦 存倉', '#00f0ff'], ['keep', '🎒 留身上', '#a9c4d8'], ['prot', '🛡 保護', '#05ffa1']];
+      const stateOf = (n, SL, PL, R) => PL.includes(n) ? 'prot' : SL.includes(n) ? 'sell' : R[n] === 'put' ? 'put' : 'keep';
+      const setState = (n, s) => { const SC = GM_getValue('sellAll', null), PL = GM_getValue('protect', []) || [], R = GM_getValue('whRule', {}) || {};
+        if (s === 'sell' && !SC) { alert('統一販售清單還沒啟用：到「物品」頁最下面「各組販售同步狀態」按一次啟用'); return; }
+        if (SC) { const l = SC.list.filter(x => x !== n); if (s === 'sell') l.push(n); if (l.length !== SC.list.length || s === 'sell') GM_setValue('sellAll', { t: Date.now(), list: l }); }
+        const p = PL.filter(x => x !== n); if (s === 'prot') p.push(n); GM_setValue('protect', p);
+        if (s === 'put') R[n] = 'put'; else if (s === 'keep' || s === 'prot') R[n] = 'keep'; else delete R[n]; GM_setValue('whRule', R);
+        toast({ sell: '🛒 加入販售：', put: '📦 會存倉：', keep: '🎒 留在身上：', prot: '🛡 保護：' }[s] + n); };
+      const paintItems = force => { if (!itBox.isConnected || itBox.offsetParent === null && !force) return; if (!force && Date.now() - itT < 8000) return; if (itBox.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; itT = Date.now();
+        const SC = GM_getValue('sellAll', null), SL = (SC && SC.list) || [], PL = GM_getValue('protect', []) || [], R = GM_getValue('whRule', {}) || {};
+        const A = {}, per = {};
+        for (let i = 1; i <= SLOTS; i++) { const b = GM_getValue('bag' + i, null); if (b && b.items && !b.err) for (const n in b.items) { if (n === '天幣') continue; const a = A[n] || (A[n] = { bag: 0, wh: 0, eq: 0 }); if ((b.eq || {})[n]) a.eq = 1; else a.bag += +b.items[n] || 0; (per[n] || (per[n] = [])).push([i, 'bag', +b.items[n] || 0]); }
+          const w = GM_getValue('whInv' + i, null); if (w && w.items) for (const n in w.items) { const q = +w.items[n] || 0; if (!q) continue; const a = A[n] || (A[n] = { bag: 0, wh: 0, eq: 0 }); a.wh += q; (per[n] || (per[n] = [])).push([i, 'wh', q]); } }
+        [...SL, ...PL, ...Object.keys(R)].forEach(n => { if (!A[n]) A[n] = { bag: 0, wh: 0, eq: 0 }; });
+        let names = Object.keys(A).filter(n => !A[n].eq || A[n].bag || A[n].wh);
+        const cnt = { have: 0, sell: 0, put: 0, keep: 0, prot: 0, sug: 0, all: names.length };
+        const sugOK = n => stateOf(n, SL, PL, R) === 'keep' && !R[n] && A[n].bag > 0 && !WH_KEEP.test(n);
+        names.forEach(n => { const s = stateOf(n, SL, PL, R); cnt[s]++; if (A[n].bag) cnt.have++; if (sugOK(n)) cnt.sug++; });
+        if (itCat === 'have') names = names.filter(n => A[n].bag > 0); else if (itCat === 'sug') names = names.filter(sugOK); else if (itCat !== 'all') names = names.filter(n => stateOf(n, SL, PL, R) === itCat);
+        if (itQ) names = names.filter(n => n.includes(itQ));
+        const val = n => mkt(n) * (A[n].bag + A[n].wh);
+        const SO = { val: (a, b) => val(b) - val(a) || A[b].bag - A[a].bag, many: (a, b) => (A[b].bag + A[b].wh) - (A[a].bag + A[a].wh), name: (a, b) => a.localeCompare(b, 'zh-Hant') }; names.sort(SO[itSort] || SO.val);
+        const CATS = [['have', '身上有'], ['sug', '💡 建議處理'], ['sell', '販售中'], ['put', '存倉'], ['keep', '留身上'], ['prot', '保護'], ['all', '全部']];
+        itBox.innerHTML = `<div style="font-size:12.5px;color:#a9c4d8">每樣東西選一個處理方式，5 隻一起套用：<b style="color:#ff2a6d">販售</b>＝遊戲自動賣掉（收不回）、<b style="color:#00f0ff">存倉</b>＝負重到門檻回村存進倉庫、<b>留身上</b>＝不動它、<b style="color:#05ffa1">保護</b>＝絕對不賣也不存。</div>
+          <div class="v3-seg">${CATS.map(([k, t]) => `<button class="pb sm ${k === itCat ? 'pri' : ''}" data-ic="${k}">${t} ${cnt[k]}</button>`).join('')}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px"><input class="v3-in" data-iq placeholder="找物品名稱" value="${esc(itQ)}" style="flex:1;min-width:120px"><select class="v3-in" data-is>${[['val', '估值高→低'], ['many', '數量多→少'], ['name', '名稱']].map(([k, t]) => `<option value="${k}" ${k === itSort ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          ${itCat === 'sug' ? '<div style="font-size:12px;color:#6f8aa6;margin:4px 0">身上有、還沒決定怎麼處理的東西（藥水、卷軸、箭、食物這類消耗品不列），估值高的排前面。</div>' : ''}
+          ${names.slice(0, 200).map(n => { const s = stateOf(n, SL, PL, R), v = val(n), p = per[n] || [];
+            return `<div class="v3-irow">${ico(n)}<div style="min-width:0"><div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;cursor:pointer" data-iopen="${esc(n)}"><b style="color:#fff">${esc(n)}</b><span style="font-size:12px;color:#05ffa1">身上 ${fmt(A[n].bag)}</span>${A[n].wh ? `<span style="font-size:12px;color:#00f0ff">倉庫 ${fmt(A[n].wh)}</span>` : ''}${v ? `<span style="font-size:12px;color:#fcee0a">≈ ${fmt(v)} 天幣</span>` : ''}<span style="font-size:11px;color:#6f8aa6">${itOpen === n ? '▾' : '▸'}</span></div>
+              ${itOpen === n ? `<div style="font-size:12px;color:#a9c4d8;margin-top:2px">${p.map(([i, k, q]) => `${esc(shortN3(i))}${k === 'wh' ? '（倉庫）' : ''} ×${fmt(q)}`).join('、') || '目前 5 隻身上和倉庫都沒有'}${mkt(n) ? `　交易所單價約 ${fmt(mkt(n) / 0.9)}（扣稅後 ${fmt(mkt(n))}）` : ''}</div>` : ''}
+              <div class="st4">${ST4.map(([k, t, col]) => `<button class="pb ${s === k ? 'on' : ''} ${itSure === n && k === 'sell' ? 'dan' : ''}" style="color:${col}" data-ist="${k}" data-in="${esc(n)}">${itSure === n && k === 'sell' ? '確定賣？' : t}</button>`).join('')}</div></div></div>`; }).join('') || '<div style="color:#6f8aa6;padding:8px 0">這一類沒有東西</div>'}
+          ${names.length > 200 ? `<div style="color:#6f8aa6">只列前 200 樣，用搜尋找其他的</div>` : ''}
+          <div style="font-size:12px;color:#6f8aa6;margin-top:6px">背包資料來自各組最近一次讀背包（每 30 分鐘自動讀一次）。物品要「身上有」遊戲才讓它加進販售清單；穿著的、強化過的裝備遊戲不會賣。</div>`;
+        itBox.querySelectorAll('[data-ic]').forEach(b => b.onclick = () => { itCat = b.dataset.ic; paintItems(true); });
+        const q = itBox.querySelector('[data-iq]'); q.oninput = () => { itQ = q.value.trim(); clearTimeout(q._t); q._t = _st(() => { const p = q.selectionStart; paintItems(true); const nq = itBox.querySelector('[data-iq]'); nq.focus(); try { nq.setSelectionRange(p, p); } catch (e) {} }, 350); };
+        itBox.querySelector('[data-is]').onchange = e => { itSort = e.target.value; paintItems(true); };
+        itBox.querySelectorAll('[data-iopen]').forEach(d => d.onclick = () => { itOpen = itOpen === d.dataset.iopen ? '' : d.dataset.iopen; paintItems(true); });
+        itBox.querySelectorAll('[data-ist]').forEach(b => b.onclick = () => { const n = b.dataset.in, s = b.dataset.ist; if (s === stateOf(n, SL, PL, R)) return; if (s === 'sell' && itSure !== n) { itSure = n; paintItems(true); _st(() => { if (itSure === n) { itSure = ''; paintItems(true); } }, 6000); return; } itSure = ''; setState(n, s); paintItems(true); }); };
+
+      // ── 收益頁最上面：🎁 打到什麼（遊戲官方圖示） ──
+      const lootBox = document.createElement('div'); lootBox.id = 'v3Loot'; lootBox.className = 'pc-sec'; lootBox.style.marginBottom = '12px'; pEarn.insertBefore(lootBox, pEarn.firstChild);
+      let lgR = 'today', lgW = 0, lgT = 0, lgOpen = '';
+      const paintLoot = force => { if (!lootBox.isConnected || (lootBox.offsetParent === null && !force) || (!force && Date.now() - lgT < 20000)) return; lgT = Date.now();
+        const d0 = new Date(); d0.setHours(0, 0, 0, 0); const since = lgR === 'today' ? d0.getTime() : lgR === '24h' ? Date.now() - 864e5 : Date.now() - 7 * 864e5;
+        const T = {}; for (let i = 1; i <= SLOTS; i++) { if (lgW && lgW !== i) continue; ((statsGet(i) || {}).ev || []).forEach(e => { if (e[1] !== 'loot' || e[0] < since || BADLOOT.test(String(e[2]))) return; const t = T[e[2]] || (T[e[2]] = { n: 0, by: {} }); t.n += +e[3] || 0; t.by[i] = (t.by[i] || 0) + (+e[3] || 0); }); }
+        const ks = Object.keys(T).sort((a, b) => mkt(b) * T[b].n - mkt(a) * T[a].n || T[b].n - T[a].n), tot = ks.reduce((s, k) => s + mkt(k) * T[k].n, 0);
+        lootBox.innerHTML = `<div class="v3-h"><img src="${IMG}i_items.webp" alt="">🎁 打到什麼</div>
+          <div class="v3-seg">${[['today', '今天'], ['24h', '24 小時'], ['7d', '7 天']].map(([k, t]) => `<button class="pb sm ${k === lgR ? 'pri' : ''}" data-lr="${k}">${t}</button>`).join('')}<span style="width:8px"></span><button class="pb sm ${!lgW ? 'pri' : ''}" data-lw="0">5 隻</button>${Array.from({ length: SLOTS }, (_, k) => `<button class="pb sm ${lgW === k + 1 ? 'pri' : ''}" data-lw="${k + 1}">${esc(shortN3(k + 1))}</button>`).join('')}</div>
+          <div style="font-size:13px;margin:4px 0 8px">共 <b style="color:#fff">${ks.length}</b> 種${tot ? `，依交易所行情估約 <b style="color:#fcee0a">${fmt(tot)}</b> 天幣（推估）` : ''}</div>
+          <div class="v3-lg">${ks.map(k => `<div class="v3-lt" data-lo="${esc(k)}">${ico(k)}<div class="n">${esc(k)}</div><b>×${fmt(T[k].n)}</b>${mkt(k) ? `<div style="color:#fcee0a;font-size:11px">≈ ${fmt(mkt(k) * T[k].n)}</div>` : ''}${lgOpen === k ? `<div style="font-size:11px;color:#a9c4d8;margin-top:3px">${Object.keys(T[k].by).map(i => esc(shortN3(+i)) + ' ×' + fmt(T[k].by[i])).join('<br>')}</div>` : ''}</div>`).join('') || '<div style="color:#6f8aa6">這段時間還沒有掉落紀錄</div>'}</div>
+          <div style="font-size:11px;color:#6f8aa6;margin-top:6px">圖示是遊戲官方的物品圖；點一格看是誰打到的。</div>`;
+        lootBox.querySelectorAll('[data-lr]').forEach(b => b.onclick = () => { lgR = b.dataset.lr; paintLoot(true); });
+        lootBox.querySelectorAll('[data-lw]').forEach(b => b.onclick = () => { lgW = +b.dataset.lw; paintLoot(true); });
+        lootBox.querySelectorAll('[data-lo]').forEach(b => b.onclick = () => { lgOpen = lgOpen === b.dataset.lo ? '' : b.dataset.lo; paintLoot(true); }); };
+
+      // ── 背包視窗：物品前面加圖示 ──
+      new MutationObserver(() => { const m = document.getElementById('pcBag'); if (!m) return; m.querySelectorAll('[data-items] [data-tip]:not([data-v3i])').forEach(b => { b.dataset.v3i = 1; const row = b.parentElement, sp = row && row.querySelector('span'); if (sp && !sp.querySelector('.v3-ico')) { const L = ((GM_getValue('bag' + (m.dataset.slot || 0), null) || {}).L || []); const x = L.find(y => (y[0] || y[1]) === b.dataset.tip); if (x) sp.insertAdjacentHTML('afterbegin', ico(x[2] || x[1]).replace('class="v3-ico', 'style="width:28px;height:28px;display:inline-flex;vertical-align:middle;margin-right:6px" class="v3-ico')); } }); }).observe(document.documentElement, { childList: true, subtree: true });
+
+      const tick = () => { paintHero(); paintOv(); if (shI) { paintSheetHd(); paintMapList(); } paintItems(); paintLoot(); };
+      _si(() => { if (!document.hidden && box.isConnected) tick(); }, 3000);
+      showTab(/^(chars|wh|craft|earn|log)$/.test(t0) ? t0 : 'chars'); tick();
     }
     const tm = _si(paint, 2000); paint();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastPaint = 0; paint(); } });

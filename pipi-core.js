@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.0.3';
+const CORE_VERSION = '3.0.4';
 (function () {
   'use strict';
 
@@ -2322,6 +2322,7 @@ const CORE_VERSION = '3.0.3';
         for (let i = 1; i <= SLOTS; i++) { const b = GM_getValue('bag' + i, null); if (b && b.items && !b.err) for (const n in b.items) { if (n === '天幣') continue; const a = A[n] || (A[n] = { bag: 0, wh: 0, eq: 0 }); if ((b.eq || {})[n]) a.eq = 1; else a.bag += +b.items[n] || 0; (per[n] || (per[n] = [])).push([i, 'bag', +b.items[n] || 0]); }
           const w = GM_getValue('whInv' + i, null); if (w && w.items) for (const n in w.items) { const q = +w.items[n] || 0; if (!q) continue; const a = A[n] || (A[n] = { bag: 0, wh: 0, eq: 0 }); a.wh += q; (per[n] || (per[n] = [])).push([i, 'wh', q]); } }
         [...SL, ...PL, ...Object.keys(R)].forEach(n => { if (!A[n]) A[n] = { bag: 0, wh: 0, eq: 0 }; });
+        const GL = {}; for (let i = 1; i <= SLOTS; i++) { const sv = GM_getValue('sell' + i, null); if (sv && sv.list) sv.list.forEach(n => (GL[n] || (GL[n] = [])).push(i)); }
         let names = Object.keys(A).filter(n => !A[n].eq || A[n].bag || A[n].wh);
         const cnt = { have: 0, sell: 0, put: 0, keep: 0, prot: 0, sug: 0, all: names.length };
         const sugOK = n => stateOf(n, SL, PL, R) === 'keep' && !R[n] && A[n].bag > 0 && !WH_KEEP.test(n);
@@ -2336,8 +2337,8 @@ const CORE_VERSION = '3.0.3';
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px"><input class="v3-in" data-iq placeholder="找物品名稱" value="${esc(itQ)}" style="flex:1;min-width:120px"><select class="v3-in" data-is>${[['val', '估值高→低'], ['many', '數量多→少'], ['name', '名稱']].map(([k, t]) => `<option value="${k}" ${k === itSort ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
           ${itCat === 'sug' ? '<div style="font-size:12px;color:#6f8aa6;margin:4px 0">身上有、還沒決定怎麼處理的東西（藥水、卷軸、箭、食物這類消耗品不列），估值高的排前面。</div>' : ''}
           ${names.slice(0, 200).map(n => { const s = stateOf(n, SL, PL, R), v = val(n), p = per[n] || [];
-            return `<div class="v3-irow">${ico(n)}<div style="min-width:0"><div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;cursor:pointer" data-iopen="${esc(n)}"><b style="color:#fff">${esc(n)}</b><span style="font-size:12px;color:#05ffa1">身上 ${fmt(A[n].bag)}</span>${A[n].wh ? `<span style="font-size:12px;color:#00f0ff">倉庫 ${fmt(A[n].wh)}</span>` : ''}${v ? `<span style="font-size:12px;color:#fcee0a">≈ ${fmt(v)} 天幣</span>` : ''}<span style="font-size:11px;color:#6f8aa6">${itOpen === n ? '▾' : '▸'}</span></div>
-              ${itOpen === n ? `<div style="font-size:12px;color:#a9c4d8;margin-top:2px">${p.map(([i, k, q]) => `${esc(shortN3(i))}${k === 'wh' ? '（倉庫）' : ''} ×${fmt(q)}`).join('、') || '目前 5 隻身上和倉庫都沒有'}${mkt(n) ? `　交易所單價約 ${fmt(mkt(n) / 0.9)}（扣稅後 ${fmt(mkt(n))}）` : ''}</div>` : ''}
+            return `<div class="v3-irow">${ico(n)}<div style="min-width:0"><div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;cursor:pointer" data-iopen="${esc(n)}"><b style="color:#fff">${esc(n)}</b><span style="font-size:12px;color:#05ffa1">身上 ${fmt(A[n].bag)}</span>${A[n].wh ? `<span style="font-size:12px;color:#00f0ff">倉庫 ${fmt(A[n].wh)}</span>` : ''}${v ? `<span style="font-size:12px;color:#fcee0a">≈ ${fmt(v)} 天幣</span>` : ''}${s === 'sell' ? `<span class="v3-tag" style="color:${(GL[n] || []).length === SLOTS ? '#05ffa1' : '#fcee0a'}">遊戲裡已加 ${(GL[n] || []).length}/${SLOTS}</span>` : ''}<span style="font-size:11px;color:#6f8aa6">${itOpen === n ? '▾' : '▸'}</span></div>
+              ${itOpen === n ? `<div style="font-size:12px;color:#a9c4d8;margin-top:2px">${p.map(([i, k, q]) => `${esc(shortN3(i))}${k === 'wh' ? '（倉庫）' : ''} ×${fmt(q)}`).join('、') || '目前 5 隻身上和倉庫都沒有'}${mkt(n) ? `　交易所單價約 ${fmt(mkt(n) / 0.9)}（扣稅後 ${fmt(mkt(n))}）` : ''}${s === 'sell' ? `<br>遊戲的自動販賣清單：${Array.from({ length: SLOTS }, (_, k) => k + 1).map(i => `${esc(shortN3(i))} ${(GL[n] || []).includes(i) ? '✅ 已加' : '⏳ 還沒（身上要先有這樣東西，遊戲才讓它加進清單；撿到後最晚 15 分鐘內會自動加）'}`).join('<br>')}` : ''}</div>` : ''}
               <div class="st4">${ST4.map(([k, t, col]) => `<button class="pb ${s === k ? 'on' : ''} ${itSure === n && k === 'sell' ? 'dan' : ''}" style="color:${col}" data-ist="${k}" data-in="${esc(n)}">${itSure === n && k === 'sell' ? '確定賣？' : t}</button>`).join('')}</div></div></div>`; }).join('') || '<div style="color:#6f8aa6;padding:8px 0">這一類沒有東西</div>'}
           ${names.length > 200 ? `<div style="color:#6f8aa6">只列前 200 樣，用搜尋找其他的</div>` : ''}
           <div style="font-size:12px;color:#6f8aa6;margin-top:6px">背包資料來自各組最近一次讀背包（每 30 分鐘自動讀一次）。物品要「身上有」遊戲才讓它加進販售清單；穿著的、強化過的裝備遊戲不會賣。</div>`;

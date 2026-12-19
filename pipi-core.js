@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.0.0';
+const CORE_VERSION = '3.0.1';
 (function () {
   'use strict';
 
@@ -2091,7 +2091,7 @@ const CORE_VERSION = '3.0.0';
       el.addEventListener('toggle', () => { if (el.open && !el._d) { el._d = 1; draw(); } }); el.innerHTML = '<summary style="cursor:pointer;font-weight:700;color:#fcee0a">💎 寶石研究袋（威頓村 卡立普）</summary>';
     }
     { // ════════ v3 整合版面（2026/12/19）：統一字體、5 個分頁（總覽／物品／製作／收益／更多）、角色詳細頁、地圖清單、物品管理、戰利品圖示 ════════
-      const IMG = 'https://cdn.jsdelivr.net/gh/xsos32-design/pipi-script@main/img/';
+      const IMG = 'https://raw.githubusercontent.com/xsos32-design/pipi-script/main/img/';
       const FF = '-apple-system,BlinkMacSystemFont,"PingFang TC","Heiti TC","Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif';
       { const cs = document.getElementById('pipiConCss3') || document.createElement('style'); cs.id = 'pipiConCss3'; cs.textContent = `
         #pipiCon,#pipiCon *,#pcBag,#pcBag *,#pcSheet,#pcSheet *,.ru-wrap,.ru-wrap *{font-family:${FF}!important;letter-spacing:0!important}

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.2.0';
+const CORE_VERSION = '3.2.1';
 (function () {
   'use strict';
 
@@ -354,6 +354,8 @@ const CORE_VERSION = '3.2.0';
     step = 'done'; clearInterval(timer);
     sessionStorage.setItem('pipiRetry', '0');
     log(`✅ 掛機中（${why}），花了 ${Math.round((Date.now() - started) / 1000)} 秒`);
+    // 登入後：以目前掛機地點為固定地圖（等 40 秒讓位置穩定；在村莊、或不是練功地圖就不改）
+    _st(() => { try { if (DEAD || PAUSE) return; const z = curZone(), hm = GM_getValue('home' + slot, ''); if (z && ZONE_AC[z] != null && z !== hm && /掛機/.test(stateOf() || '')) { GM_setValue('home' + slot, z); log(`📌 登入後以目前掛機地點為固定地圖：${z}${hm ? '（原本 ' + hm + '）' : ''}`); } } catch (e) {} }, 40000);
   }
   function giveUp(why) {
     if (step === 'fail') return;

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '2.70.0';
+const CORE_VERSION = '2.71.0';
 (function () {
   'use strict';
 
@@ -1371,7 +1371,7 @@ const CORE_VERSION = '2.70.0';
     for (let i = 1; i <= SLOTS; i++) {
       const c = document.createElement('div'); c.style.cssText = 'background:#121922;border:1px solid #243041;border-radius:10px;padding:10px';
       c.className = 'pc-card'; c.style.cssText = '';
-      c.innerHTML = `<div data-top></div><div data-now></div><div class="pc-go"><select data-map class="pc-sel"></select><button data-go class="pb pri">傳送</button><button data-rl class="pb" title="這一組重新整理、重新登入掛機">🔄</button></div><div data-quick class="pc-quick"></div><div class="pc-act"><button data-rui class="pb"><b>🖥</b>遊戲畫面</button><button data-cfg class="pb"><b>🛠</b>製作</button><button data-bag class="pb"><b>🎒</b>背包</button><button data-wh class="pb"><b>📦</b>存倉庫</button><button data-town class="pb"><b>🏠</b>回村停住</button></div><div data-home></div><div data-cmd style="color:var(--mu)"></div><div data-ab-st style="color:var(--ac)"></div><div data-extra></div><details class="pc-more"><summary>排程・升級換圖・找最賺地圖</summary><div class="pc-mrow"><label><input type="checkbox" data-allmaps> 下拉選單也列出防禦不夠的地圖</label></div><div class="pc-mrow"><button data-ab class="pb sm">🔍 自動找最賺地圖</button></div><div class="pc-mrow">⏰ 每天 <input data-hm type="time" class="pc-in" style="min-height:30px"> 去上面選的地圖 <button data-add class="pb sm">＋排程</button></div><div data-sched style="font-size:12px;margin-top:4px"></div><div class="pc-mrow">⏫ 升到 Lv <input data-lvn type="number" min="1" max="99" class="pc-in" style="min-height:30px;width:64px"> 就改去上面選的地圖 <button data-lvadd class="pb sm">＋規則</button></div><div data-lvl style="font-size:12px;margin-top:4px"></div></details><details class="pc-more"><summary>最近動態</summary><div data-feed></div></details>`;
+      c.innerHTML = `<div data-top></div><div data-now></div><div class="pc-mode" style="display:flex;gap:6px;margin:6px 0 4px"><button data-mmode="sug" class="pb sm" style="flex:1">💡 建議地圖<small style="display:block;font-weight:400;opacity:.75">依防禦／等級</small></button><button data-mmode="all" class="pb sm" style="flex:1">📌 自選地圖<small style="display:block;font-weight:400;opacity:.75">全部都能選</small></button></div><div class="pc-go"><select data-map class="pc-sel"></select><button data-go class="pb pri">傳送</button><button data-rl class="pb" title="這一組重新整理、重新登入掛機">🔄</button></div><div data-quick class="pc-quick"></div><div class="pc-act"><button data-rui class="pb"><b>🖥</b>遊戲畫面</button><button data-cfg class="pb"><b>🛠</b>製作</button><button data-bag class="pb"><b>🎒</b>背包</button><button data-wh class="pb"><b>📦</b>存倉庫</button><button data-town class="pb"><b>🏠</b>回村停住</button></div><div data-home></div><div data-cmd style="color:var(--mu)"></div><div data-ab-st style="color:var(--ac)"></div><div data-extra></div><details class="pc-more"><summary>排程・升級換圖・找最賺地圖</summary><div class="pc-mrow"><button data-ab class="pb sm">🔍 自動找最賺地圖</button></div><div class="pc-mrow">⏰ 每天 <input data-hm type="time" class="pc-in" style="min-height:30px"> 去上面選的地圖 <button data-add class="pb sm">＋排程</button></div><div data-sched style="font-size:12px;margin-top:4px"></div><div class="pc-mrow">⏫ 升到 Lv <input data-lvn type="number" min="1" max="99" class="pc-in" style="min-height:30px;width:64px"> 就改去上面選的地圖 <button data-lvadd class="pb sm">＋規則</button></div><div data-lvl style="font-size:12px;margin-top:4px"></div></details><details class="pc-more"><summary>最近動態</summary><div data-feed></div></details>`;
       grid.appendChild(c); sel[i] = c; c.querySelectorAll('[data-top],[data-now],[data-home],[data-cmd],[data-ab-st],[data-extra],[data-sched],[data-lvl],[data-feed],[data-quick]').forEach(lazyH);
       c.querySelector('[data-go]').onclick = () => {
         const m = c.querySelector('[data-map]').value; if (!m) return;
@@ -1379,12 +1379,16 @@ const CORE_VERSION = '2.70.0';
         if (ac != null && ZONE_AC[m] != null && ac > ZONE_AC[m] && !confirm(`${st.name || '第' + i + '組'} 防禦 ${ac}，沒達到「${m}」的建議防禦 ${ZONE_AC[m]}，還是要去？`)) return;
         sendCmd(i, { t: Date.now(), map: m }); GM_setValue('home' + i, m);
       };
-      const fillMaps = () => { const ac = GM_getValue('ac' + i, null), all = c.querySelector('[data-allmaps]').checked, sel0 = c.querySelector('[data-map]'), cur = sel0.value;
-        const list = MAPS.filter(n => all || ac == null || ac <= ZONE_AC[n]);
-        sel0.innerHTML = `<option value="">— 選擇要去的地圖${ac == null ? '' : '（角色防禦 ' + ac + '，只列防禦夠的 ' + list.length + ' 張）'} —</option>` + list.map(n => `<option value="${esc(n)}">${ac != null && ac > ZONE_AC[n] ? '⚠ ' : ''}防 ${ZONE_AC[n]}｜Lv.${ZONE_LV[n]}　${esc(n)}</option>`).join(''); sel0.value = cur; c.dataset.ac = String(ac); };
-      c._fill = fillMaps; fillMaps(); c.querySelector('[data-allmaps]').onchange = fillMaps;
+      const mmode = () => { try { return localStorage.getItem('pipiMapMode' + i) === 'all' ? 'all' : 'sug'; } catch (e) { return 'sug'; } };
+      const fillMaps = () => { const ac = GM_getValue('ac' + i, null), all = mmode() === 'all', sel0 = c.querySelector('[data-map]'), cur = sel0.value;
+        c.querySelectorAll('[data-mmode]').forEach(b => b.classList.toggle('pri', b.dataset.mmode === mmode()));
+        const list = MAPS.filter(n => all || ac == null || ac <= ZONE_AC[n]), bad = list.filter(n => ac != null && ac > ZONE_AC[n]).length;
+        sel0.innerHTML = `<option value="">— ${all ? '自選：全部 ' + list.length + ' 張' + (bad ? '（⚠ ' + bad + ' 張防禦不夠）' : '') : '建議：' + (ac == null ? '還沒讀到防禦，先列全部' : '防禦 ' + ac + ' 打得動的 ' + list.length + ' 張')} —</option>` + list.map(n => `<option value="${esc(n)}">${ac != null && ac > ZONE_AC[n] ? '⚠ ' : ''}防 ${ZONE_AC[n]}｜Lv.${ZONE_LV[n]}　${esc(n)}</option>`).join('');
+        if ([...sel0.options].some(o => o.value === cur)) sel0.value = cur; c.dataset.ac = String(ac); };
+      c._fill = fillMaps; fillMaps();
+      c.querySelectorAll('[data-mmode]').forEach(b => b.onclick = () => { try { localStorage.setItem('pipiMapMode' + i, b.dataset.mmode); } catch (e) {} fillMaps(); });
       c.querySelector('[data-extra]').addEventListener('click', e => { const m = e.target.dataset && e.target.dataset.qm; if (m) c.querySelector('[data-quick]').onclick({ target: e.target }); });
-      c.querySelector('[data-quick]').onclick = e => { const m = e.target.dataset && e.target.dataset.qm; if (!m) return; const sl = c.querySelector('[data-map]'); if (![...sl.options].some(o => o.value === m)) { c.querySelector('[data-allmaps]').checked = true; c._fill(); } sl.value = m; c.querySelector('[data-go]').click(); };
+      c.querySelector('[data-quick]').onclick = e => { const m = e.target.dataset && e.target.dataset.qm; if (!m) return; const sl = c.querySelector('[data-map]'); if (![...sl.options].some(o => o.value === m)) { try { localStorage.setItem('pipiMapMode' + i, 'all'); } catch (x) {} c._fill(); } sl.value = m; c.querySelector('[data-go]').click(); };
       c.querySelector('[data-cfg]').onclick = () => { localStorage.setItem('pipiCrWho', i); const t = box.querySelector('[data-tab=wh]'); if (t) t.click(); _st(() => { const s = box.querySelector('#pcCrWho'); if (s && +s.value !== i) { s.value = String(i); s.dispatchEvent(new Event('change')); } const el = box.querySelector('#pcCraft'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 250); };
       c.querySelector('[data-rui]').onclick = () => openRui(i);
       c.querySelector('[data-bag]').onclick = () => openBag(i);

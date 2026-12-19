@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.0.4';
+const CORE_VERSION = '3.1.0';
 (function () {
   'use strict';
 
@@ -1194,6 +1194,31 @@ const CORE_VERSION = '3.0.4';
   const RUI_BLOCK = /銷毀|封印|PVP|與玩家交易|確認分配|離開遊戲/;   // 做了收不回的，先鎖住
   const RUI_CT = 'button,select,input:not([type=hidden]),textarea,[role=button]';
   const RUI_SKIP = '#pipiMenu,#pipiMB,#pipiStats,#pipiCon,.mobile-log-lines';
+  // ════════ 怪物過多自動瞬移：5 組統一（中控設定「怪物超過幾隻」，預設 6），每組自己對齊 ════════
+  let tpAt = 0;
+  setInterval(async () => {
+    if (CONSOLE_ONLY || DEAD || step !== 'done' || cfgBusy || sellBusy || whBusy || supplyBusy || cmdBusy || ruiBusy || petBusy || craftBusy) return;
+    const want = Math.max(1, Math.min(30, Math.round(+GM_getValue('tpMob', 6) || 6))), ok = GM_getValue('tpMobOk' + slot, null);
+    if (ok && ok.ok && ok.v === want && Date.now() - ok.t < 6 * 3600e3) return;   // 已經對齊：6 小時再確認一次
+    if (Date.now() - tpAt < 3 * 60000) return; tpAt = Date.now();
+    if ([...document.querySelectorAll('button[aria-label="關閉此視窗"], button.er3411-close, section.er-ats-window, dialog[open]')].some(visible)) return;
+    cfgBusy = true; const res = [];
+    try {
+      const R = await cfgOpen(); if (!R) throw new Error('打不開掛機設定');
+      if (!(await cfgGo(R, '狩獵設定 / 狩獵設定'))) throw new Error('找不到狩獵設定');
+      const find = () => { const its = cfgItems(R), ctl = cfgCtl(R); const en = its.find(x => x.sec === '怪物過多自動瞬移' && x.k === 'C' && /^啟用怪物過多/.test(x.label || '')), cn = its.find(x => x.sec === '怪物過多自動瞬移' && x.k === 'N' && /^隻/.test((x.post || '').trim())); return { its, en, cn, eE: en && ctl[en.i], cE: cn && ctl[cn.i] }; };
+      let f = find(); if (!f.eE || !f.cE) throw new Error('找不到「怪物過多自動瞬移」');
+      if (!f.eE.checked) { f.eE.click(); await cfgWait(500); res.push('開啟怪物過多自動瞬移'); }
+      f = find(); if (String(f.cE.value) !== String(want)) { setVal(f.cE, String(want)); f.cE.dispatchEvent(new Event('blur', { bubbles: true })); await cfgWait(600); res.push('怪物超過 ' + want + ' 隻就瞬移'); }
+      f = find(); const good = f.eE && f.eE.checked && String(f.cE.value) === String(want);
+      GM_setValue('tpMobOk' + slot, { t: Date.now(), v: want, ok: good, got: f.cE ? +f.cE.value : null });
+      const cfg = GM_getValue('cfg' + slot, null); if (cfg && cfg.tabs) { const t = cfg.tabs.find(x => x.name === '狩獵設定 / 狩獵設定'); if (t) { t.items = cfgItems(R); GM_setValue('cfg' + slot, cfg); } }
+      if (res.length) log((good ? '⚔ ' : '⚠ ') + '怪物過多自動瞬移：' + res.join('、') + (good ? '' : '（沒有成功，3 分鐘後再試）'));
+      const cl = [...R.querySelectorAll('footer button')].find(b => cfgTxt(b) === '關閉'); if (cl) cl.click(); else closePopups();
+    } catch (e) { GM_setValue('tpMobOk' + slot, { t: Date.now(), v: want, ok: false, err: e.message }); log('⚠ 怪物過多自動瞬移設定失敗：' + e.message); try { closePopups(); } catch (e2) {} }
+    cfgBusy = false;
+  }, 20000);
+
   let ruiBase = null, ruiSig = null, ruiEls = [], ruiBusy = false;
   const ruiSigOf = e => e.tagName + '|' + (e.className || '') + '|' + (cfgTxt(e) || e.getAttribute('aria-label') || '').replace(/[\d,]+/g, '#');
   const ruiAll = () => [...document.querySelectorAll(RUI_CT)].filter(e => visible(e) && !e.closest(RUI_SKIP));
@@ -1287,7 +1312,7 @@ const CORE_VERSION = '3.0.4';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -2234,6 +2259,15 @@ const CORE_VERSION = '3.0.4';
       const moH = document.createElement('div'); moH.className = 'v3-h'; moH.innerHTML = `<img src="${IMG}i_more.webp" alt="">更多`; pMore.insertBefore(moH, pMore.firstChild);
       { const set = document.createElement('details'); set.className = 'pc-sec'; set.style.marginBottom = '10px'; set.innerHTML = '<summary style="cursor:pointer;font-weight:700;color:var(--ac)">⚙ 設定（職業統一、批次開關、推播、手機）</summary>'; pMore.insertBefore(set, moH.nextSibling); ['#pcCopy', '#pcBatch', '#pcPush'].forEach(q => mv(q, set)); }
       ['#pcNews', '#pcOff'].forEach(q => mv(q, pMore));
+      { const tp = document.createElement('div'); tp.className = 'pc-sec'; tp.id = 'v3Tp'; pMore.insertBefore(tp, moH.nextSibling); keepHTML(tp);
+        const paintTp = () => { if (tp.contains(document.activeElement)) return; const want = Math.max(1, Math.min(30, Math.round(+GM_getValue('tpMob', 6) || 6)));
+          tp.innerHTML = `<div style="font-weight:700;color:#fcee0a;margin-bottom:4px">⚔ 怪物過多自動瞬移（5 隻統一）</div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span>身邊怪物超過</span><button class="pb sm" data-tpd="-1">－</button><input class="v3-in" data-tpv type="number" min="1" max="30" value="${want}" style="width:64px;text-align:center"><button class="pb sm" data-tpd="1">＋</button><span>隻就瞬間移動</span><button class="pb sm pri" data-tps>套用到 5 隻</button></div>
+            <div style="font-size:12.5px;margin-top:6px">${Array.from({ length: SLOTS }, (_, k) => { const o = GM_getValue('tpMobOk' + (k + 1), null); return `${esc(shortN3(k + 1))} ${!o ? '⏳ 還沒對齊' : o.ok && o.v === want ? '✅ ' + o.v + ' 隻' : o.v !== want ? '⏳ 套用中' : '⚠ ' + esc(o.err || ('遊戲裡是 ' + o.got + ' 隻'))}`; }).join('　')}</div>
+            <div style="font-size:11.5px;color:#6f8aa6;margin-top:4px">遊戲掛機設定 → 狩獵設定 → 怪物過多自動瞬移。各組約 3 分鐘內自己改好，之後每 6 小時確認一次；格數、血量瞬移等其他設定不動。</div>`;
+          const inp = tp.querySelector('[data-tpv]'); tp.querySelectorAll('[data-tpd]').forEach(b => b.onclick = () => { inp.value = Math.max(1, Math.min(30, (+inp.value || 6) + +b.dataset.tpd)); });
+          tp.querySelector('[data-tps]').onclick = () => { const v = Math.max(1, Math.min(30, Math.round(+inp.value || 6))); GM_setValue('tpMob', v); for (let i = 1; i <= SLOTS; i++) GM_setValue('tpMobOk' + i, null); toast('⚔ 5 隻改成：怪物超過 ' + v + ' 隻就瞬移（約 3 分鐘內套用）'); inp.blur(); paintTp(); }; };
+        paintTp(); _si(() => { if (!document.hidden && tp.offsetParent) paintTp(); }, 5000); }
       let t0 = 'chars'; try { t0 = localStorage.getItem('pipiTab3') || 'chars'; } catch (e) {}
 
       // ── 總覽：5 隻角色卡（點開＝角色詳細頁） ──

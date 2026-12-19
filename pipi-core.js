@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.0.2';
+const CORE_VERSION = '3.0.3';
 (function () {
   'use strict';
 
@@ -2381,7 +2381,7 @@ const CORE_VERSION = '3.0.2';
     box.querySelector('#pcPtyOn').onclick = () => { const now = Date.now(), live = []; for (let i = 1; i <= SLOTS; i++) { const st = GM_getValue('st' + i, null); if (st && now - st.t < 45000 && /✅/.test(st.state)) live.push(i); }
       if (live.length < 2) { toast('至少要 2 組在掛機才能組隊'); return; }
       const P = ptyPlan(live); if (P.together) { toast(`${live.length} 隻已經在同一隊了`); return; }
-      let moved = []; if (GM_getValue('ptySame', true)) { const z = (GM_getValue('st' + P.lead, null) || {}).zone; if (z && ZONE_AC[z] != null) Object.keys(P.ops).forEach(i => { if (+i === P.lead) return; const st = GM_getValue('st' + i, null); if (st && st.zone !== z) { GM_setValue('home' + i, z); GM_setValue('cmd' + i, { t: now, map: z }); moved.push(DEFAULTS[i - 1][1].replace(/^大嶼山/, '')); } }); }
+      let moved = []; if (GM_getValue('ptySame', true)) { const z = (GM_getValue('st' + P.lead, null) || {}).zone; if (z && ZONE_AC[z] != null) Object.keys(P.ops).forEach(i => { if (+i === P.lead) return; const st = GM_getValue('st' + i, null); const hm = GM_getValue('home' + i, ''); if (st && st.zone !== z && (!hm || hm === z)) { GM_setValue('cmd' + i, { t: now, map: z }); moved.push(DEFAULTS[i - 1][1].replace(/^大嶼山/, '')); } }); }   // 有自己固定地圖的隊員不跟、也不改它的固定地圖
       Object.keys(P.ops).forEach(i => GM_setValue('ptyq' + i, { op: P.ops[i], t: now })); GM_setValue('ptyTry', now);
       const rj = Object.keys(P.ops).filter(i => P.ops[i] === 'rejoin').map(i => DEFAULTS[i - 1][1].replace(/^大嶼山/, ''));
       toast(`組隊中：${DEFAULTS[P.lead - 1][1].replace(/^大嶼山/, '')} 當隊長${rj.length ? '；' + rj.join('、') + ' 先退出別隊' : ''}${moved.length ? '；' + moved.join('、') + ' 先傳到隊長的地圖' : ''}（約 1～2 分鐘）`); };
@@ -2572,7 +2572,7 @@ const CORE_VERSION = '3.0.2';
     if (Object.keys(P.ops).some(i => GM_getValue('ptyq' + i, null)) || now - GM_getValue('ptyTry', 0) < 3 * 60000) return;
     GM_setValue('ptyTry', now);
     log(`👥 隊伍檢查：主隊 ${P.main ? P.main.mem.length : 0}/${alive.length} 人，隊長 ${DEFAULTS[P.lead - 1][1]}；${Object.keys(P.ops).filter(i => +i !== P.lead).map(i => DEFAULTS[i - 1][1].replace(/^大嶼山/, '') + (P.ops[i] === 'rejoin' ? '（先退別隊）' : '')).join('、')} 要加入`);
-    if (GM_getValue('ptySame', true)) { const z = (GM_getValue('st' + P.lead, null) || {}).zone; if (z && ZONE_AC[z] != null) Object.keys(P.ops).forEach(i => { if (+i === P.lead) return; const st = GM_getValue('st' + i, null); if (st && st.zone !== z) { GM_setValue('home' + i, z); GM_setValue('cmd' + i, { t: now, map: z }); } }); }
+    if (GM_getValue('ptySame', true)) { const z = (GM_getValue('st' + P.lead, null) || {}).zone; if (z && ZONE_AC[z] != null) Object.keys(P.ops).forEach(i => { if (+i === P.lead) return; const st = GM_getValue('st' + i, null); const hm = GM_getValue('home' + i, ''); if (st && st.zone !== z && (!hm || hm === z)) GM_setValue('cmd' + i, { t: now, map: z }); }); }   // 有自己固定地圖的隊員不跟、也不改它的固定地圖
     Object.keys(P.ops).forEach(i => GM_setValue('ptyq' + i, { op: P.ops[i], t: now }));
   }, 60000);
 

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.4.0';
+const CORE_VERSION = '3.5.0';
 (function () {
   'use strict';
 
@@ -1259,6 +1259,30 @@ const CORE_VERSION = '3.4.0';
     log(`📌 照「${c}」標準（${DEFAULTS[std.src - 1][1].replace(/^大嶼山/, '')}）改了 ${L.length} 項掛機設定`);
   }, 30000);
 
+  // ════════ 材料自動加工：中控勾「材料夠就自動做」的配方，身上材料夠就自己做（只用背包、不領倉庫） ════════
+  let acAt = 0;
+  setInterval(() => {
+    if (CONSOLE_ONLY || DEAD || step !== 'done') return; const A = (GM_getValue('autoCraft', {}) || {})[slot]; if (!A || !Object.keys(A).length) return;
+    if (Date.now() - acAt < 2 * 3600e3 || GM_getValue('craftq' + slot, null) && !(GM_getValue('craftq' + slot, null) || {}).st) return; const J0 = GM_getValue('craftq' + slot, null); if (J0 && J0.st === 'run') return;
+    const b = GM_getValue('bag' + slot, null); if (!b || !b.items || Date.now() - b.t > 45 * 60000) return; acAt = Date.now();
+    const st = GM_getValue('st' + slot, null) || {}, elf = /妖精/.test(st.lv || '') && !/黑暗妖精/.test(st.lv || ''), money = num(st.gold) || 0, bag = {}; for (const k in b.items) if (!(b.eq || {})[k]) bag[k] = num(b.items[k]);
+    for (const name of Object.keys(A)) { const r = CRAFTS.find(x => x[2] === name && (elf || x[0] !== '妖精森林')); if (!r) continue; const n = Math.min(100, craftMax(r, bag, {}, elf, money)); if (n < 1) continue;
+      const P = craftPlan(r, n * r[3], bag, {}, elf); if (!P.ok) continue;
+      GM_setValue('craftq' + slot, { t: Date.now(), name: r[2], qty: n * r[3], take: {}, auto: 1, steps: P.steps.map(x => [x.r[0], x.r[1], x.r[2], x.b, x.r[7]]) });
+      log(`⚙ 材料自動加工：${r[2]} ×${n * r[3]}（材料夠了）`); break; }
+  }, 60000);
+
+  // ════════ 手機主畫面小工具用的摘要（5 隻狀態、今天淨賺、每小時），由第一組負責算 ════════
+  setInterval(() => {
+    if (CONSOLE_ONLY || DEAD) return; const hb = GM_getValue('hb', {}) || {}, now = Date.now(), alive = Object.keys(hb).filter(k => now - hb[k][0] < 2 * 60000).map(Number).sort((a, b) => a - b); if (alive[0] !== +slot) return;
+    const d = new Date(), dk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), C = []; let tot = 0, net = 0, ok = 0, gh = 0, ghn = 0;
+    for (let i = 1; i <= SLOTS; i++) { const st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < 120000, good = on && /✅/.test(st.state || ''), m = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [], g = num(st.gold) || 0; tot += g; if (good) ok++;
+      const r = (GM_getValue('day' + i, {}) || {})[dk]; if (r) net += (r.g1 || 0) - (r.g0 || 0);
+      let h = null; try { const e = earnBy(i, now - 3600e3); let ms = 0, gg = 0; for (const z in e) { ms += e[z].ms; gg += e[z].gold; } if (ms >= 900e3) { h = Math.round(gg / (ms / 3600e3)); gh += h; ghn++; } } catch (e) {}
+      C.push({ n: DEFAULTS[i - 1][1].replace(/^大嶼山/, ''), lv: +m[1] || 0, cls: m[2] || '', z: st.zone || '', ok: good, on: !!on, gh: h }); }
+    GM_setValue('wsum', { t: now, tot, net, ok, n: SLOTS, gh: ghn ? gh : null, c: C });
+  }, 120000);
+
   // ════════ 怪物過多自動瞬移：5 組統一（中控設定「怪物超過幾隻」，預設 6），每組自己對齊 ════════
   let tpAt = 0;
   setInterval(async () => {
@@ -1377,13 +1401,15 @@ const CORE_VERSION = '3.4.0';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
       const lead = GM_getValue('relayLead', null); if (lead && lead.id !== RID && Date.now() - lead.t < 15000) return;
       GM_setValue('relayLead', { id: RID, t: Date.now() }); busy = true; lastAt = Date.now();
       const set = {};
+      if (!watch) { const ws = GM_getValue('wsum', null), j = JSON.stringify(ws); if (ws && sent.wsum !== j && Date.now() - (sent._wsAt || 0) > 3 * 60000) { set.wsum = ws; sent.wsum = j; sent._wsAt = Date.now(); }   // 手機小工具用的摘要：沒開中控也 3 分鐘傳一次
+        let wid = GM_getValue('wid', ''); if (!wid) { wid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''); GM_setValue('wid', wid); } if (sent.wid !== wid) { set.wid = wid; sent.wid = wid; } }
       if (watch) {
         const big = Date.now() - bigAt > (bigAt ? 180000 : 0); if (big) bigAt = Date.now();   // 大資料（統計、紀錄、倉庫）：手機剛打開先傳一次，之後 3 分鐘一次
         const keys = [...RG]; for (let i = 1; i <= SLOTS; i++) RS.forEach(p => keys.push(p + i));
@@ -2097,7 +2123,7 @@ const CORE_VERSION = '3.4.0';
             ${Object.keys(P.take).length ? `<div style="font-size:13px">從倉庫領：${Object.entries(P.take).map(([n, q]) => `${esc(n)} ×${f(q)}`).join('、')}（${f(wf)} 天幣）</div>` : '<div style="font-size:13px;color:#05ffa1">背包的材料就夠，不用領倉庫</div>'}
             ${P.gold ? `<div style="font-size:13px">製作費 ${f(P.gold)} 天幣</div>` : ''}
             ${P.ok ? '' : `<div style="color:#ff5c8a;font-size:13px">材料不夠：${Object.entries(P.short).map(([n, q]) => `${esc(n)} 還缺 ${f(q)}`).join('、')}</div>`}
-            <div class="pc-row" style="gap:6px;margin-top:8px"><button class="pb pri" id="pcCrGo" ${P.ok && !(J && (J.st === 'run' || (J && !J.st))) ? '' : 'disabled'}>${sure ? '再按一次：確定開始' : '▶ 開始製作'}</button><button class="pb sm" id="pcCrX">收起</button></div></div>`; }
+            <div class="pc-row" style="gap:6px;margin-top:8px"><button class="pb pri" id="pcCrGo" ${P.ok && !(J && (J.st === 'run' || (J && !J.st))) ? '' : 'disabled'}>${sure ? '再按一次：確定開始' : '▶ 開始製作'}</button><button class="pb sm" id="pcCrX">收起</button></div><div style="margin-top:8px">${(() => { const A = GM_getValue('autoCraft', {}) || {}, on = !!((A[who] || {})[r[2]]); return `<button class="pb ${on ? 'pri' : ''}" id="pcCrAuto" style="min-height:40px">${on ? '✅ 材料夠就自動做（開著）' : '⚙ 材料夠就自動做'}</button><div style="font-size:11.5px;color:#6f8aa6;margin-top:4px">開著的話，這一隻身上的材料夠做時，每 2 小時檢查一次、自己回村做好再回去掛機（只用身上的材料、不動倉庫，一次最多 100 個）。</div>`; })()}</div></div>`; }
         h += `<div style="max-height:420px;overflow:auto;margin-top:6px"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:#6f8aa6"><td style="padding:3px 6px">物品</td><td style="padding:3px 6px">NPC</td><td style="padding:3px 6px;text-align:right">可做（背包＋倉庫）</td></tr>${rows.map(x => `<tr data-cr="${x.k}" style="cursor:pointer;${x.k === pickI ? 'background:rgba(0,240,255,.12)' : ''}"><td style="padding:4px 6px;border-bottom:1px solid #101a2e">${esc(x.r[2])}${x.r[3] > 1 ? `<span style="color:#6f8aa6;font-size:11px"> ×${x.r[3]}/批</span>` : ''}</td><td style="padding:4px 6px;border-bottom:1px solid #101a2e;color:#6f8aa6;font-size:12px">${esc(x.r[1])}・${esc(x.r[0].replace('村', ''))}</td><td style="padding:4px 6px;border-bottom:1px solid #101a2e;text-align:right;color:${x.n ? '#05ffa1' : '#4f6781'}"><b>${f(x.n)}</b> 批${x.n !== x.nb ? `<span style="color:#6f8aa6;font-size:11px">（只用背包 ${f(x.nb)}）</span>` : ''}</td></tr>`).join('')}</table></div>`;
         el.innerHTML = h;
         el.querySelectorAll('[data-ccat]').forEach(b => b.onclick = () => { ccat = b.dataset.ccat; localStorage.setItem('pipiCrCat', ccat); paintCraft(); });
@@ -2112,6 +2138,7 @@ const CORE_VERSION = '3.4.0';
           el.querySelector('#pcCrQ').onchange = e => { qty = Math.max(1, Math.min(9999, +e.target.value || 1)); sure = 0; paintCraft(); };
           el.querySelector('#pcCrMax').onclick = () => { qty = Math.max(1, craftMax(r, data().bag, data().wh, data().elf, data().money)); sure = 0; paintCraft(); };
           el.querySelector('#pcCrX').onclick = () => { pickI = -1; paintCraft(); };
+          { const ab = el.querySelector('#pcCrAuto'); if (ab) ab.onclick = () => { const A = GM_getValue('autoCraft', {}) || {}, m = A[who] || (A[who] = {}); if (m[r[2]]) delete m[r[2]]; else m[r[2]] = 1; GM_setValue('autoCraft', A); toast(m[r[2]] ? `⚙ ${shortN(who)}：${r[2]} 材料夠就會自動做` : '已關掉自動做'); paintCraft(); }; }
           el.querySelector('#pcCrGo').onclick = () => { if (!sure) { sure = 1; paintCraft(); _st(() => { sure = 0; }, 8000); return; } sure = 0;
             const D2 = data(), P = craftPlan(r, qty * r[3], D2.bag, D2.wh, D2.elf); if (!P.ok) { toast('材料不夠'); return; }
             GM_setValue('craftq' + who, { t: Date.now(), name: r[2], qty: qty * r[3], take: P.take, steps: P.steps.map(st => [st.r[0], st.r[1], st.r[2], st.b, st.r[7]]) });

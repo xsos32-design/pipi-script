@@ -7,6 +7,9 @@ export default {
   async fetch(req, env) {
     const u = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
+    const w = u.pathname.match(/^\/w\/([a-f0-9]{16})$/);   // 手機主畫面小工具：只讀摘要（5 隻狀態、今天淨賺），不能下指令
+    if (w) { const r = await env.DB.prepare('SELECT room FROM state WHERE k=? AND v=?').bind('wid', JSON.stringify(w[1])).first(); if (!r) return J({ err: 'not found' }, 404);
+      const x = await env.DB.prepare('SELECT v FROM state WHERE room=? AND k=?').bind(r.room, 'wsum').first(); return J(x ? JSON.parse(x.v) : { err: 'no data' }); }
     const m = u.pathname.match(/^\/(pc|ph)\/([a-f0-9]{32})$/);
     if (!m) return u.pathname === '/' ? new Response(HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } }) : new Response('not found', { status: 404 });
     const who = m[1], room = m[2], db = env.DB, now = Date.now();

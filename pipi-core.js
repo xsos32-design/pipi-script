@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.1';
+const CORE_VERSION = '3.5.2';
 (function () {
   'use strict';
 
@@ -156,7 +156,11 @@ const CORE_VERSION = '3.5.1';
     const want = +GM_getValue('ptyLead', 0), main = Object.values(teams).sort((a, b) => b.mem.length - a.mem.length || (b.mem.includes(want) - a.mem.includes(want)) || a.lead - b.lead)[0];
     const rl = GM_getValue('ptyLeadReal', null), lead = main ? (rl && Date.now() - rl.t < 180000 && main.mem.includes(rl.slot) ? rl.slot : main.lead && live.includes(main.lead) ? main.lead : main.mem[0]) : (live.includes(want) ? want : live[0]);
     const inMain = new Set(main ? main.mem : [lead]), ops = { [lead]: 'form' };
-    live.forEach(i => { if (inMain.has(i)) return; const st = GM_getValue('st' + i, null); ops[i] = st && st.pt ? 'rejoin' : 'accept'; });
+    // 隊伍人數（畫面上的「隊伍 N/…」）全部一樣、而且等於在線隻數，就算讀不到名字也當作同一隊，不再拆隊
+    const pts = live.map(i => +((GM_getValue('st' + i, null) || {}).pt || 0)), sameFull = live.length > 1 && pts.every(n => n === live.length);
+    if (sameFull) return { lead, ops: {}, main: { mem: live.slice(), lead }, together: true };
+    live.forEach(i => { if (inMain.has(i)) return; const st = GM_getValue('st' + i, null), known = st && st.ptm && st.ptm.mem && st.ptm.mem.length > 1;
+      ops[i] = st && st.pt && known ? 'rejoin' : 'accept'; });   // 只有「確定在別隊」才退隊；名字讀不到的一律只接受邀請，不拆現有的隊
     return { lead, ops, main, together: !!main && live.every(i => inMain.has(i)) };
   };
 
@@ -1401,7 +1405,7 @@ const CORE_VERSION = '3.5.1';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -2786,7 +2790,8 @@ const CORE_VERSION = '3.5.1';
   const ptyMem = () => { try { const e = [...document.querySelectorAll('#gameScreen *, .game-wrap *')].find(x => x.children.length === 0 && /隊伍\s*\d+\s*\/\s*\d+/.test(x.textContent || '')); if (!e) return null;
       let r = e; for (let k = 0; k < 4 && r.parentElement && !/[♛➶]/.test(r.innerText || ''); k++) r = r.parentElement;
       const tx = r.innerText || '', mem = [], lines = tx.split('\n').map(l => l.trim()).filter(Boolean); let lead = 0;
-      lines.forEach((ln, j) => { const nm = ln.replace(/[♛➶✧★☆\s]/g, ''); if (!nm) return; const k = DEFAULTS.findIndex(d => nm.startsWith(d[1].slice(0, 4))); if (k < 0 || mem.includes(k + 1)) return; mem.push(k + 1); if (/♛/.test(ln) || /^♛$/.test(lines[j - 1] || '')) lead = k + 1; });
+      lines.forEach((ln, j) => { const nm = ln.replace(/[♛➶✧★☆\s]/g, ''); if (!nm) return; const k = DEFAULTS.findIndex(d => nm.startsWith(d[1].slice(0, 4)) || nm.startsWith(d[1].replace(/^大嶼山/, ''))); if (k < 0 || mem.includes(k + 1)) return; mem.push(k + 1); if (/♛/.test(ln) || /^♛$/.test(lines[j - 1] || '')) lead = k + 1; });
+      if (!mem.length) GM_setValue('ptyDbg' + slot, { t: Date.now(), tx: tx.slice(0, 300) });   // 讀不到隊員名字：留一份畫面文字給我查
       return { mem, lead }; } catch (e) { return null; } };
   const ptyHud = () => { const e = [...document.querySelectorAll('#gameScreen *, .game-wrap *')].find(x => x.children.length === 0 && /隊伍\s*\d+\s*\/\s*\d+/.test(x.textContent || '')); const m = e && e.textContent.match(/(\d+)\s*\/\s*\d+/); return m ? +m[1] : 0; };
   _si(() => { try { if (!CONSOLE_ONLY && !DEAD && document.querySelector('button.mobile-ats')) { ptyN = ptyHud(); ptyM = ptyN ? ptyMem() : null; } } catch (e) {} }, 8000);
@@ -2824,7 +2829,7 @@ const CORE_VERSION = '3.5.1';
           { const Tl = document.body.innerText || '', mL = Tl.match(/隊長[：:]\s*♛?\s*(大嶼山\S+)/), realL = mL ? DEFAULTS.findIndex(d => d[1] === mL[1].trim()) + 1 : 0;
             if (realL && realL !== +slot) { log(`👥 真正的隊長是 ${DEFAULTS[realL - 1][1]}（我不是隊長，不能邀請），改請它邀請`); GM_setValue('ptyLeadReal', { slot: realL, t: Date.now() }); GM_setValue('ptyq' + realL, { op: 'form', t: Date.now() }); break; } }
           const T = document.body.innerText || '', li = T.indexOf('目前隊員名單'), lj = ['隊友自動補血', '離開目前隊伍', '【邀請'].map(k => T.indexOf(k, li)).filter(x => x > li).sort((a, b) => a - b)[0], mem = li >= 0 ? T.slice(li, lj || li + 400) : '', need = mine.filter(n => n !== acc.c && !mem.includes(n));
-          if (!need.length) { log('👥 組隊完成：5 隻都在隊伍裡'); break; }
+          if (!need.length) { GM_setValue('ptyReal', { t: Date.now(), lead: +slot, mem: [1, 2, 3, 4, 5] }); log('👥 組隊完成：5 隻都在隊伍裡'); break; }
           let sent = 0; for (const n of need) { const b = [...document.querySelectorAll('button,[role=button],a,div,span')].filter(x => visible(x) && x.children.length < 3).find(x => (x.innerText || x.textContent || '').replace(/[\s+＋]/g, '') === n); if (b) { b.click(); sent++; await w(1500); continue; }
             const inp = [...document.querySelectorAll('input')].find(x => visible(x) && /角色名稱/.test(x.placeholder || '')), go = ptyBtn(/^發送邀請$/);   // 不在好友名單：用名字邀請
             if (inp && go) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(inp, n); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); await w(300); go.click(); sent++; await w(1500); } }

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.2';
+const CORE_VERSION = '3.5.3';
 (function () {
   'use strict';
 
@@ -1405,7 +1405,7 @@ const CORE_VERSION = '3.5.2';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -2694,6 +2694,7 @@ const CORE_VERSION = '3.5.2';
       const pl = box.querySelector('#pcPtyList');
       const drawP = () => { if (!box.isConnected) return; if (document.activeElement !== pa) pa.checked = !!GM_getValue('ptyAuto', false); if (document.activeElement !== ld) ld.value = String(+GM_getValue('ptyLead', 0));
         const now = Date.now(), live = {}, teams = {}; for (let i = 1; i <= SLOTS; i++) { const st = GM_getValue('st' + i, null); if (!st || now - st.t > 45000) continue; live[i] = st; if (st.ptm && st.ptm.mem && st.ptm.mem.length) { const k = st.ptm.mem.slice().sort().join(','); teams[k] = teams[k] || st.ptm; } }
+        { const L = Object.keys(live).map(Number); if (!Object.keys(teams).length && L.length > 1 && L.every(i => +live[i].pt === L.length)) { const r = GM_getValue('ptyReal', null); teams.all = { mem: L, lead: r && L.includes(r.lead) ? r.lead : L[0] }; } }   // 遊戲畫面收起來讀不到名字：人數一樣就當同一隊
         const nm = i => esc(DEFAULTS[i - 1][1].replace(/^大嶼山/, '')), inT = new Set(); let h = '';
         Object.values(teams).forEach(t => { t.mem.forEach(i => inT.add(i)); h += `<div style="padding:6px 8px;background:#060a14;border-left:3px solid #05ffa1;margin-bottom:6px"><b style="color:#05ffa1">隊伍 ${t.mem.length} 人</b>　${t.mem.map(i => (i === t.lead ? '♛ ' : '') + `<span style="color:${COLS2[i - 1]}">${nm(i)}</span>`).join('　')}</div>`; });
         const solo = Object.keys(live).map(Number).filter(i => !inT.has(i)), off = DEFAULTS.map((d, k) => k + 1).filter(i => !live[i]);

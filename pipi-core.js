@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.3.0';
+const CORE_VERSION = '3.3.1';
 (function () {
   'use strict';
 
@@ -49,11 +49,22 @@ const CORE_VERSION = '3.3.0';
     const cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
     const latest = GM_getValue('latestVer', '0.0.0');
     if (cmp(CORE_VERSION, latest) > 0) GM_setValue('latestVer', CORE_VERSION);
-    _si(() => { if (PAUSE && !/[?&]pipiConsole=1/.test(location.search)) return; const l = GM_getValue('latestVer', '0.0.0'); if (!(cmp(l, CORE_VERSION) > 0)) return;
-      if (/[?&]pipiConsole=1/.test(location.search) && !document.hidden) {   // 中控正在看：不要自己重整跳回頁首，改成顯示「有新版」按鈕讓你自己按
-        if (!document.getElementById('pipiNewVer')) { const b = document.createElement('button'); b.id = 'pipiNewVer'; b.textContent = '🆕 有新版 v' + l + '，點這裡更新'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top,0px));z-index:2147483647;background:#fcee0a;color:#000;border:0;padding:8px 14px;font-weight:800;border-radius:20px;box-shadow:0 0 14px rgba(252,238,10,.6);cursor:pointer'; b.onclick = () => location.reload(); document.body.appendChild(b); }
-        return; }
-      if (Date.now() - (+sessionStorage.getItem('pipiVerReload') || 0) > 10 * 60000) { sessionStorage.setItem('pipiVerReload', Date.now()); location.reload(); } }, 60000);
+    const ISCON = /[?&]pipiConsole=1/.test(location.search), PHONE = typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version === 'phone';
+    let lastAct = Date.now(); if (ISCON) ['pointerdown', 'keydown', 'wheel', 'touchmove', 'input'].forEach(e => window.addEventListener(e, () => { lastAct = Date.now(); }, { passive: true, capture: true }));
+    if (PHONE) _si(async () => {   // 手機：自己每 5 分鐘看一次 GitHub 有沒有新版（只抓檔頭幾百字）
+      try { const t = await fetch('https://raw.githubusercontent.com/xsos32-design/pipi-script/main/pipi-core.js?v=' + Math.floor(Date.now() / 60000), { headers: { Range: 'bytes=0-400' } }).then(r => r.text()); const v = (t.match(/CORE_VERSION = '([\d.]+)'/) || [])[1]; if (v && cmp(v, GM_getValue('latestVer', '0.0.0')) > 0) GM_setValue('latestVer', v); } catch (e) {} }, 5 * 60000);
+    const doUpdate = async l => {   // 自動更新：記住目前在看哪一頁，更新後回到同一個地方
+      if (Date.now() - (+sessionStorage.getItem('pipiVerReload') || 0) < 10 * 60000) return; sessionStorage.setItem('pipiVerReload', Date.now());
+      try { if (ISCON) sessionStorage.setItem('pipiRestore', JSON.stringify(window.__pipiState ? window.__pipiState() : { y: window.scrollY })); } catch (e) {}
+      if (PHONE) { try { const t = await fetch('https://raw.githubusercontent.com/xsos32-design/pipi-script/main/pipi-core.js?t=' + Date.now()).then(r => r.text()); const v = (t.match(/CORE_VERSION = '([\d.]+)'/) || [])[1]; if (!v || cmp(v, CORE_VERSION) <= 0) return; const C = await caches.open('pipi'); await C.put('/_c/core', new Response(t)); } catch (e) { return; } }
+      location.reload(); };
+    _si(() => { if (PAUSE && !ISCON) return; const l = GM_getValue('latestVer', '0.0.0'); if (!(cmp(l, CORE_VERSION) > 0)) return;
+      if (ISCON && !document.hidden) {   // 中控正在看：等你停手 15 秒、沒有開著視窗或打字時，自己更新（不用按）
+        const busy = Date.now() - lastAct < 15000 || ['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement || {}).tagName) || document.getElementById('pcBag') || document.querySelector('.ru-wrap') || document.getElementById('v3Guide');
+        let b = document.getElementById('pipiNewVer'); if (!b) { b = document.createElement('div'); b.id = 'pipiNewVer'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top,0px));z-index:2147483647;background:#fcee0a;color:#000;padding:6px 14px;font-weight:800;border-radius:20px;box-shadow:0 0 14px rgba(252,238,10,.6);font-size:13px;cursor:pointer;white-space:nowrap'; b.onclick = () => { sessionStorage.removeItem('pipiVerReload'); doUpdate(l); }; document.documentElement.appendChild(b); }
+        b.textContent = busy ? '🆕 新版 v' + l + '：你停手幾秒後會自動更新' : '🆕 更新到 v' + l + '…';
+        if (!busy) doUpdate(l); return; }
+      doUpdate(l); }, ISCON ? 5000 : 60000);
   }
   const CONSOLE_ONLY = /[?&]pipiConsole=1/.test(location.search);
   if (!CONSOLE_ONLY && location.hostname === 'pipilineage.com' && location.pathname !== '/') return;   // 只有遊戲首頁才當遊戲視窗（開 robots.txt 之類的頁面不要搶角色）   // 中控分頁：只顯示控制台，不登入、不跑遊戲流程
@@ -2522,7 +2533,10 @@ const CORE_VERSION = '3.3.0';
       { const hb = document.createElement('button'); hb.className = 'pb sm'; hb.id = 'v3Help'; hb.textContent = '❓ 怎麼用'; hb.onclick = showGuide; hero.querySelector('#v3HdB').prepend(hb); }
       try { if (!localStorage.getItem('pipiGuide1')) _st(showGuide, 800); } catch (e) {}
       _si(() => { if (!document.hidden && box.isConnected) tick(); }, 3000);
-      showTab(/^(chars|wh|craft|earn|log)$/.test(t0) ? t0 : 'chars'); tick();
+      window.__pipiState = () => ({ tab: (tabs.querySelector('.pc-tab.on') || {}).dataset ? tabs.querySelector('.pc-tab.on').dataset.tab : 'chars', y: window.scrollY || box.scrollTop || 0, sh: shI, sub: shSub, by: shBd.scrollTop });
+      let RST = null; try { RST = JSON.parse(sessionStorage.getItem('pipiRestore') || 'null'); sessionStorage.removeItem('pipiRestore'); } catch (e) {}
+      showTab(RST && RST.tab ? RST.tab : /^(chars|wh|craft|earn|log)$/.test(t0) ? t0 : 'chars'); tick();
+      if (RST) _st(() => { try { window.scrollTo(0, RST.y || 0); box.scrollTop = RST.y || 0; if (RST.sh) { shSub = RST.sub || 'st'; openSheet(RST.sh); _st(() => { shBd.scrollTop = RST.by || 0; }, 300); } toast('✅ 已自動更新到 v' + CORE_VERSION); } catch (e) {} }, 600);
     }
     const tm = _si(paint, 2000); paint();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastPaint = 0; paint(); } });

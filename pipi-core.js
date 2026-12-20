@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.0';
+const CORE_VERSION = '3.5.1';
 (function () {
   'use strict';
 
@@ -1408,8 +1408,8 @@ const CORE_VERSION = '3.5.0';
       const lead = GM_getValue('relayLead', null); if (lead && lead.id !== RID && Date.now() - lead.t < 15000) return;
       GM_setValue('relayLead', { id: RID, t: Date.now() }); busy = true; lastAt = Date.now();
       const set = {};
-      if (!watch) { const ws = GM_getValue('wsum', null), j = JSON.stringify(ws); if (ws && sent.wsum !== j && Date.now() - (sent._wsAt || 0) > 3 * 60000) { set.wsum = ws; sent.wsum = j; sent._wsAt = Date.now(); }   // 手機小工具用的摘要：沒開中控也 3 分鐘傳一次
-        let wid = GM_getValue('wid', ''); if (!wid) { wid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''); GM_setValue('wid', wid); } if (sent.wid !== wid) { set.wid = wid; sent.wid = wid; } }
+      { let wid = GM_getValue('wid', ''); if (!wid) { wid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''); GM_setValue('wid', wid); } }   // 手機小工具的只讀編號
+      if (!watch) { for (const k of ['wsum', 'wid']) { const v = GM_getValue(k, null), j = JSON.stringify(v); if (v && sent[k] !== j && (k === 'wid' || Date.now() - (sent._wsAt || 0) > 3 * 60000)) { set[k] = v; sent[k] = j; if (k === 'wsum') sent._wsAt = Date.now(); } } }   // 手機小工具用的摘要：沒開中控也 3 分鐘傳一次
       if (watch) {
         const big = Date.now() - bigAt > (bigAt ? 180000 : 0); if (big) bigAt = Date.now();   // 大資料（統計、紀錄、倉庫）：手機剛打開先傳一次，之後 3 分鐘一次
         const keys = [...RG]; for (let i = 1; i <= SLOTS; i++) RS.forEach(p => keys.push(p + i));

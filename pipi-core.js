@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.3.1';
+const CORE_VERSION = '3.4.0';
 (function () {
   'use strict';
 
@@ -493,7 +493,9 @@ const CORE_VERSION = '3.3.1';
   let stDirty = false, dayAcc = { mg: 0, sp: 0, sl: 0, of: 0 };
   const num = t => +String(t || '').replace(/[,\s]/g, '').replace('−', '-') || 0;
   const BADLOOT = /種物品|戰利品|^[\s\d]|^共/;
-  function ev(type, name, n) { if (type === 'loot' && BADLOOT.test(String(name))) return; ST.ev.push([Date.now(), type, name, n]); stDirty = true;
+  function rareChk(name, n) { try { if (!GM_getValue('rareOn', true)) return; const M = GM_getValue('market', null), b = M && M.buy[name], sl = M && M.sell[name], p = b ? b[0] * 0.9 : sl && (+sl[1] || 0) >= 3 ? sl[0] * 0.9 : 0, v = p * (+n || 1), min = +GM_getValue('rareMin', 100000) || 100000, W = GM_getValue('rareWatch', []) || [];
+    if (v >= min || W.includes(name)) { const msg = `${acc.c} 打到 ${name} ×${n}${v ? `（交易所約 ${Math.round(v).toLocaleString()} 天幣，推估）` : ''}`; log('💎 稀有掉落：' + msg); notify('💎 稀有掉落', msg, 4); const R = GM_getValue('rareLog', []) || []; R.push([Date.now(), +slot, name, +n || 1, Math.round(v)]); GM_setValue('rareLog', R.slice(-100)); } } catch (e) {} }
+  function ev(type, name, n) { if (type === 'loot' && BADLOOT.test(String(name))) return; if (type === 'loot') rareChk(String(name), n); ST.ev.push([Date.now(), type, name, n]); stDirty = true;
     if (type === 'gold') dayAcc.mg += +n || 0; else if (type === 'spend') dayAcc.sp += +n || 0; else if (type === 'sell') dayAcc.sl += +n || 0; else if (type === 'netgold') dayAcc.of += +n || 0;
     if (type === 'death' && slot !== '?') { try { const d = new Date(), dk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), D = GM_getValue('day' + slot, {}) || {}; if (D[dk]) { D[dk].d = (D[dk].d || 0) + 1; GM_setValue('day' + slot, D); } } catch (e) {} } }
   setInterval(() => {
@@ -625,6 +627,17 @@ const CORE_VERSION = '3.3.1';
     }
     return out;
   }
+  // ── 最賺地圖：同職業 5 組最近 7 天的實測（每張圖至少 2 小時資料），只挑防禦打得動的 ──
+  let _mapPool = null;
+  function mapPool() { if (_mapPool && Date.now() - _mapPool.t < 120000) return _mapPool.d; const d = {};
+    for (let j = 1; j <= SLOTS; j++) { const sj = GM_getValue('st' + j, null), cls = ((sj && sj.lv || '').match(/Lv\.?\s*\d+\s*(\S+)/) || [])[1]; if (!cls) continue; const M = d[cls] || (d[cls] = {}); const e = earnBy(j, Date.now() - 7 * 864e5);
+      for (const z in e) { const o = M[z] || (M[z] = { ms: 0, g: 0, x: 0, who: {} }); o.ms += e[z].ms; o.g += e[z].gold; o.x += e[z].exp; o.who[j] = 1; } }
+    _mapPool = { t: Date.now(), d }; return d; }
+  function bestFor(i, minGain) { const st = GM_getValue('st' + i, null) || {}, cz = st.zone, cls = ((st.lv || '').match(/Lv\.?\s*\d+\s*(\S+)/) || [])[1], ac = GM_getValue('ac' + i, null); if (!cz || !cls) return null;
+    const M = mapPool()[cls] || {}, rate = z => M[z] && M[z].ms >= 2 * 3600e3 ? { g: M[z].g / (M[z].ms / 3600e3), x: M[z].x / (M[z].ms / 3600e3), h: M[z].ms / 3600e3 } : null, cur = rate(cz);
+    const L = Object.keys(M).filter(z => ZONE_AC[z] != null && !AVOID.test(z) && (ac == null || ac <= ZONE_AC[z])).map(z => [z, rate(z)]).filter(x => x[1]).sort((a, b) => b[1].g - a[1].g);
+    const top = L.find(x => x[0] !== cz); if (!top || !cur) return { cz, cur, top: top || null, gain: null, list: L };
+    const gain = cur.g > 0 ? (top[1].g - cur.g) / cur.g : top[1].g > 0 ? 1 : 0; return { cz, cur, top, gain, ok: gain >= (minGain || 0.15) && top[1].x >= cur.x * 0.7, list: L }; }
   function sumUp(slotN, since) {
     const st = String(slotN) === slot ? ST : (statsGet(slotN) || S0());
     const E = st.ev.filter(e => e[0] >= since), sm = st.samples.filter(e => e[0] >= since);
@@ -1062,6 +1075,9 @@ const CORE_VERSION = '3.3.1';
   const CFG_SKIP = /^自動販賣|新增物品$/;   // 自動販賣（賣了收不回）留在遊戲裡由你決定；「新增物品」是挑選清單不是設定
   const cfgWait = ms => new Promise(r => _st(r, ms));
   const cfgTxt = e => ((e && (e.innerText || e.textContent)) || '').replace(/\s+/g, ' ').trim();
+  // 祝福／詛咒的物品：背包格的圖會帶 erBlessed=1（遊戲畫黃色光框）或 em.blessed；名稱補上「祝福的」才不會跟一般的混在一起
+  const toneOf = t => { const im = t.querySelector('img'), u = (im && (im.currentSrc || im.src || '')) || '', a = (t.getAttribute('aria-label') || '') + ' ' + (t.title || ''); if (/erBlessed=1/.test(u) || t.querySelector('em.blessed,.blessed') || /祝福/.test(a)) return 'b'; if (/erCursed=1/.test(u) || t.querySelector('em.cursed,.cursed') || /詛咒/.test(a)) return 'c'; return ''; };
+  const tileName = t => { const n = t.dataset.itemKey || t.title || ''; if (!n) return ''; const tn = toneOf(t); if (tn === 'b' && !/祝福/.test(n)) return '祝福的' + n; if (tn === 'c' && !/詛咒/.test(n)) return '詛咒的' + n; return n; };
   const CFG_CT = 'input:not([type=hidden]),select,button[aria-pressed]';
   function cfgItems(R) {
     const body = R.querySelector('.er-ats-body'), out = []; if (!body) return out; let sec = '', i = 0; const rows = new Map();
@@ -1113,8 +1129,8 @@ const CORE_VERSION = '3.3.1';
         const bb = [...document.querySelectorAll('button,a,div')].find(b => visible(b) && b.children.length < 4 && cfgTxt(b) === '背包'); if (bb) { bb.click(); await cfgWait(1400); }
         try { await bagLoadAll(); } catch (e) {}
         const items = {}, eq = {}; let dbg = '';
-        document.querySelectorAll('button.bag-tile').forEach(t => { const n = t.dataset.itemKey || t.title; if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1] || cfgTxt(t)) || 1; items[n] = (items[n] || 0) + c; if (/equip|worn|wearing|is-on|裝備中|使用中|已裝備/i.test(t.className + ' ' + (t.getAttribute('aria-label') || '') + ' ' + cfgTxt(t))) eq[n] = 1; if (/(^|\s)ON(\s|$)/.test(cfgTxt(t))) eq[n] = 1; if (!dbg && /^象牙塔/.test(n)) dbg = t.outerHTML.slice(0, 600); });
-        try { const I = GM_getValue('icons', {}) || {}; let add = 0; document.querySelectorAll('button.bag-tile').forEach(t => { const n = String(t.dataset.itemKey || t.title || '').replace(/^\+\d+\s*/, '').trim(), im = t.querySelector('img'), u = im && (im.currentSrc || im.src); if (n && u && /^https?:/.test(u) && I[n] !== u) { I[n] = u; add++; } }); if (add) GM_setValue('icons', I); } catch (e) {}
+        document.querySelectorAll('button.bag-tile').forEach(t => { const n = tileName(t); if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1] || cfgTxt(t)) || 1; items[n] = (items[n] || 0) + c; if (/equip|worn|wearing|is-on|裝備中|使用中|已裝備/i.test(t.className + ' ' + (t.getAttribute('aria-label') || '') + ' ' + cfgTxt(t))) eq[n] = 1; if (/(^|\s)ON(\s|$)/.test(cfgTxt(t))) eq[n] = 1; if (!dbg && /^象牙塔/.test(n)) dbg = t.outerHTML.slice(0, 600); });
+        try { const I = GM_getValue('icons', {}) || {}; let add = 0; document.querySelectorAll('button.bag-tile').forEach(t => { const n = String(tileName(t)).replace(/^\+\d+\s*/, '').trim(), im = t.querySelector('img'), u = im && (im.currentSrc || im.src); if (n && u && /^https?:/.test(u) && I[n] !== u) { I[n] = u; add++; } }); if (add) GM_setValue('icons', I); } catch (e) {}
         let C = {}; try { C = await bagCats(); } catch (e) {} try { await bagLoadAll(); } catch (e) {}
         const L = bagList(C);
         GM_setValue('bag' + slot, { t: Date.now(), items, eq, dbg, L, weight: hudWeight() });
@@ -1361,7 +1377,7 @@ const CORE_VERSION = '3.3.1';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -2239,6 +2255,7 @@ const CORE_VERSION = '3.3.1';
         #v3Guide .gb button{flex:1;min-height:48px;font-size:16px;font-weight:700;border-radius:8px;background:#0b1424;color:#00f0ff;border:1px solid #00f0ff;cursor:pointer;touch-action:manipulation}
         #v3Guide .gb button.pri{background:#fcee0a;color:#05060a;border-color:#fcee0a}
         #v3Help{min-height:30px!important;padding:0 10px!important}
+        #pipiCon .pc-jump{display:none!important}
         #v3Ov{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:8px;margin-bottom:10px}
         #v3Ov .v3-card{margin:0}
         @media (min-width:900px){#pcSheet .sh-bd>*{max-width:860px;margin-left:auto;margin-right:auto}}
@@ -2286,6 +2303,8 @@ const CORE_VERSION = '3.3.1';
         .v3-seg{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}
         .v3-seg button{min-height:32px;font-size:12.5px}
         .v3-in{background:#04050a;border:1px solid #1b3554;color:#fff;padding:6px 8px;min-height:36px;font-size:14px;border-radius:4px}
+        .v3-bless{box-shadow:0 0 0 2px #ffd76a,0 0 10px 2px rgba(255,215,106,.85)!important;border-color:#ffd76a!important}
+        .v3-curse{box-shadow:0 0 0 2px #b967ff,0 0 8px 2px rgba(185,103,255,.7)!important}
         .v3-irow{display:grid;grid-template-columns:36px 1fr;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #101a2e}
         .v3-ico{width:36px;height:36px;border-radius:6px;background:#101a2e;border:1px solid #1b3554;object-fit:contain;display:flex;align-items:center;justify-content:center;font-weight:800;color:#00f0ff;font-size:15px;overflow:hidden;image-rendering:pixelated}
         .v3-irow .st4{display:flex;gap:3px;margin-top:4px;flex-wrap:wrap}
@@ -2312,8 +2331,8 @@ const CORE_VERSION = '3.3.1';
       const loadCat = () => { if (CAT || location.hostname !== 'pipilineage.com') return; CAT = {}; const c0 = GM_getValue('iconCatT', 0); if (Date.now() - c0 < 24 * 3600e3) { CAT = GM_getValue('iconCat', {}) || {}; return; }
         fetch('/item-catalog.json').then(r => r.json()).then(j => { const m = {}; for (const k in j.icons || {}) m[k] = j.icons[k]; for (const k in j.aliases || {}) if (m[j.aliases[k]] && !m[k]) m[k] = m[j.aliases[k]]; CAT = m; GM_setValue('iconCat', m); GM_setValue('iconCatT', Date.now()); }).catch(() => {}); };
       loadCat();
-      const iconSrc = n => { n = String(n || '').replace(/^\+\d+\s*/, '').trim(); const I = GM_getValue('icons', {}) || {}; let u = I[n] || (CAT && CAT[n]); if (!u) return ''; return /^https?:/.test(u) ? u : ICON_BASE + u; };
-      const ico = (n, cls) => { const u = iconSrc(n); return u ? `<img class="v3-ico ${cls || ''}" src="${esc(u)}" loading="lazy" alt="" onerror="this.outerHTML='<span class=&quot;v3-ico&quot;>${esc(String(n || '?').slice(0, 1))}</span>'">` : `<span class="v3-ico ${cls || ''}">${esc(String(n || '?').replace(/^\+\d+\s*/, '').slice(0, 1))}</span>`; };
+      const iconSrc = n => { n = String(n || '').replace(/^\+\d+\s*/, '').trim(); const I = GM_getValue('icons', {}) || {}, bn = n.replace(/^(祝福的|受祝福的?|詛咒的)/, ''); let u = I[n] || (CAT && CAT[n]) || I[bn] || (CAT && CAT[bn]); if (!u) return ''; return /^https?:/.test(u) ? u : ICON_BASE + u; };
+      const ico = (n, cls) => { const u = iconSrc(n); if (/^(祝福|受祝福)/.test(String(n).replace(/^\+\d+\s*/, ''))) cls = (cls || '') + ' v3-bless'; else if (/^詛咒/.test(String(n).replace(/^\+\d+\s*/, ''))) cls = (cls || '') + ' v3-curse'; return u ? `<img class="v3-ico ${cls || ''}" src="${esc(u)}" loading="lazy" alt="" onerror="this.outerHTML='<span class=&quot;v3-ico&quot;>${esc(String(n || '?').slice(0, 1))}</span>'">` : `<span class="v3-ico ${cls || ''}">${esc(String(n || '?').replace(/^\+\d+\s*/, '').slice(0, 1))}</span>`; };
       // 手機中控拿不到官方清單：電腦中控把「看得到的物品」的圖示存成小表 icons（會同步到手機）
       const syncIcons = () => { if (!CAT || !Object.keys(CAT).length) return; const I = GM_getValue('icons', {}) || {}, want = new Set(); let add = 0;
         for (let i = 1; i <= SLOTS; i++) { const b = GM_getValue('bag' + i, null); if (b && b.items) Object.keys(b.items).forEach(n => want.add(n)); const w = GM_getValue('whInv' + i, null); if (w && w.items) Object.keys(w.items).forEach(n => want.add(n)); ((statsGet(i) || {}).ev || []).forEach(e => { if (e[1] === 'loot') want.add(String(e[2])); }); }
@@ -2386,7 +2405,7 @@ const CORE_VERSION = '3.3.1';
         if (!c.done && age < 5 * 60000) return `<div class="v3-pend" style="background:#2a2408;color:#fcee0a"><i></i>${c.got ? '遊戲執行中' : '已送出，等遊戲接收'}：${esc(CMDN(c))}${c.got ? '' : '（' + Math.round(age / 1000) + ' 秒）'}</div>`;
         if (c.done === 'ok' && age < 90000) return `<div class="v3-pend" style="background:#06281c;color:#05ffa1">✅ 完成：${esc(CMDN(c))}</div>`;
         if (c.done === 'fail' && age < 10 * 60000) return `<div class="v3-pend" style="background:#2a0812;color:#ff2a6d">⚠ 沒成功：${esc(CMDN(c))}（再按一次或看紀錄）</div>`; return ''; };
-      const paintOv = () => { if (!ov.isConnected) return; const now = Date.now();
+      let paintOv = () => { if (!ov.isConnected) return; const now = Date.now();
         ov.innerHTML = Array.from({ length: SLOTS }, (_, k) => { const i = k + 1, st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < 60000, ok = on && /✅/.test(st.state || ''), home = GM_getValue('home' + i, ''), ac = GM_getValue('ac' + i, null), need = ZONE_AC[st.zone], gh = ghOf(i), lv = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [];
           const stc = !on ? '#ff2a6d' : ok ? '#05ffa1' : '#fcee0a', stt = !on ? '視窗沒在回報' : String(st.state || '').replace(/^[✅⚠⏳\s]+/, '');
           return `<div class="v3-card" data-ov="${i}" style="--c:${COLV[k]}"><img class="pt" src="${IMG}${clsOf(i)}.webp" alt="">
@@ -2485,7 +2504,8 @@ const CORE_VERSION = '3.3.1';
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px"><input class="v3-in" data-iq placeholder="找物品名稱" value="${esc(itQ)}" style="flex:1;min-width:120px"><select class="v3-in" data-is>${[['val', '估值高→低'], ['many', '數量多→少'], ['name', '名稱']].map(([k, t]) => `<option value="${k}" ${k === itSort ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
           ${itCat === 'sug' ? '<div style="font-size:12px;color:#6f8aa6;margin:4px 0">身上有、還沒決定怎麼處理的東西（藥水、卷軸、箭、食物這類消耗品不列），估值高的排前面。</div>' : ''}
           ${names.slice(0, 200).map(n => { const s = stateOf(n, SL, PL, R), v = val(n), p = per[n] || [];
-            return `<div class="v3-irow">${ico(n)}<div style="min-width:0"><div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;cursor:pointer" data-iopen="${esc(n)}"><b style="color:#fff">${esc(n)}</b><span style="font-size:12px;color:#05ffa1">身上 ${fmt(A[n].bag)}</span>${A[n].wh ? `<span style="font-size:12px;color:#00f0ff">倉庫 ${fmt(A[n].wh)}</span>` : ''}${v ? `<span style="font-size:12px;color:#fcee0a">≈ ${fmt(v)} 天幣</span>` : ''}${s === 'sell' ? `<span class="v3-tag" style="color:${(GL[n] || []).length === SLOTS ? '#05ffa1' : '#fcee0a'}">遊戲裡已加 ${(GL[n] || []).length}/${SLOTS}</span>` : ''}<span style="font-size:11px;color:#6f8aa6">${itOpen === n ? '▾' : '▸'}</span></div>
+            const isB = /^(祝福|受祝福)/.test(n), baseN = n.replace(/^(祝福的|受祝福的?|詛咒的)/, '');
+            return `<div class="v3-irow">${ico(n)}<div style="min-width:0"><div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;cursor:pointer" data-iopen="${esc(n)}"><b style="color:${isB ? '#ffd76a' : '#fff'}">${esc(n)}</b>${isB ? '<span class="v3-tag" style="color:#ffd76a">✨ 祝福</span>' : ''}${isB && SL.includes(baseN) && s !== 'sell' ? `<span class="v3-tag" style="color:#ff2a6d">⚠ 販售清單有「${esc(baseN)}」，遊戲可能連祝福的一起賣</span>` : ''}<span style="font-size:12px;color:#05ffa1">身上 ${fmt(A[n].bag)}</span>${A[n].wh ? `<span style="font-size:12px;color:#00f0ff">倉庫 ${fmt(A[n].wh)}</span>` : ''}${v ? `<span style="font-size:12px;color:#fcee0a">≈ ${fmt(v)} 天幣</span>` : ''}${s === 'sell' ? `<span class="v3-tag" style="color:${(GL[n] || []).length === SLOTS ? '#05ffa1' : '#fcee0a'}">遊戲裡已加 ${(GL[n] || []).length}/${SLOTS}</span>` : ''}<span style="font-size:11px;color:#6f8aa6">${itOpen === n ? '▾' : '▸'}</span></div>
               ${itOpen === n ? `<div style="font-size:12px;color:#a9c4d8;margin-top:2px">${p.map(([i, k, q]) => `${esc(shortN3(i))}${k === 'wh' ? '（倉庫）' : ''} ×${fmt(q)}`).join('、') || '目前 5 隻身上和倉庫都沒有'}${mkt(n) ? `　交易所單價約 ${fmt(mkt(n) / 0.9)}（扣稅後 ${fmt(mkt(n))}）` : ''}${s === 'sell' ? `<br>遊戲的自動販賣清單：${Array.from({ length: SLOTS }, (_, k) => k + 1).map(i => `${esc(shortN3(i))} ${(GL[n] || []).includes(i) ? '✅ 已加' : '⏳ 還沒（身上要先有這樣東西，遊戲才讓它加進清單；撿到後最晚 15 分鐘內會自動加）'}`).join('<br>')}` : ''}</div>` : ''}
               <div class="st4">${ST4.map(([k, t, col]) => `<button class="pb ${s === k ? 'on' : ''} ${itSure === n && k === 'sell' ? 'dan' : ''}" style="color:${col}" data-ist="${k}" data-in="${esc(n)}">${itSure === n && k === 'sell' ? '確定賣？' : t}</button>`).join('')}</div></div></div>`; }).join('') || '<div style="color:#6f8aa6;padding:8px 0">這一類沒有東西</div>'}
           ${names.length > 200 ? `<div style="color:#6f8aa6">只列前 200 樣，用搜尋找其他的</div>` : ''}
@@ -2533,6 +2553,87 @@ const CORE_VERSION = '3.3.1';
       { const hb = document.createElement('button'); hb.className = 'pb sm'; hb.id = 'v3Help'; hb.textContent = '❓ 怎麼用'; hb.onclick = showGuide; hero.querySelector('#v3HdB').prepend(hb); }
       try { if (!localStorage.getItem('pipiGuide1')) _st(showGuide, 800); } catch (e) {}
       _si(() => { if (!document.hidden && box.isConnected) tick(); }, 3000);
+      // ════════ v3.4：效率排行・推薦地圖（要你同意才換）、稀有掉落通知、交易所行情、掉落查詢 ════════
+      { const rk = document.createElement('div'); rk.id = 'v3Rank'; rk.className = 'pc-sec'; rk.style.marginBottom = '12px'; pEarn.insertBefore(rk, lootBox.nextSibling);
+        let rkR = 3, rkT = 0, rkOpen = '';
+        const sendMap = (i, z) => { GM_setValue('home' + i, z); GM_setValue('cmd' + i, { t: Date.now(), map: z }); GM_setValue('hold' + i, 0); toast(`🚀 ${shortN3(i)} 傳送到 ${z}，並設為固定地圖`); };
+        const paintRank = force => { if (!rk.isConnected || (rk.offsetParent === null && !force) || (!force && Date.now() - rkT < 30000)) return; if (rk.querySelector('[data-sure]')) return; rkT = Date.now();
+          const since = Date.now() - rkR * 3600e3, R = [];
+          for (let i = 1; i <= SLOTS; i++) { const e = earnBy(i, since); let ms = 0, g = 0, x = 0; for (const z in e) { ms += e[z].ms; g += e[z].gold; x += e[z].exp; } const dth = ((statsGet(i) || {}).ev || []).filter(v => v[0] >= since && v[1] === 'death').reduce((a, v) => a + (+v[3] || 1), 0); const st = GM_getValue('st' + i, null) || {}; R.push({ i, h: ms / 3600e3, g: ms >= 900e3 ? g / (ms / 3600e3) : null, x: ms >= 900e3 ? x / (ms / 3600e3) : null, dth, zone: st.zone || '—', b: window.__bestFor ? window.__bestFor(i, 0.15) : bestFor(i, 0.15) }); }
+          const sorted = R.slice().sort((a, b) => (b.g == null ? -1e15 : b.g) - (a.g == null ? -1e15 : a.g)), MED = ['🥇', '🥈', '🥉', '4', '5'];
+          const P = mapPool();
+          rk.innerHTML = `<div class="v3-h"><img src="${IMG}i_earn.webp" alt="">🏆 掛機效率排行・推薦地圖</div>
+            <div class="v3-seg">${[[1, '1 小時'], [3, '3 小時'], [24, '24 小時']].map(([k, t]) => `<button class="pb sm ${k === rkR ? 'pri' : ''}" data-rr="${k}">${t}</button>`).join('')}</div>
+            ${sorted.map((o, k) => `<div style="display:grid;grid-template-columns:34px 1fr;gap:8px;padding:8px 0;border-bottom:1px solid #101a2e;align-items:center"><div style="font-size:${k < 3 ? 22 : 15}px;text-align:center;color:#6f8aa6">${MED[k]}</div><div style="min-width:0">
+              <div><b style="color:#fff">${esc(shortN3(o.i))}</b> <span style="font-size:12px;color:#a9c4d8">📍 ${esc(o.zone)}</span></div>
+              <div style="font-size:13px">${o.g == null ? '<span style="color:#6f8aa6">資料不夠（掛不到 15 分鐘）</span>' : `天幣 <b style="color:${o.g >= 0 ? '#05ffa1' : '#ff2a6d'}">${sg(o.g)}</b>／時　經驗 <b style="color:#00f0ff">${fmt(o.x)}</b>／時`}${o.dth ? `　<span style="color:#ff2a6d">死 ${o.dth} 次</span>` : ''}</div>
+              ${o.b && o.b.ok ? `<div style="margin-top:6px;padding:8px;border:1px solid #fcee0a;background:#1a1606;border-radius:6px"><div style="font-size:13px">💡 推薦換到 <b style="color:#fcee0a">${esc(o.b.top[0])}</b>：天幣／時約 <b>${fmt(o.b.cur.g)}</b> → <b style="color:#05ffa1">${fmt(o.b.top[1].g)}</b>（多 ${Math.round(o.b.gain * 100)}%）<br><span style="font-size:11.5px;color:#a9c4d8">依同職業最近 7 天實測推估（那張圖共 ${o.b.top[1].h.toFixed(1)} 小時資料），建議防禦 ${ZONE_AC[o.b.top[0]]}</span></div><div style="display:flex;gap:8px;margin-top:6px"><button class="pb pri" style="flex:1;min-height:42px" data-rgo="${o.i}" data-rz="${esc(o.b.top[0])}">✅ 同意，換過去</button><button class="pb" style="min-height:42px" data-rno="${o.i}" data-rz="${esc(o.b.top[0])}">先不要</button></div></div>` : ''}
+            </div></div>`).join('')}
+            <details style="margin-top:8px" ${rkOpen ? 'open' : ''} data-rmap><summary style="cursor:pointer;color:var(--ac);font-weight:700">🗺 各地圖實測收益（同職業、最近 7 天）</summary>
+              ${Object.keys(P).map(c => { const L = Object.entries(P[c]).filter(([z, o]) => o.ms >= 3600e3 && ZONE_AC[z] != null).sort((a, b) => b[1].g / b[1].ms - a[1].g / a[1].ms); return `<div style="margin-top:8px"><b>${esc(c)}</b>${L.length ? L.slice(0, 10).map(([z, o]) => `<div style="display:grid;grid-template-columns:54px 1fr;gap:8px;align-items:center;padding:4px 0"><img src="${IMG}m_${MFAM(z)}.webp" alt="" style="width:54px;height:36px;object-fit:cover;border-radius:4px"><div style="font-size:12.5px"><b style="color:#fff">${esc(z)}</b>　天幣 <b style="color:#05ffa1">${sg(o.g / (o.ms / 3600e3))}</b>／時　經驗 ${fmt(o.x / (o.ms / 3600e3))}／時<br><span style="color:#6f8aa6">${(o.ms / 3600e3).toFixed(1)} 小時資料・建議防禦 ${ZONE_AC[z]}・${Object.keys(o.who).map(j => esc(shortN3(+j))).join('、')}</span></div></div>`).join('') : '<div style="color:#6f8aa6;font-size:12.5px">還沒有超過 1 小時的資料</div>'}</div>`; }).join('')}
+            </details>
+            <div style="font-size:11.5px;color:#6f8aa6;margin-top:6px">推薦地圖只在你按「同意」後才會換；「先不要」會讓同一張推薦 24 小時內不再出現。</div>`;
+          rk.querySelectorAll('[data-rr]').forEach(b => b.onclick = () => { rkR = +b.dataset.rr; paintRank(true); });
+          rk.querySelectorAll('[data-rgo]').forEach(b => b.onclick = () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再按一次確定換'; _st(() => { delete b.dataset.sure; paintRank(true); }, 5000); return; } sendMap(+b.dataset.rgo, b.dataset.rz); rkT = 0; _st(() => paintRank(true), 300); });
+          rk.querySelectorAll('[data-rno]').forEach(b => b.onclick = () => { const N = GM_getValue('bestNo', {}) || {}; N[b.dataset.rno + '|' + b.dataset.rz] = Date.now(); GM_setValue('bestNo', N); toast('好，24 小時內不再推薦這張'); paintRank(true); });
+          const dm = rk.querySelector('[data-rmap]'); dm.ontoggle = () => { rkOpen = dm.open ? 1 : ''; }; };
+        // 「先不要」過的推薦 24 小時內不顯示
+        { const bf = bestFor; window.__bestFor = (i, g) => { const b = bf(i, g); if (b && b.ok) { const N = GM_getValue('bestNo', {}) || {}; if (Date.now() - (N[i + '|' + b.top[0]] || 0) < 864e5) b.ok = false; } return b; }; }
+        _si(() => { if (!document.hidden) paintRank(); }, 5000); _st(() => paintRank(true), 1500);
+        // 總覽卡片上也提示有推薦地圖
+        const ovP = paintOv; paintOv = () => { ovP(); try { for (let i = 1; i <= SLOTS; i++) { const card = ov.querySelector(`[data-ov="${i}"]`); if (!card || card.querySelector('.v3-rec')) continue; const b = window.__bestFor(i, 0.15); if (b && b.ok) { const d = document.createElement('div'); d.className = 'v3-rec v3-pend'; d.style.cssText = 'background:#1a1606;color:#fcee0a;grid-column:1/-1;cursor:pointer'; d.textContent = `💡 推薦換到 ${b.top[0]}（多賺約 ${Math.round(b.gain * 100)}%，到「收益」按同意）`; d.onclick = e => { e.stopPropagation(); showTab('earn'); _st(() => rk.scrollIntoView({ behavior: 'smooth' }), 200); }; card.appendChild(d); } } } catch (e) {} }; }
+
+      // ── 稀有掉落通知設定（收益頁） ──
+      { const rr = document.createElement('div'); rr.id = 'v3Rare'; rr.className = 'pc-sec'; rr.style.marginBottom = '12px'; pEarn.insertBefore(rr, box.querySelector('#v3Rank').nextSibling);
+        const paintRare = () => { if (rr.contains(document.activeElement)) return; const on = GM_getValue('rareOn', true), min = +GM_getValue('rareMin', 100000) || 100000, W = GM_getValue('rareWatch', []) || [], R = (GM_getValue('rareLog', []) || []).slice(-20).reverse();
+          rr.innerHTML = `<div class="v3-h">💎 稀有掉落通知</div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pb ${on ? 'pri' : ''}" data-ron>${on ? '✅ 開著' : '⬜ 關著'}</button><span>單次掉落價值超過</span><input class="v3-in" data-rmin type="number" step="10000" min="10000" value="${min}" style="width:120px"><span>天幣就推播</span></div>
+            <div style="margin-top:6px;font-size:13px">另外這些東西一掉就通知：${W.map(n => `<span class="v3-tag" style="color:#fcee0a">${esc(n)} <b data-rdel="${esc(n)}" style="cursor:pointer;color:#ff2a6d">✕</b></span>`).join(' ') || '<span style="color:#6f8aa6">（沒有）</span>'}</div>
+            <div style="display:flex;gap:6px;margin-top:6px"><input class="v3-in" data-radd placeholder="輸入物品名稱，例如 魔法寶石" style="flex:1"><button class="pb sm" data-raddb>加入</button></div>
+            <details style="margin-top:8px"><summary style="cursor:pointer;color:var(--ac)">最近的稀有掉落（${R.length}）</summary>${R.map(r => `<div style="display:flex;gap:8px;align-items:center;padding:3px 0;font-size:12.5px">${ico(r[2])}<div>${new Date(r[0]).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}　${esc(shortN3(r[1]))}　<b>${esc(r[2])}</b> ×${r[3]}${r[4] ? `　≈ ${fmt(r[4])}` : ''}</div></div>`).join('') || '<div style="color:#6f8aa6">還沒有</div>'}</details>
+            <div style="font-size:11.5px;color:#6f8aa6;margin-top:4px">價值用交易所行情推估（有人收購用收購價）。推播要手機有裝 ntfy 並訂閱（「更多」→ 設定 → 推播）。</div>`;
+          rr.querySelector('[data-ron]').onclick = () => { GM_setValue('rareOn', !on); paintRare(); };
+          rr.querySelector('[data-rmin]').onchange = e => { GM_setValue('rareMin', Math.max(10000, +e.target.value || 100000)); toast('💎 超過 ' + fmt(+e.target.value) + ' 天幣的掉落會推播'); e.target.blur(); paintRare(); };
+          rr.querySelectorAll('[data-rdel]').forEach(b => b.onclick = () => { GM_setValue('rareWatch', W.filter(n => n !== b.dataset.rdel)); paintRare(); });
+          rr.querySelector('[data-raddb]').onclick = () => { const v = rr.querySelector('[data-radd]').value.trim(); if (v && !W.includes(v)) GM_setValue('rareWatch', [...W, v]); rr.querySelector('[data-radd]').value = ''; rr.querySelector('[data-radd]').blur(); paintRare(); }; };
+        paintRare(); _si(() => { if (!document.hidden && rr.offsetParent) paintRare(); }, 15000); }
+
+      // ── 交易所行情（物品頁） ──
+      { const mk = document.createElement('div'); mk.id = 'v3Mkt'; mk.className = 'pc-sec'; mk.style.margin = '12px 0'; pItems.insertBefore(mk, itBox.nextSibling);
+        let mq = '', mc = 'have', ms = 'gain', mT = 0, mo = '';
+        const paintMkt = force => { if (!mk.isConnected || (mk.offsetParent === null && !force) || (!force && Date.now() - mT < 30000)) return; if (mk.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; mT = Date.now();
+          const M = GM_getValue('market', null), H = GM_getValue('mktHist', {}) || {}; if (!M) { mk.innerHTML = '<div class="v3-h">📈 交易所行情</div><div style="color:#6f8aa6">還沒有行情資料（每 6 小時會自動看一次交易所）</div>'; return; }
+          const have = {}; for (let i = 1; i <= SLOTS; i++) { const b = GM_getValue('bag' + i, null); if (b && b.items) for (const n in b.items) if (!(b.eq || {})[n]) have[n] = (have[n] || 0) + (+b.items[n] || 0); const w = GM_getValue('whInv' + i, null); if (w && w.items) for (const n in w.items) have[n] = (have[n] || 0) + (+w.items[n] || 0); }
+          let N = [...new Set([...Object.keys(M.sell || {}), ...Object.keys(M.buy || {})])];
+          const cnt = { have: N.filter(n => have[n]).length, buy: N.filter(n => M.buy[n]).length, all: N.length };
+          if (mc === 'have') N = N.filter(n => have[n]); else if (mc === 'buy') N = N.filter(n => M.buy[n]); if (mq) N = N.filter(n => n.includes(mq));
+          const unit = n => M.buy[n] ? M.buy[n][0] * 0.9 : M.sell[n] && (+M.sell[n][1] || 0) >= 10 ? M.sell[n][0] * 0.9 : 0, gain = n => unit(n) * (have[n] || 0);
+          const trend = n => { const a = H[n]; if (!a || a.length < 2) return ''; const p0 = a[0][1] || a[0][2], p1 = a[a.length - 1][1] || a[a.length - 1][2]; if (!p0 || !p1) return ''; const d = (p1 - p0) / p0; return Math.abs(d) < 0.05 ? '<span style="color:#6f8aa6">→ 持平</span>' : d > 0 ? `<span style="color:#05ffa1">▲ ${Math.round(d * 100)}%</span>` : `<span style="color:#ff2a6d">▼ ${Math.round(-d * 100)}%</span>`; };
+          const SO = { gain: (a, b) => gain(b) - gain(a) || unit(b) - unit(a), price: (a, b) => unit(b) - unit(a), name: (a, b) => a.localeCompare(b, 'zh-Hant') }; N.sort(SO[ms]);
+          mk.innerHTML = `<div class="v3-h">📈 交易所行情 <span style="font-size:12px;color:#6f8aa6;font-weight:400">${new Date(M.t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 看的</span></div>
+            <div class="v3-seg">${[['have', '我有的'], ['buy', '有人收購'], ['all', '全部']].map(([k, t]) => `<button class="pb sm ${k === mc ? 'pri' : ''}" data-mc="${k}">${t} ${cnt[k]}</button>`).join('')}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px"><input class="v3-in" data-mq placeholder="找物品" value="${esc(mq)}" style="flex:1;min-width:120px"><select class="v3-in" data-ms>${[['gain', '我能賣的總值'], ['price', '單價高→低'], ['name', '名稱']].map(([k, t]) => `<option value="${k}" ${k === ms ? 'selected' : ''}>${t}</option>`).join('')}</select><button class="pb sm" data-mscan>🔄 現在重看</button></div>
+            ${N.slice(0, 120).map(n => { const sl = M.sell[n], bu = M.buy[n]; return `<div class="v3-irow">${ico(n)}<div style="min-width:0;cursor:pointer" data-mo="${esc(n)}"><div><b style="color:#fff">${esc(n)}</b> ${trend(n)}${have[n] ? `　<span style="font-size:12px;color:#05ffa1">我有 ${fmt(have[n])}${unit(n) ? ' ≈ ' + fmt(gain(n)) : ''}</span>` : ''}</div>
+              <div style="font-size:12.5px;color:#a9c4d8">${sl ? `最低賣價 <b style="color:#fff">${fmt(sl[0])}</b>（${fmt(sl[1])} 件在賣）` : '沒人在賣'}　${bu ? `收購 <b style="color:#fcee0a">${fmt(bu[0])}</b>（收 ${fmt(bu[1])} 件）` : '沒人收購'}</div>
+              ${mo === n ? `<div style="font-size:12px;color:#a9c4d8;margin-top:4px">最近價格：${(H[n] || []).map(r => `${r[0]} ${r[1] ? fmt(r[1]) : '—'}${r[2] ? '／收' + fmt(r[2]) : ''}`).join('　') || '只有今天的資料'}<br>交易所賣出要扣 10% 稅，「≈」已經扣掉。</div>` : ''}</div></div>`; }).join('') || '<div style="color:#6f8aa6;padding:8px 0">這一類沒有東西</div>'}`;
+          mk.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => { mc = b.dataset.mc; paintMkt(true); });
+          const q = mk.querySelector('[data-mq]'); q.oninput = () => { mq = q.value.trim(); clearTimeout(q._t); q._t = _st(() => { const p = q.selectionStart; paintMkt(true); const n = mk.querySelector('[data-mq]'); n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} }, 350); };
+          mk.querySelector('[data-ms]').onchange = e => { ms = e.target.value; paintMkt(true); };
+          mk.querySelector('[data-mscan]').onclick = () => { GM_setValue('mktq', Date.now()); toast('📈 下一個有空的角色會去看交易所（約 1～2 分鐘）'); };
+          mk.querySelectorAll('[data-mo]').forEach(d => d.onclick = () => { mo = mo === d.dataset.mo ? '' : d.dataset.mo; paintMkt(true); }); };
+        _si(() => { if (!document.hidden) paintMkt(); }, 5000); _st(() => paintMkt(true), 1500); }
+
+      // ── 掉落查詢（怪物／物品／地圖／製作，原本的查詢頁直接搬進來） ──
+      { const DB = 'https://raw.githubusercontent.com/xsos32-design/pipi-script/main/db/';
+        const openDb = async () => { let o = document.getElementById('v3Db'); if (o) { o.style.display = 'flex'; return; }
+          o = document.createElement('div'); o.id = 'v3Db'; o.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:#04050a;display:flex;flex-direction:column';
+          o.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) 8px max(10px,env(safe-area-inset-left,0px));border-bottom:1px solid #1b3554;background:#070b16"><b style="flex:1;color:#fcee0a;font-size:16px;font-family:${FF}">🔍 掉落查詢</b><button class="pb" data-dbx style="min-height:44px;font-size:15px;background:#0b1424;color:#00f0ff;border:1px solid #00f0ff;border-radius:8px;padding:0 14px;font-family:${FF}">✕ 關閉</button></div><iframe style="flex:1;border:0;width:100%;background:#04050a" title="掉落查詢"></iframe>`;
+          document.documentElement.appendChild(o); o.querySelector('[data-dbx]').onclick = () => { o.style.display = 'none'; document.documentElement.style.overflow = ''; };
+          const fr = o.querySelector('iframe'); fr.srcdoc = `<body style="background:#04050a;color:#00f0ff;font-family:sans-serif;padding:20px">讀取中…</body>`;
+          try { let h = await fetch(DB + 'index.html?t=' + Math.floor(Date.now() / 3600e3)).then(r => r.text()); h = h.replace(/fetch\("drops\.json"\)/g, `fetch("${DB}drops.json")`).replace(/fetch\("crafts\.json"\)/g, `fetch("${DB}crafts.json")`); fr.srcdoc = h; } catch (e) { fr.srcdoc = '<body style="background:#04050a;color:#ff2a6d;padding:20px">讀不到查詢資料，請稍後再試</body>'; }
+          document.documentElement.style.overflow = 'hidden'; };
+        const mkBtn = (where, before) => { const b = document.createElement('button'); b.className = 'pb'; b.style.cssText = 'width:100%;min-height:52px;font-size:15px;margin:0 0 10px;display:flex;align-items:center;justify-content:center;gap:8px'; b.innerHTML = `<img src="${IMG}i_items.webp" alt="" style="width:28px;height:28px;border-radius:6px">🔍 掉落查詢（怪物／物品／地圖／製作）`; b.onclick = openDb; where.insertBefore(b, before); };
+        mkBtn(pMore, moH.nextSibling); mkBtn(pItems, itH.nextSibling); }
       window.__pipiState = () => ({ tab: (tabs.querySelector('.pc-tab.on') || {}).dataset ? tabs.querySelector('.pc-tab.on').dataset.tab : 'chars', y: window.scrollY || box.scrollTop || 0, sh: shI, sub: shSub, by: shBd.scrollTop });
       let RST = null; try { RST = JSON.parse(sessionStorage.getItem('pipiRestore') || 'null'); sessionStorage.removeItem('pipiRestore'); } catch (e) {}
       showTab(RST && RST.tab ? RST.tab : /^(chars|wh|craft|earn|log)$/.test(t0) ? t0 : 'chars'); tick();
@@ -2754,7 +2855,7 @@ const CORE_VERSION = '3.3.1';
     const dkOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), d = new Date(), today = dkOf(d), yd = dkOf(new Date(now - 864e5));
     const sumDay = k => { let net = 0, dth = 0; const ups = []; for (let i = 1; i <= SLOTS; i++) { const r = (GM_getValue('day' + i, {}) || {})[k]; if (!r) continue; net += (r.g1 || 0) - (r.g0 || 0) + (r.man != null ? r.man : manualOf(i, ...dayRange(k))); dth += r.d || 0; if (r.lv1 > r.lv0) ups.push(`${DEFAULTS[i - 1][1].replace(/^大嶼山/, '')} ${r.lv0}→${r.lv1}`); } return { net, dth, ups }; };
     if (d.getHours() >= 8 && GM_getValue('morningSent', '') !== today) { GM_setValue('morningSent', today); const y = sumDay(yd);
-      notify(`🧾 昨天（${+yd.slice(5, 7)}/${+yd.slice(8)}）淨賺 ${y.net >= 0 ? '+' : ''}${y.net.toLocaleString()} 天幣`, `${y.ups.length ? '升級：' + y.ups.join('、') + '。' : '沒有角色升級。'}${y.dth ? '死亡 ' + y.dth + ' 次。' : '沒有死亡。'}詳細看中控「收益」的每日結算。`, 3); }
+      notify(`🧾 昨天（${+yd.slice(5, 7)}/${+yd.slice(8)}）淨賺 ${y.net >= 0 ? '+' : ''}${y.net.toLocaleString()} 天幣`, `${y.ups.length ? '升級：' + y.ups.join('、') + '。' : '沒有角色升級。'}${y.dth ? '死亡 ' + y.dth + ' 次。' : '沒有死亡。'}${(() => { const t1 = new Date(new Date().setHours(0, 0, 0, 0)).getTime(), R = (GM_getValue('rareLog', []) || []).filter(r => r[0] >= t1 - 864e5 && r[0] < t1); return R.length ? '稀有掉落：' + R.slice(-5).map(r => DEFAULTS[r[1] - 1][1].replace(/^大嶼山/, '') + ' ' + r[2] + '×' + r[3]).join('、') + '。' : ''; })()}${(() => { let bi = 0, bg = -1e15; for (let i = 1; i <= SLOTS; i++) { const r = (GM_getValue('day' + i, {}) || {})[yd]; if (!r) continue; const g = (r.g1 || 0) - (r.g0 || 0); if (g > bg) { bg = g; bi = i; } } return bi ? '最會賺：' + DEFAULTS[bi - 1][1].replace(/^大嶼山/, '') + '（' + (bg >= 0 ? '+' : '') + bg.toLocaleString() + '）。' : ''; })()}詳細看中控「收益」。`, 3); }
     if (d.getHours() >= 8) {
       const span = (from, to) => { let net = 0, dth = 0, mins = 0; const ups = {}, zs = {}; for (let t = from; t < to; t += 864e5) { const kk = dkOf(new Date(t)); for (let i = 1; i <= SLOTS; i++) { const r = (GM_getValue('day' + i, {}) || {})[kk]; if (!r) continue; net += (r.g1 || 0) - (r.g0 || 0) + (r.man != null ? r.man : manualOf(i, ...dayRange(kk))); dth += r.d || 0; mins += r.m || 0; const nm = DEFAULTS[i - 1][1].replace(/^大嶼山/, ''); if (!ups[nm]) ups[nm] = [r.lv0, r.lv1]; else ups[nm][1] = r.lv1; } }
         for (let i = 1; i <= SLOTS; i++) { const e = earnBy(i, from); for (const z in e) { const o = zs[z] || (zs[z] = { ms: 0, g: 0 }); o.ms += e[z].ms; o.g += e[z].gold; } }
@@ -2824,6 +2925,7 @@ const CORE_VERSION = '3.3.1';
       const sell = {}, buy = {}; for (const n in S) sell[n] = [Math.min(S[n][0], S[n][3]), S[n][1]]; for (const n in B) buy[n] = [Math.max(B[n][0], B[n][3]), B[n][1]];
       if (!Object.keys(sell).length && !Object.keys(buy).length) throw new Error('沒讀到任何商品');
       GM_setValue('market', { t: Date.now(), by: acc.c, sell, buy, ns: Object.keys(sell).length, nb: Object.keys(buy).length });
+      try { const H = GM_getValue('mktHist', {}) || {}, d = new Date(), dk = (d.getMonth() + 1) + '/' + d.getDate(); new Set([...Object.keys(sell), ...Object.keys(buy)]).forEach(n => { const a = H[n] || (H[n] = []), row = [dk, sell[n] ? sell[n][0] : 0, buy[n] ? buy[n][0] : 0]; if (a.length && a[a.length - 1][0] === dk) a[a.length - 1] = row; else a.push(row); if (a.length > 14) a.splice(0, a.length - 14); }); GM_setValue('mktHist', H); } catch (e) {}
       log(`🏪 交易所行情更新：出售 ${Object.keys(sell).length} 種、收購 ${Object.keys(buy).length} 種`);
       const x = [...d.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '×'); if (x) x.click(); else closePopups();
     } catch (e) { log('⚠ 交易所行情沒讀到：' + e.message); closePopups(); }
@@ -2927,7 +3029,7 @@ const CORE_VERSION = '3.3.1';
     const a = tab('全部'); if (a) { a.click(); for (let k = 0; k < 20; k++) { await wait(300); if (document.querySelectorAll('button.bag-tile').length >= all0) break; } await wait(300); }
     const M = GM_getValue('itemCat', {}) || {}; let add = 0; document.querySelectorAll('button.bag-tile').forEach(t => { const c = C[t.dataset.inventoryId], n = t.dataset.itemKey; if (c && n && M[n] !== c) { M[n] = c; add++; } }); if (add) GM_setValue('itemCat', M);   // 5 隻共用：物品名稱→分類
     return C; }
-  const bagList = C => [...document.querySelectorAll('button.bag-tile')].map(t => [t.dataset.inventoryId || '', t.dataset.itemKey || '', t.title || t.dataset.itemKey || '', num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1, /ON/.test(cfgTxt(t)) ? 1 : 0, (C || {})[t.dataset.inventoryId] || (GM_getValue('itemCat', {}) || {})[t.dataset.itemKey] || '其他']).filter(x => x[1] && x[1] !== '天幣');
+  const bagList = C => [...document.querySelectorAll('button.bag-tile')].map(t => [t.dataset.inventoryId || '', t.dataset.itemKey || '', (toneOf(t) === 'b' && !/祝福/.test(t.title || t.dataset.itemKey || '') ? (t.title || t.dataset.itemKey || '').replace(/^(\+\d+\s*)?/, '$1祝福的') : t.title || t.dataset.itemKey || ''), num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1, /ON/.test(cfgTxt(t)) ? 1 : 0, (C || {})[t.dataset.inventoryId] || (GM_getValue('itemCat', {}) || {})[t.dataset.itemKey] || '其他']).filter(x => x[1] && x[1] !== '天幣');
   // ════════ 背包物品操作（中控）：看詳細、穿／脫、使用 ════════
   let itemBusy = false;
   _si(async () => {
@@ -2954,7 +3056,7 @@ const CORE_VERSION = '3.3.1';
         }
       }
       GM_setValue('tips' + slot, T); GM_setValue('itemRes' + slot, R.slice(0, 20)); try { await bagLoadAll(); } catch (e) {}
-      const items = {}, eq = {}; document.querySelectorAll('button.bag-tile').forEach(t => { const n = t.dataset.itemKey || t.title; if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1; items[n] = (items[n] || 0) + c; if (/ON/.test(cfgTxt(t))) eq[n] = 1; });
+      const items = {}, eq = {}; document.querySelectorAll('button.bag-tile').forEach(t => { const n = tileName(t); if (!n) return; const c = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1; items[n] = (items[n] || 0) + c; if (/ON/.test(cfgTxt(t))) eq[n] = 1; });
       const C0 = {}; ((GM_getValue('bag' + slot, null) || {}).L || []).forEach(x => { if (x[5]) C0[x[0]] = x[5]; }); const L = bagList(C0);
       if (L.length) GM_setValue('bag' + slot, { t: Date.now(), items, eq, L, weight: hudWeight() });
       closePopups();

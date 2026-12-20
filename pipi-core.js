@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.2.1';
+const CORE_VERSION = '3.3.0';
 (function () {
   'use strict';
 
@@ -888,7 +888,7 @@ const CORE_VERSION = '3.2.1';
     const c = GM_getValue('cmd' + slot, null);
     if (c && c.done === 'ok' && c.map && !GM_getValue('home' + slot, '') && !c.homed) { GM_setValue('home' + slot, c.map); GM_setValue('cmd' + slot, { ...c, homed: 1 }); }   // 中控傳送過的地圖＝固定地圖
     if (!c || cmdBusy || c.done || Date.now() - c.t > 30 * 60000 || !document.querySelector('button.mobile-ats')) return;
-    cmdBusy = true;
+    cmdBusy = true; GM_setValue('cmd' + slot, { ...c, got: Date.now() });   // 告訴中控：遊戲收到了
     const wait = ms => new Promise(r => setTimeout(r, ms));
     try {
       if (c.type === 'wh') { GM_setValue('cmd' + slot, { ...c, done: 'ok' }); cmdBusy = false; goWarehouse('中控指令'); return; }
@@ -910,7 +910,7 @@ const CORE_VERSION = '3.2.1';
       await wait(4000);
       log('🎮 已傳送到「' + c.map + '」，重整後開始掛機'); sessionStorage.setItem('pipiRetry', '0'); location.reload();
     } catch (e) { log('💥 控制台指令錯誤：' + e.message); GM_setValue('cmd' + slot, { ...c, done: 'fail' }); cmdBusy = false; }
-  }, 3000);
+  }, 1000);
   // 排程：到了設定的時間（10 分鐘內）就自動下「傳送到那張地圖」的指令，每天一次
   setInterval(() => {
     const d = new Date(), nowM = d.getHours() * 60 + d.getMinutes(), day = d.toDateString();
@@ -1368,7 +1368,7 @@ const CORE_VERSION = '3.2.1';
         (r.cmds || []).forEach(c => { if (!RELAY_DENY.test(c.k)) { GM_setValue(c.k, c.v); sent[c.k] = JSON.stringify(c.v); } });
       } catch (e) { for (const k in set) delete sent[k]; }
       busy = false;
-    }, 4000);
+    }, 2000);
   }
 
   // 面板
@@ -2208,6 +2208,26 @@ const CORE_VERSION = '3.2.1';
         .v3-q button{min-height:44px;font-size:14px;display:flex;align-items:center;justify-content:center;gap:4px}
         .v3-q button img{width:22px;height:22px;border-radius:4px}
         .v3-card .more{font-size:12px;color:#00f0ff;margin-top:6px}
+        #pipiCon button,#pcSheet button,#pcBag button,.ru-wrap button,#pipiCon select,#pipiCon input{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+        #pipiCon button:active,#pcSheet button:active,#pcBag button:active,.v3-card:active{transform:scale(.95);filter:brightness(1.35)}
+        #pipiCon button,#pcSheet button,#pcBag button{transition:transform .08s,filter .08s}
+        @keyframes v3tap{0%{box-shadow:0 0 0 0 rgba(0,240,255,.9)}100%{box-shadow:0 0 0 14px rgba(0,240,255,0)}}
+        .v3-tapd{animation:v3tap .45s ease-out}
+        .v3-pend{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:700;margin-top:4px}
+        @keyframes v3spin{to{transform:rotate(360deg)}}
+        .v3-pend i{display:inline-block;width:10px;height:10px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:v3spin .8s linear infinite}
+        #v3Guide{position:fixed;inset:0;z-index:2147483647;background:rgba(2,3,8,.88);display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px))}
+        #v3Guide .gc{background:#070b16;border:1px solid #00f0ff;max-width:420px;width:100%;padding:18px;border-radius:10px;color:#d9f7ff}
+        #v3Guide .gc img{width:72px;height:72px;border-radius:12px;display:block;margin:0 auto 10px}
+        #v3Guide h3{margin:0 0 8px;color:#fcee0a;font-size:19px;text-align:center}
+        #v3Guide p{font-size:15px;line-height:1.7;margin:0 0 6px}
+        #v3Guide .dots{display:flex;gap:6px;justify-content:center;margin:12px 0}
+        #v3Guide .dots b{width:8px;height:8px;border-radius:50%;background:#1b3554}
+        #v3Guide .dots b.on{background:#00f0ff}
+        #v3Guide .gb{display:flex;gap:8px}
+        #v3Guide .gb button{flex:1;min-height:48px;font-size:16px;font-weight:700;border-radius:8px;background:#0b1424;color:#00f0ff;border:1px solid #00f0ff;cursor:pointer;touch-action:manipulation}
+        #v3Guide .gb button.pri{background:#fcee0a;color:#05060a;border-color:#fcee0a}
+        #v3Help{min-height:30px!important;padding:0 10px!important}
         #v3Ov{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:8px;margin-bottom:10px}
         #v3Ov .v3-card{margin:0}
         @media (min-width:900px){#pcSheet .sh-bd>*{max-width:860px;margin-left:auto;margin-right:auto}}
@@ -2350,6 +2370,11 @@ const CORE_VERSION = '3.2.1';
       const ov = document.createElement('div'); ov.id = 'v3Ov'; keepHTML(ov);
       { const dash = box.querySelector('#pcDash'); if (dash && dash.parentElement === pHome) pHome.insertBefore(ov, dash.nextSibling); else pHome.insertBefore(ov, pHome.firstChild); }
       const COLV = ['#00f0ff', '#ff2a6d', '#fcee0a', '#05ffa1', '#b967ff'];
+      const CMDN = c => c.type === 'wh' ? '回村存倉庫' : c.type === 'town' ? '回村停住' : c.type === 'reload' ? '重新整理' : c.map ? '傳送到 ' + c.map : '指令';
+      const pendOf = i => { const c = GM_getValue('cmd' + i, null); if (!c || !c.t) return ''; const age = Date.now() - c.t;
+        if (!c.done && age < 5 * 60000) return `<div class="v3-pend" style="background:#2a2408;color:#fcee0a"><i></i>${c.got ? '遊戲執行中' : '已送出，等遊戲接收'}：${esc(CMDN(c))}${c.got ? '' : '（' + Math.round(age / 1000) + ' 秒）'}</div>`;
+        if (c.done === 'ok' && age < 90000) return `<div class="v3-pend" style="background:#06281c;color:#05ffa1">✅ 完成：${esc(CMDN(c))}</div>`;
+        if (c.done === 'fail' && age < 10 * 60000) return `<div class="v3-pend" style="background:#2a0812;color:#ff2a6d">⚠ 沒成功：${esc(CMDN(c))}（再按一次或看紀錄）</div>`; return ''; };
       const paintOv = () => { if (!ov.isConnected) return; const now = Date.now();
         ov.innerHTML = Array.from({ length: SLOTS }, (_, k) => { const i = k + 1, st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < 60000, ok = on && /✅/.test(st.state || ''), home = GM_getValue('home' + i, ''), ac = GM_getValue('ac' + i, null), need = ZONE_AC[st.zone], gh = ghOf(i), lv = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [];
           const stc = !on ? '#ff2a6d' : ok ? '#05ffa1' : '#fcee0a', stt = !on ? '視窗沒在回報' : String(st.state || '').replace(/^[✅⚠⏳\s]+/, '');
@@ -2358,7 +2383,7 @@ const CORE_VERSION = '3.2.1';
               <div class="ln"><span>${lv[1] ? 'Lv.' + lv[1] : ''} ${esc(lv[2] || '')}</span><span style="color:#fcee0a">${esc(st.gold || '')} 天幣</span>${gh != null ? `<span style="color:${gh >= 0 ? '#05ffa1' : '#ff2a6d'}">${sg(gh)}/時</span>` : ''}${ac != null && need != null && ac > need ? `<span class="v3-tag" style="color:#ff2a6d">防禦 ${ac}／需 ${need}</span>` : ''}</div>
               <div class="mp"><img src="${IMG}m_${MFAM(st.zone)}.webp" alt=""><div style="min-width:0;flex:1"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 ${esc(st.zone || '—')}</div><div style="font-size:11px;color:${home ? '#fcee0a' : '#6f8aa6'}">${home ? '📌 固定：' + esc(home) : '沒有固定地圖'}</div></div></div>
               <div style="display:flex;gap:6px;align-items:center;margin-top:4px"><div class="v3-bar"><b style="width:${pct(st.hp)}%;background:#ff2a6d"></b></div><div class="v3-bar"><b style="width:${pct(st.mp)}%;background:#00a8ff"></b></div></div>
-              <div class="v3-st" style="color:${stc}">● ${esc(stt)}</div></div>
+              <div class="v3-st" style="color:${stc}">● ${esc(stt)}</div>${pendOf(i)}</div>
               <div class="v3-q" style="grid-column:1/-1"><button class="pb" data-qk="map" data-qi="${i}"><img src="${IMG}i_tp.webp" alt="">換地圖</button><button class="pb" data-qk="bag" data-qi="${i}"><img src="${IMG}i_bag.webp" alt="">背包</button><button class="pb" data-qk="scr" data-qi="${i}"><img src="${IMG}i_screen.webp" alt="">遊戲畫面</button></div>
               <div class="more" style="grid-column:1/-1;text-align:center">點卡片其他地方：看全部狀態與操作 ›</div></div>`; }).join('');
         ov.querySelectorAll('[data-ov]').forEach(d => d.onclick = e => { const q = e.target.closest('[data-qk]'); if (q) { e.stopPropagation(); const i = +q.dataset.qi, k = q.dataset.qk; if (k === 'map') { shSub = 'map'; openSheet(i); } else { const c = sel[i], b = c && c.querySelector(k === 'bag' ? '[data-bag]' : '[data-rui]'); if (b) b.click(); } return; } shSub = 'st'; openSheet(+d.dataset.ov); }); };
@@ -2383,7 +2408,7 @@ const CORE_VERSION = '3.2.1';
         if (s === 'map') { const d = c.querySelector('details.pc-sch'); if (d) d.open = true; paintMapList(true); }
         if (s === 'st') { const d = c.querySelector('details.pc-feed'); if (d) d.open = true; } };
       sheet.querySelectorAll('.sh-tabs button').forEach(b => b.onclick = () => setSub(b.dataset.sub));
-      const paintSheetHd = () => { if (!shI) return; const st = GM_getValue('st' + shI, null) || {}; sheet.querySelector('[data-pt]').src = IMG + clsOf(shI) + '.webp'; sheet.querySelector('[data-nm]').textContent = `${shortN3(shI)}（${accN(shI)}）`; sheet.querySelector('[data-sb]').textContent = `${st.lv || ''}　📍 ${st.zone || '—'}　${st.gold || ''} 天幣`; };
+      const paintSheetHd = () => { if (!shI) return; const st = GM_getValue('st' + shI, null) || {}; sheet.querySelector('[data-pt]').src = IMG + clsOf(shI) + '.webp'; sheet.querySelector('[data-nm]').textContent = `${shortN3(shI)}（${accN(shI)}）`; sheet.querySelector('[data-sb]').innerHTML = `${esc(st.lv || '')}　📍 ${esc(st.zone || '—')}　${esc(st.gold || '')} 天幣${pendOf(shI)}`; };
       const opsHTML = () => [['wh', '存倉庫', 'i_wh'], ['town', '回村停住', 'i_town'], ['rl', '重新整理', 'i_reload'], ['bag', '背包', 'i_bag'], ['rui', '遊戲畫面', 'i_screen'], ['map', '換地圖', 'i_tp']].map(([k, t, ic]) => `<button class="pb" data-op="${k}"><img src="${IMG}${ic}.webp" alt="">${t}</button>`).join('');
       shOps.innerHTML = opsHTML();
       shOps.onclick = e => { const b = e.target.closest('[data-op]'); if (!b) return; const c = sel[shI], k = b.dataset.op; if (k === 'map') return setSub('map'); const q = { wh: '[data-wh]', town: '[data-town]', rl: '[data-rl]', bag: '[data-bag]', rui: '[data-rui]' }[k]; const t = c && c.querySelector(q); if (t) t.click(); };
@@ -2480,6 +2505,22 @@ const CORE_VERSION = '3.2.1';
       new MutationObserver(() => { const m = document.getElementById('pcBag'); if (!m) return; m.querySelectorAll('[data-items] [data-tip]:not([data-v3i])').forEach(b => { b.dataset.v3i = 1; const row = b.parentElement, sp = row && row.querySelector('span'); if (sp && !sp.querySelector('.v3-ico')) { const L = ((GM_getValue('bag' + (m.dataset.slot || 0), null) || {}).L || []); const x = L.find(y => (y[0] || y[1]) === b.dataset.tip); if (x) sp.insertAdjacentHTML('afterbegin', ico(x[2] || x[1]).replace('class="v3-ico', 'style="width:28px;height:28px;display:inline-flex;vertical-align:middle;margin-right:6px" class="v3-ico')); } }); }).observe(document.documentElement, { childList: true, subtree: true });
 
       const tick = () => { paintHero(); paintOv(); if (shI) { paintSheetHd(); paintMapList(); } paintItems(); paintLoot(); };
+      const tapFx = e => { const b = e.target.closest && e.target.closest('button,.v3-card,.v3-lt'); if (!b) return; b.classList.remove('v3-tapd'); void b.offsetWidth; b.classList.add('v3-tapd'); _st(() => { try { paintOv(); if (shI) { paintSheetHd(); paintMapList(true); } } catch (x) {} }, 120); _st(() => { try { paintOv(); if (shI) paintSheetHd(); } catch (x) {} }, 1200); };
+      document.addEventListener('pointerdown', tapFx, true);
+      _si(() => { if (document.hidden || !box.isConnected) return; for (let i = 1; i <= SLOTS; i++) { const c = GM_getValue('cmd' + i, null); if (c && c.t && Date.now() - c.t < 90000) { paintOv(); if (shI) paintSheetHd(); break; } } }, 1000);   // 有指令在跑時每秒更新進度
+      // ── 快速上手導覽（第一次打開自動出現，頁首「❓ 怎麼用」可以再看） ──
+      const GUIDE = [['i_home', '總覽', '打開就看到 5 隻角色：誰在掛機、在哪、每小時賺多少。<br>卡片下面三顆大按鈕最常用：<b>換地圖、背包、遊戲畫面</b>。<br>點卡片其他地方＝看這隻的全部狀態和操作。'],
+        ['i_tp', '換地圖・固定地圖', '在角色卡按「換地圖」，每張地圖都有圖片。<br><b>🚀 去這裡＋固定</b>＝馬上傳送，以後被送回村也會自己回來。<br><b>📌 只設固定</b>＝不傳送，只記住。<br>💡 建議＝防禦打得動的；📌 自選＝全部地圖。'],
+        ['i_items', '物品', '每樣東西選一個處理方式，5 隻一起套用：<br><b>自動賣掉／存進倉庫／留在身上／保護不動</b>。<br>「💡 建議處理」列出身上有、還沒決定的東西。賣掉要按兩次確認。'],
+        ['i_earn', '收益・打到什麼', '「收益」頁最上面是 <b>🎁 打到什麼</b>，用遊戲圖示列出今天打到的東西和價值。<br>下面是每天、每小時賺多少。'],
+        ['i_more', '按了之後', '按下按鈕，角色卡上會馬上出現進度：<br><span style="color:#fcee0a">⏳ 已送出</span> → <span style="color:#fcee0a">遊戲執行中</span> → <span style="color:#05ffa1">✅ 完成</span>。<br>其他設定（怪物過多瞬移、職業標準、推播）在「更多」。']];
+      const showGuide = () => { let k = 0; const g = document.createElement('div'); g.id = 'v3Guide';
+        const draw = () => { const [ic, t, d] = GUIDE[k]; g.innerHTML = `<div class="gc"><img src="${IMG}${ic}.webp" alt=""><h3>${t}</h3><p>${d}</p><div class="dots">${GUIDE.map((_, x) => `<b class="${x === k ? 'on' : ''}"></b>`).join('')}</div><div class="gb">${k ? '<button class="pb" data-gp>上一步</button>' : '<button class="pb" data-gx>略過</button>'}<button class="pb pri" data-gn>${k === GUIDE.length - 1 ? '開始使用' : '下一步'}</button></div></div>`;
+          g.querySelector('[data-gn]').onclick = () => { if (k === GUIDE.length - 1) { g.remove(); try { localStorage.setItem('pipiGuide1', '1'); } catch (e) {} } else { k++; draw(); } };
+          const gp = g.querySelector('[data-gp]'); if (gp) gp.onclick = () => { k--; draw(); }; const gx = g.querySelector('[data-gx]'); if (gx) gx.onclick = () => { g.remove(); try { localStorage.setItem('pipiGuide1', '1'); } catch (e) {} }; };
+        draw(); document.documentElement.appendChild(g); };
+      { const hb = document.createElement('button'); hb.className = 'pb sm'; hb.id = 'v3Help'; hb.textContent = '❓ 怎麼用'; hb.onclick = showGuide; hero.querySelector('#v3HdB').prepend(hb); }
+      try { if (!localStorage.getItem('pipiGuide1')) _st(showGuide, 800); } catch (e) {}
       _si(() => { if (!document.hidden && box.isConnected) tick(); }, 3000);
       showTab(/^(chars|wh|craft|earn|log)$/.test(t0) ? t0 : 'chars'); tick();
     }

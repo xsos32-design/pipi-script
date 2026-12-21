@@ -129,7 +129,7 @@ function monView(i){const m=MON[i];return `<div class="det"><h2>👹 ${mname(m)}
  ${goldBtn()}<div class="sec"><h3>掉落物品（機率高→低）</h3><table>${dropRows(m)}</table></div></div>`;}
 function itemView(n){const rows=(ITEMS[n]||[]).slice().sort((a,b)=>(+MON[a[0]].level||0)-(+MON[b[0]].level||0)||(b[1].chance||0)-(a[1].chance||0));
  const bz=bestZones(n).slice(0,5);
- return `<div class="det"><h2>🎁 ${esc(n)}</h2><div class="sub">${rows.length} 種怪物會掉（怪物等級小→大）</div><div class="fil">${cmpBtn('item',n)}</div>
+ return `<div class="det"><h2>🎁 ${esc(n)}</h2>${(()=>{const f=eqParse(n);return f?`<div class="gh">🛡 裝備能力</div><div class="cmpw"><table class="cmp">${Object.entries(f).map(([k,v])=>`<tr><td>${esc(k)}</td><td style="text-align:left;white-space:normal">${esc(v)}</td></tr>`).join('')}</table></div>`:'';})()}<div class="sub">${rows.length} 種怪物會掉（怪物等級小→大）</div><div class="fil">${cmpBtn('item',n)}</div>
  ${bz.length?`<div class="sec best"><h3>最佳打寶地點</h3><table>${bz.map((b,k)=>`<tr><td>${k+1}. ${L('zone',b.z,esc(b.z),'z')}<div class="tags">${b.mons.map(([i,d])=>L('mon',i,esc(MON[i].name)+' Lv.'+MON[i].level+' '+rate(d),'m')).join('')}</div></td><td class="r">${+(b.max*100).toFixed(4)}%</td></tr>`).join('')}</table></div>`:''}
  <div class="sec"><h3>哪些怪會掉・在哪裡</h3><table>${rows.map(([i,d])=>{const m=MON[i];return `<tr><td>${L('mon',i,mname(m),'m')}<span class="lv">Lv.${m.level??'?'}</span><div class="tags">${(m.regions||[]).map(z=>L('zone',z,esc(z),'z')).join('')}</div></td><td class="qn">${qty(d)}</td><td class="r">${rate(d)}</td></tr>`;}).join('')}</table></div>${craftFor(n)}</div>`;}
 const OPEN=z=>!/尚未開放/.test(z);
@@ -211,9 +211,11 @@ function craftFor(n){const mk=CR.filter(r=>r.name===n),use=CR.filter(r=>r.mats.s
 // ════ ⚖ 比較 ════
 const ZAC={"隱藏之谷": -13, "妖精森林（狩獵區）": -9, "說話的成長之島": -14, "說話之島－北島": -16, "說話之島（狩獵區）": -21, "風木": -26, "古魯丁": -28, "正義神殿": -28, "邪惡神殿": -28, "肯特": -28, "食屍地": -28, "伊娃王國": -29, "污染的祝福之地": -30, "妖魔森林": -32, "海音（狩獵區）": -32, "銀騎士地區": -32, "鏡子森林": -32, "龍之谷": -33, "艾爾摩激戰地": -35, "國境要塞": -35, "歐瑞": -35, "風木沙漠": -36, "被遺棄者之地": -39, "奇岩（狩獵區）": -40, "帕塔拉希村莊": -40, "夢幻之島": -42, "亞丁原野": -43, "火龍窟": -47, "黃昏山脈": -48, "遺忘之島": -49, "風龍窟": -50, "眠龍洞穴1樓": -10, "眠龍洞穴2樓": -15, "眠龍洞穴3樓": -21, "沙漠地監1樓": -14, "沙漠地監2樓": -22, "沙漠地監3樓": -22, "沙漠地監4樓": -30, "古魯丁地監1樓": -16, "古魯丁地監2樓": -22, "古魯丁地監3樓": -22, "古魯丁地監4樓": -23, "古魯丁地監5樓": -23, "古魯丁地監6樓": -30, "古魯丁地監7樓": -30, "奇岩地監1樓": -16, "奇岩地監2樓": -17, "奇岩地監3樓": -21, "奇岩地監4樓": -27, "說話之島地監1樓": -21, "說話之島地監2樓": -16, "螞蟻洞窟地監1樓": -20, "螞蟻洞窟地監2樓": -20, "海音地監1樓": -22, "海音地監2樓": -22, "海音地監3樓": -22, "龍之谷地監1樓": -29, "龍之谷地監2樓": -30, "龍之谷地監3樓": -35, "龍之谷地監4樓": -37, "龍之谷地監5樓": -41, "龍之谷地監6樓": -41, "水晶洞穴1樓": -35, "水晶洞穴2樓": -35, "水晶洞穴3樓": -32, "象牙塔4樓": -35};
 const PX=(()=>{try{return window.PIPI||null}catch(e){return null}})();   // 從掛機中控打開時才有：實測收益、交易所行情、角色現況
+const EQ=(()=>{const o={};if(PX&&PX.eq)for(const k in PX.eq){const n=k.replace(/^[^：]{1,6}：/,'').replace(/^\+\d+\s*/,'').trim(),v=PX.eq[k];if(!o[n]||v.t>o[n].t)o[n]=v;}return o;})();
+const eqParse=n=>{const v=EQ[n];if(!v)return null;const L=String(v.raw||'').split('\n').slice(1).map(x=>x.trim()).filter(Boolean),f={},ex=[];L.forEach(x=>{const m=x.match(/^([^：:]{1,10})[：:]\s*(.+)$/);if(m&&/件效果/.test(m[1]))f['套裝效果']=(f['套裝效果']?f['套裝效果']+'；':'')+m[1]+' '+m[2];else if(m)f[m[1]]=m[2];else ex.push(x);});if(ex.length)f['額外能力']=ex.join('、');return f;};
 const priceOf=n=>{const M=PX&&PX.mkt;if(!M)return 0;const b=M.buy&&M.buy[n],sl=M.sell&&M.sell[n];return b?b[0]*0.9:sl&&(+sl[1]||0)>=10?sl[0]*0.9:0;};
 let CM=(()=>{try{return JSON.parse(localStorage.getItem('pipiCmp')||'null')||{}}catch(e){return {}}})();
-CM.mode=CM.mode||'zone';CM.zone=(CM.zone||[]).filter(z=>ZONES[z]);CM.item=(CM.item||[]).filter(n=>ITEMS[n]||CR.some(r=>r.name===n));CM.sort=CM.sort||'max';CM.cat=CM.cat||'全部';CM.only=CM.only||'all';
+CM.mode=CM.mode||'zone';CM.zone=(CM.zone||[]).filter(z=>ZONES[z]);CM.item=(CM.item||[]).filter(n=>ITEMS[n]||CR.some(r=>r.name===n)||EQ[n]);CM.sort=CM.sort||'max';CM.cat=CM.cat||'全部';CM.only=CM.only||'all';
 const saveCM=()=>{try{localStorage.setItem('pipiCmp',JSON.stringify(CM));}catch(e){}};
 const MAXC=4,pct=c=>c>0?(+(c*100).toFixed(4))+'%':'—';
 const cmpAdd=(m,v)=>{const a=CM[m];if(a.includes(v))return;if(a.length>=MAXC)a.shift();a.push(v);CM.mode=m;saveCM();};
@@ -233,7 +235,7 @@ function itemStats(n){const rows=ITEMS[n]||[],bz=bestZones(n),mk=CR.filter(r=>r.
   qty:best?qty(best[1]).replace('×','')||'1':'—',mk,use,bag,per:{},rows};}
 function pickBox(m){const s=q.value.trim(),sel=CM[m];
  let src=m==='zone'?Object.keys(ZONES).filter(OPEN).sort((a,b)=>zoneLv(a)-zoneLv(b)||a.localeCompare(b,'zh-Hant')).map(z=>[z,'Lv.'+zoneLv(z)])
-  :[...new Set([...Object.keys(ITEMS).filter(n=>!isMoney(n)),...CR.map(r=>r.name)])].sort().map(n=>[n,(ITEMS[n]?ITEMS[n].length+' 種怪掉':'只能製作')]);
+  :[...new Set([...Object.keys(ITEMS).filter(n=>!isMoney(n)),...CR.map(r=>r.name),...Object.keys(EQ)])].sort().map(n=>[n,(EQ[n]?'🛡 ':'')+(ITEMS[n]?ITEMS[n].length+' 種怪掉':CR.some(r=>r.name===n)?'只能製作':'角色穿著')]);
  src=src.filter(([v])=>!sel.includes(v)&&(!s||v.includes(s)));
  return `<div class="pick">${sel.map(v=>`<span>${esc(v)}<button data-crm="${esc(v)}" aria-label="移除 ${esc(v)}">✕</button></span>`).join('')||'<span style="border-color:var(--edge);color:var(--faint)">還沒選，從下面點選（最多 ${MAXC} 個）</span>'}${sel.length?'<button class="chip" id="cClr" style="width:auto;min-height:34px">全部清掉</button>':''}</div>
  <div class="cnt">${s?'搜尋「'+esc(s)+'」：':'在最上面的搜尋框打字可以找，'}點一下加入比較（${src.length} 個可選${sel.length>=MAXC?'，已滿 '+MAXC+' 個，再加會換掉最早的':''}）</div>
@@ -264,12 +266,18 @@ function cmpZone(){const Z=CM.zone.map(zoneStats);if(Z.length<2)return '<p class
  return h;}
 function cmpItem(){const I=CM.item.map(itemStats);if(I.length<2)return '<p class="cnt">再選 '+(2-I.length)+' 樣物品就會出現比較表</p>';
  const hd=`<tr><th>項目</th>${I.map(o=>`<th>${L('item',o.n,esc(sn(o.n,8)))}</th>`).join('')}</tr>`;
+ const EP=I.map(o=>eqParse(o.n)),EK=[...new Set(EP.filter(Boolean).flatMap(f=>Object.keys(f)))].sort((a,b)=>{const O=['防禦','傷害','小傷害','大傷害','攻擊','命中','額外能力','重量','強化','可使用職業','等級限制','材質','套裝','套裝效果'];return (O.indexOf(a)+99)%99-(O.indexOf(b)+99)%99;});
+ const numOf=v=>{if(v==null)return null;const m=String(v).match(/-?\d+/g);return m?m.map(Number).reduce((a,b)=>a+b,0):null;};
+ const eqTab=EK.length?`<div class="gh">🛡 裝備能力（遊戲裡實際讀到的）</div><div class="cmpw"><table class="cmp">${hd}${EK.map(k=>{const vals=EP.map(f=>f?f[k]??null:null),nums=vals.map(numOf),hi=/防禦|傷害|攻擊|命中/.test(k)?true:/重量|等級限制/.test(k)?false:null,ok=nums.filter(v=>v!=null),b=hi!=null&&ok.length>1?(hi?Math.max(...ok):Math.min(...ok)):null;
+   return `<tr><td>${esc(k)}</td>${vals.map((v,j)=>`<td style="white-space:normal;max-width:140px" class="${b!=null&&nums[j]===b&&ok.filter(x=>x===b).length<ok.length?'win':''}">${v==null?(EP[j]?'—':'<span style="color:#6f8aa6">還沒讀到</span>'):esc(v)}</td>`).join('')}</tr>`;}).join('')}</table></div><div class="cnt">「防禦：2+4」是本身 2、強化加 4。「還沒讀到」是你的角色沒穿過這件，穿過以後中控會自動讀進來。</div>`
+  :`<div class="cnt" style="margin:8px 0">🛡 裝備能力：${PX?'這幾件你的角色都還沒穿過，穿上以後中控會自動讀它的防禦、傷害、重量等數值。':'從掛機中控的「🔍 掉落查詢」打開才看得到（數值是從遊戲裡你穿過的裝備讀出來的）。'}</div>`;
  let h=`<div class="gh">📊 物品資料</div><div class="cmpw"><table class="cmp">${hd}
  ${winRow('分類',I.map(o=>o.cat))}${winRow('最高掉落機率',I.map(o=>o.max||null),true,v=>pct(v))}${winRow('掉最多的怪',I.map(o=>o.bestM?`${L('mon',o.bestM._i,esc(sn(o.bestM.name,6)),'m')} Lv.${o.bestM.level}`:'—'))}
  ${winRow('一次掉幾個',I.map(o=>o.qty))}${winRow('最佳打寶地圖',I.map(o=>o.bz?L('zone',o.bz.z,esc(sn(o.bz.z,7)),'z'):'—'))}${winRow('會掉的怪物數',I.map(o=>o.mons),true)}${winRow('出現的地圖數',I.map(o=>o.zones),true)}
  ${winRow('最低怪物等級',I.map(o=>o.minLv),false)}${winRow('可以製作',I.map(o=>o.mk.length?esc(sn(o.mk[0].npc,6))+(o.mk.length>1?' 等 '+o.mk.length+' 處':''):'不行'))}
  ${winRow('製作費（金幣）',I.map(o=>o.mk.length&&o.mk[0].gold?o.mk[0].gold:o.mk.length?0:null),false,v=>v==null?'—':fmt(v))}${winRow('製作材料',I.map(o=>o.mk.length?o.mk[0].mats.length+' 種':'—'))}
- ${winRow('能拿去做的東西',I.map(o=>o.use.length),true)}${winRow('寶石研究袋開得到',I.map(o=>o.bag.length?o.bag.map(r=>esc(r.drops.find(d=>d[0]===o.n)[1])).join('／'):'—'))}</table></div><div class="cnt">綠色＝這一項最好（機率、數量越高越好；等級、製作費越低越好）</div>`;
+ ${winRow('能拿去做的東西',I.map(o=>o.use.length),true)}${winRow('寶石研究袋開得到',I.map(o=>o.bag.length?o.bag.map(r=>esc(r.drops.find(d=>d[0]===o.n)[1])).join('／'):'—'))}${PX&&PX.mkt?winRow('交易所估價',I.map(o=>Math.round(priceOf(o.n))||null),true,v=>v==null?'—':fmt(v)+' 天幣'):''}</table></div><div class="cnt">綠色＝這一項最好（機率、數量越高越好；等級、製作費越低越好）</div>`;
+ h=eqTab+h;
  const zs={};I.forEach((o,k)=>o.rows.forEach(([i,d])=>(MON[i].regions||[]).filter(OPEN).forEach(z=>{const a=zs[z]||(zs[z]=Array(I.length).fill(0));a[k]=Math.max(a[k],d.chance||0);})));
  const rows=Object.entries(zs).sort((a,b)=>b[1].filter(c=>c>0).length-a[1].filter(c=>c>0).length||Math.max(...b[1])-Math.max(...a[1]));
  if(rows.length)h+=`<div class="gh">🗺 哪張地圖一起打得到</div><div class="cnt">${rows.length} 張地圖，同時掉最多樣的排前面（每格是那張地圖最高機率）</div><div class="cmpw" style="max-height:60vh;overflow:auto"><table class="cmp">${hd.replace('項目','地圖')}${rows.slice(0,200).map(([z,a])=>{const mx=Math.max(...a);return `<tr><td>${L('zone',z,esc(z),'z')}<span class="lv">Lv.${zoneLv(z)}・${a.filter(c=>c>0).length}/${a.length}</span></td>${a.map(c=>`<td class="${c===0?'no':c===mx&&a.filter(x=>x>0).length>1?'win':''}">${c?pct(c):'—'}</td>`).join('')}</tr>`;}).join('')}</table></div>`;

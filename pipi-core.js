@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.12';
+const CORE_VERSION = '3.5.13';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1332,9 +1332,9 @@ const CORE_VERSION = '3.5.12';
           const body = sh.querySelector('.mobile-sheet-body') || sh; return { t: Date.now(), raw: (body.innerText || body.textContent || '').replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').slice(0, 6000),
             html: [...body.querySelectorAll('*')].slice(0, 60).map(e => e.tagName + '.' + String(e.className || '').slice(0, 30)).join(' ') }; };
         const eq = await grab('裝備資訊'); if (eq) GM_setValue('eqRaw' + slot, eq);
-        if (eq) { // 一格一格點開看裝備的詳細資料（只看不改），存成「物品名稱 → 能力」給中控比較裝備
+        if (eq) try { // 一格一格點開看裝備的詳細資料（只看不改），存成「物品名稱 → 能力」給中控比較裝備
           const body = sh.querySelector('.mobile-sheet-body') || sh, info = GM_getValue('eqInfo', {}) || {}, worn = [], dbg = [];
-          const slots = [...body.querySelectorAll('button')].filter(b => b.querySelector('img') && !/開啟/.test(b.textContent || ''));
+          const slots = [...body.querySelectorAll('button.mobile-paperdoll-slot.equipped')];
           dbg.push('slots ' + slots.length + ' ' + slots.slice(0, 3).map(b => b.outerHTML.slice(0, 200)).join(' || '));
           for (const b of slots.slice(0, 16)) {
             const before = new Set([...document.querySelectorAll('div,section,dialog,aside')].filter(visible));
@@ -1348,11 +1348,11 @@ const CORE_VERSION = '3.5.12';
               if (cl) { cl.click(); await cfgWait(400); } else { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await cfgWait(400); } }
           }
           if (worn.length) { GM_setValue('eqInfo', info); GM_setValue('eqWorn' + slot, { t: Date.now(), items: worn }); }
-          GM_setValue('eqDbg' + slot, dbg); await grab('裝備資訊'); }
+          GM_setValue('eqDbg' + slot, dbg); await grab('裝備資訊'); } catch (e) { GM_setValue('eqDbg' + slot, ['err ' + e.message + ' ' + String(e.stack || '').slice(0, 300)]); }
         const mb = await grab('怪物圖鑑'); if (mb) GM_setValue('mobRaw' + slot, mb);
         await grab('能力資訊'); } } catch (e) {}
     try { closePopups(); } catch (e) {}
-    if (o) o.v = 5; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 5 });
+    if (o) o.v = 6; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 6 });
   }, 30000);
   // ════════ 怪物過多自動瞬移：5 組統一（中控設定「怪物超過幾隻」，預設 6），每組自己對齊 ════════
   let tpAt = 0;

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.11';
+const CORE_VERSION = '3.5.12';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1332,10 +1332,27 @@ const CORE_VERSION = '3.5.11';
           const body = sh.querySelector('.mobile-sheet-body') || sh; return { t: Date.now(), raw: (body.innerText || body.textContent || '').replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').slice(0, 6000),
             html: [...body.querySelectorAll('*')].slice(0, 60).map(e => e.tagName + '.' + String(e.className || '').slice(0, 30)).join(' ') }; };
         const eq = await grab('裝備資訊'); if (eq) GM_setValue('eqRaw' + slot, eq);
+        if (eq) { // 一格一格點開看裝備的詳細資料（只看不改），存成「物品名稱 → 能力」給中控比較裝備
+          const body = sh.querySelector('.mobile-sheet-body') || sh, info = GM_getValue('eqInfo', {}) || {}, worn = [], dbg = [];
+          const slots = [...body.querySelectorAll('button')].filter(b => b.querySelector('img') && !/開啟/.test(b.textContent || ''));
+          dbg.push('slots ' + slots.length + ' ' + slots.slice(0, 3).map(b => b.outerHTML.slice(0, 200)).join(' || '));
+          for (const b of slots.slice(0, 16)) {
+            const before = new Set([...document.querySelectorAll('div,section,dialog,aside')].filter(visible));
+            const im = b.querySelector('img'), nm0 = (b.getAttribute('aria-label') || b.title || (im && (im.alt || im.title)) || '').trim();
+            b.click(); await cfgWait(900);
+            const pop = [...document.querySelectorAll('div,section,dialog,aside')].filter(e => visible(e) && !before.has(e) && !e.closest('#pipiCon,#pipiStats')).map(e => [e, (e.innerText || '').trim()]).filter(([e, t]) => t.length > 8 && t.length < 2500).sort((a, b2) => b2[1].length - a[1].length)[0];
+            if (pop) { const t = pop[1].replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n'), nm = (nm0 || t.split('\n')[0]).replace(/^\+\d+\s*/, '').trim().slice(0, 40);
+              if (nm) { info[nm] = { t: Date.now(), raw: t.slice(0, 1200), who: +slot }; worn.push(nm); }
+              if (dbg.length < 4) dbg.push('pop ' + pop[0].tagName + '.' + String(pop[0].className || '').slice(0, 40) + ' ' + t.slice(0, 300));
+              const cl = [...pop[0].querySelectorAll('button')].find(x => /^(關閉|×|✕|返回|確定)$/.test(cfgTxt(x)) || /關閉/.test(x.getAttribute('aria-label') || ''));
+              if (cl) { cl.click(); await cfgWait(400); } else { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await cfgWait(400); } }
+          }
+          if (worn.length) { GM_setValue('eqInfo', info); GM_setValue('eqWorn' + slot, { t: Date.now(), items: worn }); }
+          GM_setValue('eqDbg' + slot, dbg); await grab('裝備資訊'); }
         const mb = await grab('怪物圖鑑'); if (mb) GM_setValue('mobRaw' + slot, mb);
         await grab('能力資訊'); } } catch (e) {}
     try { closePopups(); } catch (e) {}
-    if (o) o.v = 4; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 4 });
+    if (o) o.v = 5; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 5 });
   }, 30000);
   // ════════ 怪物過多自動瞬移：5 組統一（中控設定「怪物超過幾隻」，預設 6），每組自己對齊 ════════
   let tpAt = 0;
@@ -1464,7 +1481,7 @@ const CORE_VERSION = '3.5.11';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['abil', 'abilDbg', 'eqRaw', 'mobRaw', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['eqInfo', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -2766,7 +2783,10 @@ const CORE_VERSION = '3.5.11';
           o.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) 8px max(10px,env(safe-area-inset-left,0px));border-bottom:1px solid #1b3554;background:#070b16"><b style="flex:1;color:#fcee0a;font-size:16px;font-family:${FF}">🔍 掉落查詢</b><button class="pb" data-dbx style="min-height:44px;font-size:15px;background:#0b1424;color:#00f0ff;border:1px solid #00f0ff;border-radius:8px;padding:0 14px;font-family:${FF}">✕ 關閉</button></div><iframe style="flex:1;border:0;width:100%;background:#04050a" title="掉落查詢"></iframe>`;
           document.documentElement.appendChild(o); o.querySelector('[data-dbx]').onclick = () => { o.style.display = 'none'; document.documentElement.style.overflow = ''; };
           const fr = o.querySelector('iframe'); fr.srcdoc = `<body style="background:#04050a;color:#00f0ff;font-family:sans-serif;padding:20px">讀取中…</body>`;
-          try { let h = await fetch(DB + 'index.html?t=' + Math.floor(Date.now() / 3600e3)).then(r => r.text()); h = h.replace(/fetch\("drops\.json"\)/g, `fetch("${DB}drops.json")`).replace(/fetch\("crafts\.json"\)/g, `fetch("${DB}crafts.json")`); fr.srcdoc = h; } catch (e) { fr.srcdoc = '<body style="background:#04050a;color:#ff2a6d;padding:20px">讀不到查詢資料，請稍後再試</body>'; }
+          try { let h = await fetch(DB + 'index.html?t=' + Math.floor(Date.now() / 3600e3)).then(r => r.text()); h = h.replace(/fetch\("drops\.json"\)/g, `fetch("${DB}drops.json")`).replace(/fetch\("crafts\.json"\)/g, `fetch("${DB}crafts.json")`);
+            try { const M = GM_getValue('market', null), px = { pool: mapPool(), mkt: M ? { buy: M.buy || {}, sell: M.sell || {} } : null, eq: GM_getValue('eqInfo', null), chars: Array.from({ length: SLOTS }, (_, k) => { const st = GM_getValue('st' + (k + 1), null) || {}; return { n: shortN3(k + 1), z: st.zone || '' }; }) };
+              h = h.replace('<script>', '<script>window.PIPI=' + JSON.stringify(px).replace(/</g, '\\u003c') + ';</script><script>'); } catch (e) {}   // 實測收益、交易所行情給查詢頁的比較用
+            fr.srcdoc = h; } catch (e) { fr.srcdoc = '<body style="background:#04050a;color:#ff2a6d;padding:20px">讀不到查詢資料，請稍後再試</body>'; }
           document.documentElement.style.overflow = 'hidden'; };
         const mkBtn = (where, before) => { const b = document.createElement('button'); b.className = 'pb'; b.style.cssText = 'width:100%;min-height:52px;font-size:15px;margin:0 0 10px;display:flex;align-items:center;justify-content:center;gap:8px'; b.innerHTML = `<img src="${IMG}i_items.webp" alt="" style="width:28px;height:28px;border-radius:6px">🔍 掉落查詢（怪物／物品／地圖／製作）`; b.onclick = openDb; where.insertBefore(b, before); };
         mkBtn(pMore, moH.nextSibling); mkBtn(pItems, itH.nextSibling); }

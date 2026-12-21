@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.13';
+const CORE_VERSION = '3.5.14';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1333,26 +1333,26 @@ const CORE_VERSION = '3.5.13';
             html: [...body.querySelectorAll('*')].slice(0, 60).map(e => e.tagName + '.' + String(e.className || '').slice(0, 30)).join(' ') }; };
         const eq = await grab('裝備資訊'); if (eq) GM_setValue('eqRaw' + slot, eq);
         if (eq) try { // 一格一格點開看裝備的詳細資料（只看不改），存成「物品名稱 → 能力」給中控比較裝備
-          const body = sh.querySelector('.mobile-sheet-body') || sh, info = GM_getValue('eqInfo', {}) || {}, worn = [], dbg = [];
+          const body = sh.querySelector('.mobile-sheet-body') || sh, info = GM_getValue('eqInfo' + slot, {}) || {}, worn = [], dbg = [];
           const slots = [...body.querySelectorAll('button.mobile-paperdoll-slot.equipped')];
           dbg.push('slots ' + slots.length + ' ' + slots.slice(0, 3).map(b => b.outerHTML.slice(0, 200)).join(' || '));
           for (const b of slots.slice(0, 16)) {
             const before = new Set([...document.querySelectorAll('div,section,dialog,aside')].filter(visible));
-            const im = b.querySelector('img'), nm0 = (b.getAttribute('aria-label') || b.title || (im && (im.alt || im.title)) || '').trim();
+            const nm0 = String(b.title || (b.getAttribute('aria-label') || '').replace(/^[^：]*：/, '') || '').replace(/^\+\d+\s*/, '').trim(), sl0 = b.dataset.equipmentSlot || '';
             b.click(); await cfgWait(900);
             const pop = [...document.querySelectorAll('div,section,dialog,aside')].filter(e => visible(e) && !before.has(e) && !e.closest('#pipiCon,#pipiStats')).map(e => [e, (e.innerText || '').trim()]).filter(([e, t]) => t.length > 8 && t.length < 2500).sort((a, b2) => b2[1].length - a[1].length)[0];
             if (pop) { const t = pop[1].replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n'), nm = (nm0 || t.split('\n')[0]).replace(/^\+\d+\s*/, '').trim().slice(0, 40);
-              if (nm) { info[nm] = { t: Date.now(), raw: t.slice(0, 1200), who: +slot }; worn.push(nm); }
+              if (nm) { info[nm] = { t: Date.now(), raw: t.slice(0, 1200), who: +slot, sl: sl0 }; worn.push(nm); }
               if (dbg.length < 4) dbg.push('pop ' + pop[0].tagName + '.' + String(pop[0].className || '').slice(0, 40) + ' ' + t.slice(0, 300));
               const cl = [...pop[0].querySelectorAll('button')].find(x => /^(關閉|×|✕|返回|確定)$/.test(cfgTxt(x)) || /關閉/.test(x.getAttribute('aria-label') || ''));
-              if (cl) { cl.click(); await cfgWait(400); } else { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await cfgWait(400); } }
+              if (cl) { cl.click(); await cfgWait(400); } else { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await cfgWait(300); if (pop[0].isConnected && visible(pop[0])) { b.click(); await cfgWait(400); } } }
           }
-          if (worn.length) { GM_setValue('eqInfo', info); GM_setValue('eqWorn' + slot, { t: Date.now(), items: worn }); }
+          if (worn.length) { GM_setValue('eqInfo' + slot, info); GM_setValue('eqWorn' + slot, { t: Date.now(), items: worn }); }
           GM_setValue('eqDbg' + slot, dbg); await grab('裝備資訊'); } catch (e) { GM_setValue('eqDbg' + slot, ['err ' + e.message + ' ' + String(e.stack || '').slice(0, 300)]); }
         const mb = await grab('怪物圖鑑'); if (mb) GM_setValue('mobRaw' + slot, mb);
         await grab('能力資訊'); } } catch (e) {}
     try { closePopups(); } catch (e) {}
-    if (o) o.v = 6; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 6 });
+    if (o) o.v = 7; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 7 });
   }, 30000);
   // ════════ 怪物過多自動瞬移：5 組統一（中控設定「怪物超過幾隻」，預設 6），每組自己對齊 ════════
   let tpAt = 0;
@@ -1481,7 +1481,7 @@ const CORE_VERSION = '3.5.13';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['eqInfo', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -2784,7 +2784,7 @@ const CORE_VERSION = '3.5.13';
           document.documentElement.appendChild(o); o.querySelector('[data-dbx]').onclick = () => { o.style.display = 'none'; document.documentElement.style.overflow = ''; };
           const fr = o.querySelector('iframe'); fr.srcdoc = `<body style="background:#04050a;color:#00f0ff;font-family:sans-serif;padding:20px">讀取中…</body>`;
           try { let h = await fetch(DB + 'index.html?t=' + Math.floor(Date.now() / 3600e3)).then(r => r.text()); h = h.replace(/fetch\("drops\.json"\)/g, `fetch("${DB}drops.json")`).replace(/fetch\("crafts\.json"\)/g, `fetch("${DB}crafts.json")`);
-            try { const M = GM_getValue('market', null), px = { pool: mapPool(), mkt: M ? { buy: M.buy || {}, sell: M.sell || {} } : null, eq: GM_getValue('eqInfo', null), chars: Array.from({ length: SLOTS }, (_, k) => { const st = GM_getValue('st' + (k + 1), null) || {}; return { n: shortN3(k + 1), z: st.zone || '' }; }) };
+            try { const M = GM_getValue('market', null), px = { pool: mapPool(), mkt: M ? { buy: M.buy || {}, sell: M.sell || {} } : null, eq: Object.assign({}, GM_getValue('eqInfo', {}) || {}, ...Array.from({ length: SLOTS }, (_, k) => GM_getValue('eqInfo' + (k + 1), {}) || {})), worn: Array.from({ length: SLOTS }, (_, k) => ({ n: shortN3(k + 1), items: ((GM_getValue('eqWorn' + (k + 1), null) || {}).items) || [] })), chars: Array.from({ length: SLOTS }, (_, k) => { const st = GM_getValue('st' + (k + 1), null) || {}; return { n: shortN3(k + 1), z: st.zone || '' }; }) };
               h = h.replace('<script>', '<script>window.PIPI=' + JSON.stringify(px).replace(/</g, '\\u003c') + ';</script><script>'); } catch (e) {}   // 實測收益、交易所行情給查詢頁的比較用
             fr.srcdoc = h; } catch (e) { fr.srcdoc = '<body style="background:#04050a;color:#ff2a6d;padding:20px">讀不到查詢資料，請稍後再試</body>'; }
           document.documentElement.style.overflow = 'hidden'; };

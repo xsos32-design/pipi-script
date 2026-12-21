@@ -209,14 +209,22 @@ function craftView(i){const r=CR[i];if(!r)return '';
 function craftFor(n){const mk=CR.filter(r=>r.name===n),use=CR.filter(r=>r.mats.some(m=>m[0]===n));if(!mk.length&&!use.length&&!CR.some(r=>r.drops&&r.drops.some(d=>d[0]===n)))return '';
  return (mk.length?`<div class="sec best"><h3>🛠 怎麼做出來</h3><div class="list" style="padding:6px">${mk.map(cardOf).join('')}</div></div>`:'')+(use.length?`<div class="sec"><h3>🛠 可以拿去做（${use.length}）</h3><div class="list" style="padding:6px">${use.map(cardOf).join('')}</div></div>`:'')+(()=>{const bg=CR.filter(r=>r.drops&&r.drops.some(d=>d[0]===n));return bg.length?`<div class="sec"><h3>💎 寶石研究袋可以開出（${bg.length}）</h3><div class="list" style="padding:6px">${bg.map(r=>cardOf(r).replace('</button>','<small>機率 '+esc(r.drops.find(d=>d[0]===n)[1])+'</small></button>')).join('')}</div></div>`:'';})();}
 // ════ ⚖ 比較 ════
+const ZAC={"隱藏之谷": -13, "妖精森林（狩獵區）": -9, "說話的成長之島": -14, "說話之島－北島": -16, "說話之島（狩獵區）": -21, "風木": -26, "古魯丁": -28, "正義神殿": -28, "邪惡神殿": -28, "肯特": -28, "食屍地": -28, "伊娃王國": -29, "污染的祝福之地": -30, "妖魔森林": -32, "海音（狩獵區）": -32, "銀騎士地區": -32, "鏡子森林": -32, "龍之谷": -33, "艾爾摩激戰地": -35, "國境要塞": -35, "歐瑞": -35, "風木沙漠": -36, "被遺棄者之地": -39, "奇岩（狩獵區）": -40, "帕塔拉希村莊": -40, "夢幻之島": -42, "亞丁原野": -43, "火龍窟": -47, "黃昏山脈": -48, "遺忘之島": -49, "風龍窟": -50, "眠龍洞穴1樓": -10, "眠龍洞穴2樓": -15, "眠龍洞穴3樓": -21, "沙漠地監1樓": -14, "沙漠地監2樓": -22, "沙漠地監3樓": -22, "沙漠地監4樓": -30, "古魯丁地監1樓": -16, "古魯丁地監2樓": -22, "古魯丁地監3樓": -22, "古魯丁地監4樓": -23, "古魯丁地監5樓": -23, "古魯丁地監6樓": -30, "古魯丁地監7樓": -30, "奇岩地監1樓": -16, "奇岩地監2樓": -17, "奇岩地監3樓": -21, "奇岩地監4樓": -27, "說話之島地監1樓": -21, "說話之島地監2樓": -16, "螞蟻洞窟地監1樓": -20, "螞蟻洞窟地監2樓": -20, "海音地監1樓": -22, "海音地監2樓": -22, "海音地監3樓": -22, "龍之谷地監1樓": -29, "龍之谷地監2樓": -30, "龍之谷地監3樓": -35, "龍之谷地監4樓": -37, "龍之谷地監5樓": -41, "龍之谷地監6樓": -41, "水晶洞穴1樓": -35, "水晶洞穴2樓": -35, "水晶洞穴3樓": -32, "象牙塔4樓": -35};
+const PX=(()=>{try{return window.PIPI||null}catch(e){return null}})();   // 從掛機中控打開時才有：實測收益、交易所行情、角色現況
+const priceOf=n=>{const M=PX&&PX.mkt;if(!M)return 0;const b=M.buy&&M.buy[n],sl=M.sell&&M.sell[n];return b?b[0]*0.9:sl&&(+sl[1]||0)>=10?sl[0]*0.9:0;};
 let CM=(()=>{try{return JSON.parse(localStorage.getItem('pipiCmp')||'null')||{}}catch(e){return {}}})();
 CM.mode=CM.mode||'zone';CM.zone=(CM.zone||[]).filter(z=>ZONES[z]);CM.item=(CM.item||[]).filter(n=>ITEMS[n]||CR.some(r=>r.name===n));CM.sort=CM.sort||'max';CM.cat=CM.cat||'全部';CM.only=CM.only||'all';
 const saveCM=()=>{try{localStorage.setItem('pipiCmp',JSON.stringify(CM));}catch(e){}};
 const MAXC=4,pct=c=>c>0?(+(c*100).toFixed(4))+'%':'—';
 const cmpAdd=(m,v)=>{const a=CM[m];if(a.includes(v))return;if(a.length>=MAXC)a.shift();a.push(v);CM.mode=m;saveCM();};
 const sn=(z,n)=>z.length>n+2?z.slice(0,n)+'…':z;
-function zoneStats(z){const ms=ZONES[z].map(i=>MON[i]),drop={};ms.forEach(m=>(m.drops||[]).forEach(d=>{if(isMoney(d.name))return;const o=drop[d.name];if(!o||d.chance>o.c)drop[d.name]={c:d.chance||0,m};}));
+function zoneStats(z){const ms=ZONES[z].map(i=>MON[i]).slice().sort((a,b)=>(+a.level||0)-(+b.level||0)),drop={};ms.forEach(m=>(m.drops||[]).forEach(d=>{if(isMoney(d.name))return;const o=drop[d.name];if(!o||d.chance>o.c)drop[d.name]={c:d.chance||0,m};}));
  const vals=Object.values(drop);return {z,lv:zoneLv(z),avg:Math.round(ms.reduce((s,m)=>s+(+m.level||0),0)/ms.length),min:Math.min(...ms.map(m=>+m.level||0)),n:ms.length,gz:Math.round(ms.reduce((s,m)=>s+gold(m),0)/ms.length),gmax:Math.round(Math.max(...ms.map(gold))),items:vals.length,
+  ms,ac:ZAC[z]??null,gmin:Math.round(Math.min(...ms.map(gold))),
+  val:PX&&PX.mkt?Math.round(ms.reduce((s,m)=>s+(m.drops||[]).reduce((a,d)=>isMoney(d.name)?a:a+(d.chance||0)*(((d.minimum||1)+(d.maximum||d.minimum||1))/2)*priceOf(d.name),0),0)/ms.length):null,
+  bands:[[0,20],[21,30],[31,40],[41,50],[51,999]].map(([a,b])=>ms.filter(m=>(+m.level||0)>=a&&(+m.level||0)<=b).length),
+  pool:PX&&PX.pool?Object.fromEntries(Object.entries(PX.pool).map(([c,P])=>[c,P[z]||null])):null,
+  here:PX&&PX.chars?PX.chars.filter(c=>c.z===z).map(c=>c.n):[],
   book:Object.keys(drop).filter(n=>catOf(n)==='魔法書').length,gear:Object.keys(drop).filter(n=>/武器|防具|飾品/.test(catOf(n))).length,rare:vals.filter(o=>o.c<0.001).length,drop,open:OPEN(z)};}
 function itemStats(n){const rows=ITEMS[n]||[],bz=bestZones(n),mk=CR.filter(r=>r.name===n),use=CR.filter(r=>r.mats.some(m=>m[0]===n)),bag=CR.filter(r=>r.drops&&r.drops.some(d=>d[0]===n));
  const zs=new Set();rows.forEach(([i])=>(MON[i].regions||[]).filter(OPEN).forEach(z=>zs.add(z)));
@@ -230,14 +238,20 @@ function pickBox(m){const s=q.value.trim(),sel=CM[m];
  return `<div class="pick">${sel.map(v=>`<span>${esc(v)}<button data-crm="${esc(v)}" aria-label="移除 ${esc(v)}">✕</button></span>`).join('')||'<span style="border-color:var(--edge);color:var(--faint)">還沒選，從下面點選（最多 ${MAXC} 個）</span>'}${sel.length?'<button class="chip" id="cClr" style="width:auto;min-height:34px">全部清掉</button>':''}</div>
  <div class="cnt">${s?'搜尋「'+esc(s)+'」：':'在最上面的搜尋框打字可以找，'}點一下加入比較（${src.length} 個可選${sel.length>=MAXC?'，已滿 '+MAXC+' 個，再加會換掉最早的':''}）</div>
  <div class="list" style="max-height:${sel.length>=2?'170px':'320px'};overflow:auto">${src.slice(0,120).map(([v,t])=>`<button class="chip" data-cadd="${esc(v)}">${esc(v)}<small>${esc(t)}</small></button>`).join('')}</div>`;}
-const winRow=(lab,vals,hi,f)=>{const nums=vals.map(v=>typeof v==='number'?v:null).filter(v=>v!=null),b=nums.length>1?(hi?Math.max(...nums):Math.min(...nums)):null;
+const winRow=(lab,vals,hi,f)=>{const nums=vals.map(v=>typeof v==='number'?v:null).filter(v=>v!=null),b=hi!=null&&nums.length>1?(hi?Math.max(...nums):Math.min(...nums)):null;
  return `<tr><td>${lab}</td>${vals.map(v=>`<td class="${v!=null&&v===b&&nums.filter(x=>x===b).length<nums.length?'win':''}">${f?f(v):v??'—'}</td>`).join('')}</tr>`;};
 function cmpZone(){const Z=CM.zone.map(zoneStats);if(Z.length<2)return '<p class="cnt">再選 '+(2-Z.length)+' 張地圖就會出現比較表</p>';
  const hd=`<tr><th>項目</th>${Z.map(o=>`<th>${L('zone',o.z,esc(sn(o.z,8)),'z')}</th>`).join('')}</tr>`;
  let h=`<div class="gh">📊 地圖概況</div><div class="cmpw"><table class="cmp">${hd}
- ${winRow('推薦等級',Z.map(o=>o.lv),false)}${winRow('怪物等級',Z.map(o=>o.min+'～'+o.lv))}${winRow('平均怪物等級',Z.map(o=>o.avg),false)}${winRow('怪物種類',Z.map(o=>o.n),true)}
+ ${winRow('建議防禦 AC（越接近 0 越好打）',Z.map(o=>o.ac),true,v=>v==null?'—':v)}${winRow('推薦等級',Z.map(o=>o.lv),false)}${winRow('怪物等級',Z.map(o=>o.min+'～'+o.lv))}${winRow('平均怪物等級',Z.map(o=>o.avg),false)}${winRow('怪物種類',Z.map(o=>o.n),true)}
  ${winRow('平均每隻金幣',Z.map(o=>o.gz),true,v=>fmt(v))}${winRow('最會掉金幣的怪',Z.map(o=>o.gmax),true,v=>fmt(v))}${winRow('掉落物種類',Z.map(o=>o.items),true)}
- ${winRow('魔法書',Z.map(o=>o.book),true)}${winRow('裝備（武器防具飾品）',Z.map(o=>o.gear),true)}${winRow('稀有物（&lt;0.1%）',Z.map(o=>o.rare),true)}</table></div><div class="cnt">綠色＝這一項最好（等級越低越好打、其他越多越好）</div>`;
+ ${winRow('魔法書',Z.map(o=>o.book),true)}${winRow('裝備（武器防具飾品）',Z.map(o=>o.gear),true)}${winRow('稀有物（&lt;0.1%）',Z.map(o=>o.rare),true)}${winRow('每隻金幣（最少～最多的怪）',Z.map(o=>fmt(o.gmin)+'～'+fmt(o.gmax)))}
+ ${['Lv20 以下','Lv21–30','Lv31–40','Lv41–50','Lv51 以上'].map((t,k)=>Z.some(o=>o.bands[k])?winRow('　'+t+' 怪物',Z.map(o=>o.bands[k]||0),null):'').join('')}
+ ${PX&&PX.mkt?winRow('每隻怪掉落估值（交易所，推估）',Z.map(o=>o.val),true,v=>v==null?'—':fmt(v)+' 天幣'):''}
+ ${PX&&PX.chars?winRow('現在在這張圖',Z.map(o=>o.here.length?o.here.join('、'):'—')):''}</table></div>
+ ${PX&&PX.pool?`<div class="gh">⏱ 實測收益（你的角色最近 7 天真的掛過的）</div><div class="cmpw"><table class="cmp"><tr><th>職業／項目</th>${Z.map(o=>`<th>${esc(sn(o.z,8))}</th>`).join('')}</tr>${Object.keys(PX.pool).map(c=>{const P=Z.map(o=>o.pool&&o.pool[c]);if(!P.some(x=>x&&x.ms>=900e3))return '';const h=x=>x&&x.ms>=900e3?x.ms/3600e3:null;
+   return winRow(`<b>${esc(c)}</b> 天幣/時`,P.map(x=>h(x)?Math.round(x.g/h(x)):null),true,v=>v==null?'沒掛過':fmt(v))+winRow(`${esc(c)} 經驗/時`,P.map(x=>h(x)?Math.round(x.x/h(x)):null),true,v=>v==null?'—':fmt(v))+winRow(`${esc(c)} 掛了幾小時`,P.map(x=>h(x)?+h(x).toFixed(1):null),true,v=>v==null?'0':v+' 小時');}).join('')}</table></div><div class="cnt">掛不到 15 分鐘的不算。掛越久越準；只掛一下的數字參考就好。</div>`:'<div class="cnt">從掛機中控的「🔍 掉落查詢」打開，這裡還會多出：你的角色在各地圖的實測天幣／經驗、交易所估的掉落價值、現在誰在那張圖。</div>'}
+ <div class="gh">👾 怪物清單（等級低→高）</div><div class="cmpw" style="max-height:55vh;overflow:auto"><table class="cmp"><tr><th>#</th>${Z.map(o=>`<th>${esc(sn(o.z,8))}（${o.n}）</th>`).join('')}</tr>${Array.from({length:Math.max(...Z.map(o=>o.ms.length))},(_,k)=>`<tr><td>${k+1}</td>${Z.map(o=>{const m=o.ms[k];return `<td style="text-align:left;white-space:normal;min-width:96px">${m?`${L('mon',m._i,esc(m.name),'m')}<span class="lv">Lv.${m.level}・${fmt(Math.round(gold(m)))} 金</span>`:''}</td>`;}).join('')}</tr>`).join('')}</table></div><div class="cnt">綠色＝這一項最好（等級越低越好打、其他越多越好）</div>`;
  const all={};Z.forEach((o,k)=>Object.entries(o.drop).forEach(([n,d])=>{(all[n]=all[n]||Array(Z.length).fill(0))[k]=d.c;}));
  const cats=['全部',...new Set(Object.keys(all).map(catOf))];const s=q.value.trim();
  let rows=Object.entries(all).filter(([n,a])=>(CM.cat==='全部'||catOf(n)===CM.cat)&&(CM.only==='all'||(CM.only==='both'?a.every(c=>c>0):a.filter(c=>c>0).length===1)));

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.9';
+const CORE_VERSION = '3.5.10';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1310,9 +1310,10 @@ const CORE_VERSION = '3.5.9';
       if (ABN.filter(a => t.includes(a[1]) || t.includes(a[2])).length >= 5 && (!best || t.length < best.textContent.length)) best = e; });
     GM_setValue('abilDbg' + slot, dbg);
     if (!best) return null; const t = best.textContent.replace(/\s+/g, ' '), o = { t: Date.now() };
-    for (const [k, zh, en] of ABN) { const m = t.match(new RegExp('(?:' + zh + '|' + en + ')[^\\d\\-]{0,6}(\\d{1,3})')); if (m) o[k] = +m[1]; }
+    for (const [k, zh, en] of ABN) { const m = t.match(new RegExp('(?:' + zh + '|' + en + ')[^\\d\\-]{0,6}(\\d{1,3})')); if (m) o[k] = +m[1];
+      const m2 = t.match(new RegExp(en + '\\d{1,3}.{0,40}?狀態\\s*(\\d{1,3})')); if (m2) (o.tot = o.tot || {})[k] = +m2[1]; }   // 純點數＋道具＋裝備後的總值
     const ex = (re) => { const m = t.match(re); return m ? +m[1] : null; };
-    o.mr = ex(/(?:魔防|MR)[^\d\-]{0,6}(\d{1,3})/); o.bonus = ex(/(?:剩餘|可分配|未分配)[^\d]{0,8}(\d{1,3})/); o.raw = t.slice(0, 600);
+    o.mr = ex(/(?:魔防|MR)[^\d\-]{0,6}(\d{1,3})/); o.bonus = ex(/(?:剩餘|可分配|未分配)[^\d]{0,8}(\d{1,3})/); { const sh = best.closest('.mobile-sheet') || best.parentElement; const m = sh && (sh.textContent || '').match(/可分配\s*(\d{1,3})\s*點/); if (m) o.bonus = +m[1]; } o.raw = t.slice(0, 600);
     return ABN.filter(a => o[a[0]] != null).length >= 5 ? o : { t: o.t, fail: 1, raw: o.raw }; }
   let abAt = 0;
   setInterval(async () => {
@@ -1326,7 +1327,7 @@ const CORE_VERSION = '3.5.9';
       for (const x of b) { x.click(); await cfgWait(1500); o = abilParse(); if (o && !o.fail) break; }
       try { closePopups(); } catch (e) {}
     }
-    if (o) o.v = 2; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 2 });
+    if (o) o.v = 3; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 3 });
   }, 30000);
   // ════════ 怪物過多自動瞬移：5 組統一（中控設定「怪物超過幾隻」，預設 6），每組自己對齊 ════════
   let tpAt = 0;
@@ -2692,7 +2693,7 @@ const CORE_VERSION = '3.5.9';
               <tr><th style="text-align:left;padding:6px 4px;color:#a9c4d8;font-size:12px">角色</th>${th('str', '力')}${th('dex', '敏')}${th('con', '體')}${th('int', '智')}${th('wis', '精')}${th('cha', '魅')}${th('g', '天幣/時')}${th('x', '經驗%/時')}</tr>
               ${R.map(o => { const bg = bestIn(o.cls, q => q.g), bx = bestIn(o.cls, q => q.x), a = o.A || {};
                 return `<tr style="border-top:1px solid #101a2e"><td style="padding:7px 4px;white-space:nowrap"><b style="color:#fff">${esc(shortN3(o.i))}</b><div style="font-size:11px;color:#6f8aa6">Lv.${o.lv} ${esc(o.cls)}・${esc(o.z)}</div></td>
-                ${ABN.map(([k]) => `<td style="text-align:right;padding:7px 4px">${a[k] ?? '—'}</td>`).join('')}
+                ${ABN.map(([k]) => `<td style="text-align:right;padding:7px 4px">${a[k] ?? '—'}${a.tot && a.tot[k] != null && a.tot[k] !== a[k] ? `<div style="font-size:10.5px;color:#05ffa1">裝備後 ${a.tot[k]}</div>` : ''}</td>`).join('')}
                 <td style="text-align:right;padding:7px 4px;color:${o.g != null && o.g === bg ? '#05ffa1' : '#fff'};font-weight:${o.g === bg ? 800 : 400}">${o.g == null ? '—' : sg(o.g)}</td>
                 <td style="text-align:right;padding:7px 4px;color:${o.x != null && o.x === bx ? '#00f0ff' : '#fff'};font-weight:${o.x === bx ? 800 : 400}">${o.x == null ? '—' : o.x.toFixed(2)}</td></tr>`; }).join('')}
             </table></div>
@@ -2700,7 +2701,7 @@ const CORE_VERSION = '3.5.9';
               const diff = (w, o) => ABN.filter(([k]) => (o.A[k] || 0) !== (w.A[k] || 0)).map(([k, zh]) => `${zh}${o.A[k] - w.A[k] > 0 ? '+' : ''}${o.A[k] - w.A[k]}`).join('、');
               return `<div style="margin-top:8px;padding:8px;border:1px solid #1d2b45;border-radius:6px;font-size:13px"><b style="color:#fcee0a">${esc(c)}</b>：天幣最高 <b>${esc(shortN3(tg.i))}</b>（${sg(tg.g)}/時），經驗最高 <b>${esc(shortN3(tx.i))}</b>（${tx.x.toFixed(2)}%/時）
                 ${L.filter(o => o !== tg).map(o => `<div style="font-size:12px;color:#a9c4d8">・${esc(shortN3(o.i))} 跟 ${esc(shortN3(tg.i))} 比：${diff(tg, o) || '能力值一樣'}，天幣/時 ${o.g >= tg.g ? '+' : ''}${Math.round((o.g - tg.g) / Math.max(1, Math.abs(tg.g)) * 100)}%${o.z !== tg.z ? `<span style="color:#ff9f43">（地圖不同：${esc(o.z)}，差距主要可能是地圖）</span>` : ''}</div>`).join('')}</div>`; }).join('')}
-            <div style="font-size:11.5px;color:#6f8aa6;margin-top:6px">綠色／藍色＝同職業裡最高。只有 5 隻、而且地圖和裝備也不一樣，差距不一定是配點造成的：同職業、同地圖、掛滿 24 小時以上的比較最準。點表頭可以排序。</div>`;
+            ${R.some(o => o.A && o.A.bonus > 0) ? `<div style="color:#fcee0a;font-size:13px;margin-top:6px">⚠ 還有點數沒分配：${R.filter(o => o.A && o.A.bonus > 0).map(o => esc(shortN3(o.i)) + ' ' + o.A.bonus + ' 點').join('、')}</div>` : ''}<div style="font-size:11.5px;color:#6f8aa6;margin-top:6px">數字是純配點，綠色小字是加上道具和裝備後的值。經驗%／時會受等級影響（等級越高每 % 越多），不同等級的經驗不能直接比。綠色／藍色＝同職業裡最高。只有 5 隻、而且地圖和裝備也不一樣，差距不一定是配點造成的：同職業、同地圖、掛滿 24 小時以上的比較最準。點表頭可以排序。</div>`;
           ab.querySelectorAll('[data-abr]').forEach(b => b.onclick = () => { abR = +b.dataset.abr; paintAb(true); });
           ab.querySelectorAll('[data-abs]').forEach(b => b.onclick = () => { abS = b.dataset.abs; paintAb(true); });
           const q = ab.querySelector('[data-abq]'); q.onclick = () => { GM_setValue('abilq', Date.now()); toast('📈 已請 5 個視窗重讀能力值，約 1 分鐘'); }; };

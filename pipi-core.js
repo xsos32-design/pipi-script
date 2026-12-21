@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.10';
+const CORE_VERSION = '3.5.11';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1325,9 +1325,17 @@ const CORE_VERSION = '3.5.10';
     if (!o || o.fail) {
       const b = [...document.querySelectorAll('button')].filter(x => visible(x) && !x.closest('#pipiCon,#pipiStats') && /^(角色|查看角色與裝備)$/.test(cfgTxt(x) || x.getAttribute('aria-label') || ''));
       for (const x of b) { x.click(); await cfgWait(1500); o = abilParse(); if (o && !o.fail) break; }
-      try { closePopups(); } catch (e) {}
     }
-    if (o) o.v = 3; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 3 });
+    // 同一個角色面板裡的「裝備資訊」「怪物圖鑑」：只讀文字（給中控比較裝備、地圖用）
+    try { const sh = [...document.querySelectorAll('section.mobile-sheet')].find(x => /能力資訊|裝備資訊/.test(x.textContent || ''));
+      if (sh) { const grab = async lab => { const tb = [...sh.querySelectorAll('button,[role=tab],a,div')].find(x => x.children.length < 3 && (x.textContent || '').trim() === lab); if (!tb) return null; tb.click(); await cfgWait(1400);
+          const body = sh.querySelector('.mobile-sheet-body') || sh; return { t: Date.now(), raw: (body.innerText || body.textContent || '').replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').slice(0, 6000),
+            html: [...body.querySelectorAll('*')].slice(0, 60).map(e => e.tagName + '.' + String(e.className || '').slice(0, 30)).join(' ') }; };
+        const eq = await grab('裝備資訊'); if (eq) GM_setValue('eqRaw' + slot, eq);
+        const mb = await grab('怪物圖鑑'); if (mb) GM_setValue('mobRaw' + slot, mb);
+        await grab('能力資訊'); } } catch (e) {}
+    try { closePopups(); } catch (e) {}
+    if (o) o.v = 4; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 4 });
   }, 30000);
   // ════════ 怪物過多自動瞬移：5 組統一（中控設定「怪物超過幾隻」，預設 6），每組自己對齊 ════════
   let tpAt = 0;
@@ -1456,7 +1464,7 @@ const CORE_VERSION = '3.5.10';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['abil', 'abilDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['abil', 'abilDbg', 'eqRaw', 'mobRaw', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -2499,9 +2507,14 @@ const CORE_VERSION = '3.5.10';
           const stc = !on ? '#ff2a6d' : ok ? '#05ffa1' : '#fcee0a', stt = !on ? '視窗沒在回報' : String(st.state || '').replace(/^[✅⚠⏳\s]+/, '');
           return `<div class="v3-card" data-ov="${i}" style="--c:${COLV[k]}"><img class="pt" src="${IMG}${clsOf(i)}.webp" alt="">
             <div style="min-width:0"><div class="nm">${esc(shortN3(i))} <span class="ac">${esc(accN(i))}</span></div>
-              <div class="ln"><span>${lv[1] ? 'Lv.' + lv[1] : ''} ${esc(lv[2] || '')}</span><span style="color:#fcee0a">${esc(st.gold || '')} 天幣</span>${gh != null ? `<span style="color:${gh >= 0 ? '#05ffa1' : '#ff2a6d'}">${sg(gh)}/時</span>` : ''}${ac != null && need != null && ac > need ? `<span class="v3-tag" style="color:#ff2a6d">防禦 ${ac}／需 ${need}</span>` : ''}</div>
+              <div class="ln"><span>${lv[1] ? 'Lv.' + lv[1] : ''} ${esc(lv[2] || '')}</span><span style="color:#fcee0a">${esc(st.gold || '')} 天幣</span>${gh != null ? `<span style="color:${gh >= 0 ? '#05ffa1' : '#ff2a6d'}">${sg(gh)}/時</span>` : ''}</div>
               <div class="mp"><img src="${IMG}m_${MFAM(st.zone)}.webp" alt=""><div style="min-width:0;flex:1"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 ${esc(st.zone || '—')}</div><div style="font-size:11px;color:${home ? '#fcee0a' : '#6f8aa6'}">${home ? '📌 固定：' + esc(home) : '沒有固定地圖'}</div></div></div>
               <div style="display:flex;gap:6px;align-items:center;margin-top:4px"><div class="v3-bar"><b style="width:${pct(st.hp)}%;background:#ff2a6d"></b></div><div class="v3-bar"><b style="width:${pct(st.mp)}%;background:#00a8ff"></b></div></div>
+              <div style="display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:5px;font-size:12px;color:#a9c4d8;font-variant-numeric:tabular-nums">
+                <span style="color:${ac != null && need != null && ac > need ? '#ff2a6d' : '#e8edf3'}">🛡 防禦 <b>${ac != null ? ac : '—'}</b>${need != null ? `<span style="color:#6f8aa6">（這張圖建議 ${need}）</span>` : ''}</span>
+                ${(() => { const A = GM_getValue('abil' + i, null); return A && A.mr != null ? `<span>✨ 魔防 <b>${A.mr}</b></span>` : ''; })()}
+                <span>❤ ${esc(String(st.hp || '').replace(/^HP\s*/, '') || '—')}</span><span>💧 ${esc(String(st.mp || '').replace(/^MP\s*/, '') || '—')}</span>
+                <span>⭐ ${esc(String(st.exp || '').replace(/^EXP\s*/, '') || '—')}</span><span>🎒 ${esc(st.weight || '—')}</span></div>
               <div class="v3-st" style="color:${stc}">● ${esc(stt)}</div>${pendOf(i)}</div>
               <div class="v3-q" style="grid-column:1/-1"><button class="pb" data-qk="map" data-qi="${i}"><img src="${IMG}i_tp.webp" alt="">換地圖</button><button class="pb" data-qk="bag" data-qi="${i}"><img src="${IMG}i_bag.webp" alt="">背包</button><button class="pb" data-qk="scr" data-qi="${i}"><img src="${IMG}i_screen.webp" alt="">遊戲畫面</button></div>
               <div class="more" style="grid-column:1/-1;text-align:center">點卡片其他地方：看全部狀態與操作 ›</div></div>`; }).join('');

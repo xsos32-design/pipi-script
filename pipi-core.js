@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.16';
+const CORE_VERSION = '3.5.17';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1338,26 +1338,26 @@ const CORE_VERSION = '3.5.16';
           dbg.push('slots ' + slots.length + ' ' + slots.slice(0, 3).map(b => b.outerHTML.slice(0, 200)).join(' || '));
           for (const b of slots.slice(0, 16)) {
             const nm0 = String(b.title || (b.getAttribute('aria-label') || '').replace(/^[^：]*：/, '') || '').replace(/^\+\d+\s*/, '').trim(), sl0 = b.dataset.equipmentSlot || ''; if (!nm0) continue;
-            const pin = () => [...document.querySelectorAll('.er-pinned,[class*="tooltip"],[role="tooltip"],div,section,dialog')].filter(e => visible(e) && !e.closest('#pipiCon,#pipiStats') && !sh.contains(e) || (e.matches && e.matches('.er-pinned') && visible(e)))
-              .map(e => [e, (e.innerText || '').trim()]).filter(([e, t]) => t.length > 8 && t.length < 2500 && t.split('\n')[0].replace(/^\+\d+\s*/, '').trim() === nm0).sort((a, c) => a[1].length - c[1].length)[0];
-            const hov = (el, on) => (on ? ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'mousemove'] : ['pointerout', 'pointerleave', 'mouseout', 'mouseleave']).forEach(ty => { try { el.dispatchEvent(new (ty.startsWith('pointer') ? PointerEvent : MouseEvent)(ty, { bubbles: !/enter|leave/.test(ty), cancelable: true, view: window })); } catch (e) {} });
-            let how = 'hover'; hov(b, true); await cfgWait(600); let pop = pin();
-            if (!pop) { how = 'click'; b.click(); await cfgWait(900); pop = pin(); if (!pop) { await cfgWait(700); pop = pin(); } }
+            const pin = () => [...document.querySelectorAll('.er-pinned,.er-tf,[role="tooltip"],div,section,dialog,aside')].filter(e => !e.closest('#pipiCon,#pipiStats') && !e.classList.contains('mobile-paperdoll'))
+              .map(e => [e, (e.innerText || e.textContent || '').trim()]).filter(([e, t]) => t.length > 8 && t.length < 1500 && t.includes(nm0) && /重量|防禦|傷害|材質/.test(t) && !/點裝備查看/.test(t)).sort((a, c) => a[1].length - c[1].length)[0];
+            const old = pin(); if (old && old[0].isConnected) { const c0 = [...old[0].querySelectorAll('button')].find(x => /^(關閉|×|✕)$/.test(cfgTxt(x)) || /關閉/.test(x.getAttribute('aria-label') || '')); if (c0) { c0.click(); await cfgWait(300); } }
+            b.click(); await cfgWait(1000); let pop = pin(); if (!pop) { await cfgWait(800); pop = pin(); }
+            const how = 'click';
             if (pop) { const t = pop[1].replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n');
               info[nm0] = { t: Date.now(), raw: t.slice(0, 1200), who: +slot, sl: sl0 }; worn.push(nm0);
               if (dbg.length < 3) dbg.push('pop ' + pop[0].tagName + '.' + String(pop[0].className || '').slice(0, 40) + ' ' + t.slice(0, 200));
               const cl = [...pop[0].querySelectorAll('button')].find(x => /^(關閉|×|✕|返回)$/.test(cfgTxt(x)) || /關閉/.test(x.getAttribute('aria-label') || ''));
               if (dbg.length < 8) dbg.push('ok ' + how + ' ' + nm0);
-              if (cl) cl.click(); else if (how === 'click') b.click(); hov(b, false); await cfgWait(400);
+              if (cl) { cl.click(); await cfgWait(400); }
               if (pop[0].isConnected && visible(pop[0])) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await cfgWait(300); } }
-            else if (dbg.length < 5) dbg.push('nopop ' + nm0);
+            else if (dbg.length < 8) dbg.push('nopop ' + nm0 + ' hits ' + [...document.querySelectorAll('div,section,dialog,aside')].filter(e => (e.textContent || '').includes(nm0) && (e.textContent || '').length < 3000).map(e => String(e.className || e.tagName).slice(0, 30) + ':' + (e.textContent || '').length).slice(0, 6).join(','));
           }
           if (worn.length) { GM_setValue('eqInfo' + slot, info); GM_setValue('eqWorn' + slot, { t: Date.now(), items: worn }); }
           GM_setValue('eqDbg' + slot, dbg); await grab('裝備資訊'); } catch (e) { GM_setValue('eqDbg' + slot, ['err ' + e.message + ' ' + String(e.stack || '').slice(0, 300)]); }
         const mb = await grab('怪物圖鑑'); if (mb) GM_setValue('mobRaw' + slot, mb);
         await grab('能力資訊'); } } catch (e) {}
     try { closePopups(); } catch (e) {}
-    if (o) o.v = 9; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 9 });
+    if (o) o.v = 10; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 10 });
   }, 30000);
   // ════════ 怪物過多自動瞬移：5 組統一（中控設定「怪物超過幾隻」，預設 6），每組自己對齊 ════════
   let tpAt = 0;

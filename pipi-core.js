@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.14';
+const CORE_VERSION = '3.5.15';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1337,22 +1337,24 @@ const CORE_VERSION = '3.5.14';
           const slots = [...body.querySelectorAll('button.mobile-paperdoll-slot.equipped')];
           dbg.push('slots ' + slots.length + ' ' + slots.slice(0, 3).map(b => b.outerHTML.slice(0, 200)).join(' || '));
           for (const b of slots.slice(0, 16)) {
-            const before = new Set([...document.querySelectorAll('div,section,dialog,aside')].filter(visible));
-            const nm0 = String(b.title || (b.getAttribute('aria-label') || '').replace(/^[^：]*：/, '') || '').replace(/^\+\d+\s*/, '').trim(), sl0 = b.dataset.equipmentSlot || '';
-            b.click(); await cfgWait(900);
-            const pop = [...document.querySelectorAll('div,section,dialog,aside')].filter(e => visible(e) && !before.has(e) && !e.closest('#pipiCon,#pipiStats')).map(e => [e, (e.innerText || '').trim()]).filter(([e, t]) => t.length > 8 && t.length < 2500).sort((a, b2) => b2[1].length - a[1].length)[0];
-            if (pop) { const t = pop[1].replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n'), nm = (nm0 || t.split('\n')[0]).replace(/^\+\d+\s*/, '').trim().slice(0, 40);
-              if (nm) { info[nm] = { t: Date.now(), raw: t.slice(0, 1200), who: +slot, sl: sl0 }; worn.push(nm); }
-              if (dbg.length < 4) dbg.push('pop ' + pop[0].tagName + '.' + String(pop[0].className || '').slice(0, 40) + ' ' + t.slice(0, 300));
-              const cl = [...pop[0].querySelectorAll('button')].find(x => /^(關閉|×|✕|返回|確定)$/.test(cfgTxt(x)) || /關閉/.test(x.getAttribute('aria-label') || ''));
-              if (cl) { cl.click(); await cfgWait(400); } else { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await cfgWait(300); if (pop[0].isConnected && visible(pop[0])) { b.click(); await cfgWait(400); } } }
+            const nm0 = String(b.title || (b.getAttribute('aria-label') || '').replace(/^[^：]*：/, '') || '').replace(/^\+\d+\s*/, '').trim(), sl0 = b.dataset.equipmentSlot || ''; if (!nm0) continue;
+            const pin = () => [...document.querySelectorAll('.er-pinned,[class*="tooltip"],[role="tooltip"],div,section,dialog')].filter(e => visible(e) && !e.closest('#pipiCon,#pipiStats') && !sh.contains(e) || (e.matches && e.matches('.er-pinned') && visible(e)))
+              .map(e => [e, (e.innerText || '').trim()]).filter(([e, t]) => t.length > 8 && t.length < 2500 && t.split('\n')[0].replace(/^\+\d+\s*/, '').trim() === nm0).sort((a, c) => a[1].length - c[1].length)[0];
+            b.click(); await cfgWait(900); let pop = pin(); if (!pop) { await cfgWait(700); pop = pin(); }
+            if (pop) { const t = pop[1].replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n');
+              info[nm0] = { t: Date.now(), raw: t.slice(0, 1200), who: +slot, sl: sl0 }; worn.push(nm0);
+              if (dbg.length < 3) dbg.push('pop ' + pop[0].tagName + '.' + String(pop[0].className || '').slice(0, 40) + ' ' + t.slice(0, 200));
+              const cl = [...pop[0].querySelectorAll('button')].find(x => /^(關閉|×|✕|返回)$/.test(cfgTxt(x)) || /關閉/.test(x.getAttribute('aria-label') || ''));
+              if (cl) cl.click(); else b.click(); await cfgWait(400);
+              if (pop[0].isConnected && visible(pop[0])) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await cfgWait(300); } }
+            else if (dbg.length < 5) dbg.push('nopop ' + nm0);
           }
           if (worn.length) { GM_setValue('eqInfo' + slot, info); GM_setValue('eqWorn' + slot, { t: Date.now(), items: worn }); }
           GM_setValue('eqDbg' + slot, dbg); await grab('裝備資訊'); } catch (e) { GM_setValue('eqDbg' + slot, ['err ' + e.message + ' ' + String(e.stack || '').slice(0, 300)]); }
         const mb = await grab('怪物圖鑑'); if (mb) GM_setValue('mobRaw' + slot, mb);
         await grab('能力資訊'); } } catch (e) {}
     try { closePopups(); } catch (e) {}
-    if (o) o.v = 7; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 7 });
+    if (o) o.v = 8; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 8 });
   }, 30000);
   // ════════ 怪物過多自動瞬移：5 組統一（中控設定「怪物超過幾隻」，預設 6），每組自己對齊 ════════
   let tpAt = 0;

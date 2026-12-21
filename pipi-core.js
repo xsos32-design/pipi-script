@@ -1,7 +1,15 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.5';
+const CORE_VERSION = '3.5.6';
 (function () {
   'use strict';
+  // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
+  try { if (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version === 'phone' && typeof window.GM_getValue === 'function' && !window.__pipiPart) {
+    const raw = window.GM_getValue, pc = {}; window.__pipiPart = 1;
+    window.GM_getValue = (k, d) => { const v = raw(k, d); if (!v || typeof v !== 'object' || !v.__parts) return v;
+      const c = pc[k]; if (c && c.id === v.id) return JSON.parse(c.s);
+      let t = ''; for (let i = 0; i < v.__parts; i++) { const p = raw(k + '~' + i, null); if (typeof p !== 'string' || !p.startsWith(v.id + '|')) return c ? JSON.parse(c.s) : d; t += p.slice(v.id.length + 1); }
+      if (t.length !== v.len) return c ? JSON.parse(c.s) : d; pc[k] = { id: v.id, s: t }; return JSON.parse(t); };
+  } } catch (e) {}
 
   // ════════ 全部停止／開啟（5 個視窗共用）════════
   // paused: false＝正常｜'script'＝停止腳本（遊戲 ATS 照跑）｜'hunt'＝停止掛機（連遊戲 ATS 也停，方便手動調整角色）
@@ -1405,7 +1413,7 @@ const CORE_VERSION = '3.5.5';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
   const bytesOf = t => { try { return new TextEncoder().encode(t).length; } catch (e) { return t.length * 3; } };
   function slimBig(v) {   // 中轉站一筆最多約 90 萬字：統計留最近的紀錄、紀錄清單留最新的，越舊的先丟
-    const fits = o => { const t = JSON.stringify(o); return t.length < 600000 && bytesOf(t) < 1500000; };
+    const fits = o => { const t = JSON.stringify(o); return t.length < 2800000 && bytesOf(t) < 7000000; };
     if (v && Array.isArray(v.ev) && Array.isArray(v.samples)) { const o = { ...v }; let ne = o.ev.length, ns = o.samples.length;
       const cut = Date.now() - 7 * 864e5; o.samples = o.samples.filter(e => e[0] >= cut); ns = o.samples.length;
       for (let n = 0; n < 40 && !fits(o); n++) { ne = Math.floor(ne * 0.85); o.ev = v.ev.slice(-ne); if (n > 6) { ns = Math.floor(ns * 0.9); o.samples = o.samples.slice(-ns); } }
@@ -1427,7 +1435,11 @@ const CORE_VERSION = '3.5.5';
         const big = Date.now() - bigAt > (bigAt ? 180000 : 0); if (big) bigAt = Date.now();   // 大資料（統計、紀錄、倉庫）：手機剛打開先傳一次，之後 3 分鐘一次
         const keys = [...RG]; for (let i = 1; i <= SLOTS; i++) RS.forEach(p => keys.push(p + i));
         for (const k of keys) { if (!big && (/^stats\d$/.test(k) || k === LOG_KEY || /^whInv\d$/.test(k))) continue; let v = GM_getValue(k, null), j = JSON.stringify(v);
-          if (j && j.length > 600000) { v = slimBig(v); j = JSON.stringify(v); }   // 太大中轉站存不下（會整份被丟掉，手機就一直看舊資料）：只傳最近的部分
+          if (j && j.length > 300000) {   // 中轉站一筆最多約 90 萬字：大資料切成每段 25 萬字分開存，手機再拼回來（完整 7 天都看得到）
+            if (j.length > 250000 * 12) { v = slimBig(v); j = JSON.stringify(v); }   // 真的大到離譜才丟最舊的
+            if (sent[k] === j) continue; const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n = Math.ceil(j.length / 250000);
+            for (let i = 0; i < n; i++) set[k + '~' + i] = id + '|' + j.slice(i * 250000, (i + 1) * 250000);
+            set[k] = { __parts: n, id, len: j.length }; sent[k] = j; continue; }
           if (sent[k] !== j) { set[k] = JSON.parse(j); sent[k] = j; } }
       }
       try {

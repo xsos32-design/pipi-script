@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.6';
+const CORE_VERSION = '3.5.7';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -507,13 +507,17 @@ const CORE_VERSION = '3.5.6';
   const BADLOOT = /種物品|戰利品|^[\s\d]|^共/;
   function rareChk(name, n) { try { if (!GM_getValue('rareOn', true)) return; const M = GM_getValue('market', null), b = M && M.buy[name], sl = M && M.sell[name], p = b ? b[0] * 0.9 : sl && (+sl[1] || 0) >= 3 ? sl[0] * 0.9 : 0, v = p * (+n || 1), min = +GM_getValue('rareMin', 100000) || 100000, W = GM_getValue('rareWatch', []) || [];
     if (v >= min || W.includes(name)) { const msg = `${acc.c} 打到 ${name} ×${n}${v ? `（交易所約 ${Math.round(v).toLocaleString()} 天幣，推估）` : ''}`; log('💎 稀有掉落：' + msg); notify('💎 稀有掉落', msg, 4); const R = GM_getValue('rareLog', []) || []; R.push([Date.now(), +slot, name, +n || 1, Math.round(v)]); GM_setValue('rareLog', R.slice(-100)); } } catch (e) {} }
-  function ev(type, name, n) { if (type === 'loot' && BADLOOT.test(String(name))) return; if (type === 'loot') rareChk(String(name), n); ST.ev.push([Date.now(), type, name, n]); stDirty = true;
+  function ev(type, name, n) { if (type === 'loot' && BADLOOT.test(String(name))) return; if (type === 'loot') rareChk(String(name), n);
+    { const t = Date.now(); let merged = false;   // 經驗、金幣每打一隻就一筆，太多會把掉落紀錄擠掉：同一分鐘的併成一筆（數字照加）
+      if (type === 'exp' || type === 'gold') for (let k = ST.ev.length - 1; k >= 0 && k >= ST.ev.length - 6; k--) { const e = ST.ev[k]; if (e[1] === type && e[2] === name && Math.floor(e[0] / 60000) === Math.floor(t / 60000)) { e[3] = (+e[3] || 0) + (+n || 0); merged = true; break; } }
+      if (!merged) ST.ev.push([t, type, name, n]); } stDirty = true;
     if (type === 'gold') dayAcc.mg += +n || 0; else if (type === 'spend') dayAcc.sp += +n || 0; else if (type === 'sell') dayAcc.sl += +n || 0; else if (type === 'netgold') dayAcc.of += +n || 0;
     if (type === 'death' && slot !== '?') { try { const d = new Date(), dk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), D = GM_getValue('day' + slot, {}) || {}; if (D[dk]) { D[dk].d = (D[dk].d || 0) + 1; GM_setValue('day' + slot, D); } } catch (e) {} } }
   setInterval(() => {
     if (!stDirty) return;
     const cut = Date.now() - WEEK;
-    ST.ev = ST.ev.filter(e => e[0] > cut).slice(-20000);
+    if (!ST._evPack) { const o = [], last = {}; for (const e of ST.ev) { if (e[1] === 'exp' || e[1] === 'gold') { const kk = e[1] + '|' + e[2] + '|' + Math.floor(e[0] / 60000), x = last[kk]; if (x) { x[3] = (+x[3] || 0) + (+e[3] || 0); continue; } const c = e.slice(); last[kk] = c; o.push(c); } else o.push(e); } ST.ev = o; ST._evPack = 1; }   // 舊紀錄也併一次
+    ST.ev = ST.ev.filter(e => e[0] > cut).slice(-40000);
     ST.samples = ST.samples.filter(e => e[0] > cut);
     GM_setValue(SKEY, ST); stDirty = false;
   }, 15000);

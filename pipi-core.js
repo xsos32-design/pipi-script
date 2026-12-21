@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.3';
+const CORE_VERSION = '3.5.4';
 (function () {
   'use strict';
 
@@ -2104,12 +2104,13 @@ const CORE_VERSION = '3.5.3';
     };
     box.querySelector('#pcLogSlot').onchange = paintLog; box.querySelector('#pcLogImp').onchange = paintLog; _si(() => { if (!document.hidden) paintLog(); }, 15000); paintLog();
     { // 🛠 批次製作
-      const f = n => Math.round(+n || 0).toLocaleString(), el = box.querySelector('#pcCraft'); let who = +(localStorage.getItem('pipiCrWho') || 1), pickI = -1, qty = 1, flt = '', sure = 0, ccat = localStorage.getItem('pipiCrCat') || '全部', csrt = localStorage.getItem('pipiCrSrt') || 'can';
-      const clsOf = i => (((GM_getValue('st' + i, null) || {}).lv || '').match(/Lv\.\d+\s*(\S+)/) || [])[1] || '';
+      const f = n => Math.round(+n || 0).toLocaleString(), el = box.querySelector('#pcCraft'); let who = Math.min(5, Math.max(1, Math.round(+localStorage.getItem('pipiCrWho')) || 1)), pickI = -1, qty = 1, flt = '', sure = 0, ccat = localStorage.getItem('pipiCrCat') || '全部', csrt = localStorage.getItem('pipiCrSrt') || 'can';
+      const clsOf = i => (((GM_getValue('st' + i, null) || {}).lv || '').match(/Lv\.\d+\s*(\S+)/) || [])[1] || ['妖精', '法師', '法師', '妖精', '法師'][i - 1] || '';
       const ago = t => !t ? '沒讀過' : Date.now() - t < 3600e3 ? Math.round((Date.now() - t) / 60000) + ' 分鐘前' : Math.round((Date.now() - t) / 3600e3) + ' 小時前';
       const data = () => { const b = GM_getValue('bag' + who, null), w = GM_getValue('whInv' + who, null), bag = {}, wh = {}; if (b && b.items) for (const k in b.items) bag[k] = num(b.items[k]); if (w && w.items) for (const k in w.items) wh[k] = num(w.items[k]);
         return { b, w, bag, wh, elf: clsOf(who) === '妖精', money: num((GM_getValue('st' + who, null) || {}).gold) }; };
       const paintCraft = () => {
+        if (!(who >= 1 && who <= 5)) { who = 1; localStorage.setItem('pipiCrWho', 1); }   // 記錯的角色編號：回到第 1 隻，不然會變成「沒讀過、天幣 0、不是妖精」
         if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
         const D = data(), J = GM_getValue('craftq' + who, null), list = CRAFTS.map((r, k) => ({ r, k })).filter(x => (D.elf || x.r[0] !== '妖精森林') && (!flt || x.r[2].includes(flt) || x.r[1].includes(flt)));
         const catR = r => r[4] || '其他', CS = { can: ['能做的在前', (a, c) => (c.n > 0) - (a.n > 0) || a.r[0].localeCompare(c.r[0]) || a.r[1].localeCompare(c.r[1]) || a.r[2].localeCompare(c.r[2], 'zh-Hant')], most: ['可做批數多→少', (a, c) => c.n - a.n], name: ['名稱', (a, c) => a.r[2].localeCompare(c.r[2], 'zh-Hant')], npc: ['NPC', (a, c) => a.r[1].localeCompare(c.r[1]) || a.r[2].localeCompare(c.r[2], 'zh-Hant')], gold: ['製作費低→高', (a, c) => (a.r[6] || 0) - (c.r[6] || 0)] };
@@ -2132,7 +2133,7 @@ const CORE_VERSION = '3.5.3';
         el.innerHTML = h;
         el.querySelectorAll('[data-ccat]').forEach(b => b.onclick = () => { ccat = b.dataset.ccat; localStorage.setItem('pipiCrCat', ccat); paintCraft(); });
         el.querySelector('#pcCrS').onchange = e => { csrt = e.target.value; localStorage.setItem('pipiCrSrt', csrt); e.target.blur(); paintCraft(); };
-        el.querySelector('#pcCrWho').onchange = e => { who = +e.target.value; localStorage.setItem('pipiCrWho', who); pickI = -1; paintCraft(); };
+        el.querySelector('#pcCrWho').onchange = e => { who = Math.min(5, Math.max(1, +e.target.value || 1)); localStorage.setItem('pipiCrWho', who); pickI = -1; paintCraft(); };
         el.querySelector('#pcCrF').oninput = e => { flt = e.target.value.trim(); clearTimeout(el._ft); el._ft = _st(() => { const p = e.target.selectionStart; paintCraft(); const n = el.querySelector('#pcCrF'); n.focus(); try { n.setSelectionRange(p, p); } catch (x) {} }, 400); };
         el.querySelector('#pcCrBag').onclick = () => { GM_setValue('whReadq' + who, Date.now()); toast('已送出：這一隻會回村讀倉庫和背包（約 1 分鐘），讀完自動回去掛機'); };
         el.querySelector('#pcCrAll').onclick = () => { for (let i = 1; i <= SLOTS; i++) GM_setValue('whReadq' + i, Date.now()); toast('已送出：5 隻都會回村讀倉庫和背包（約 1 分鐘），讀完自動回去掛機'); };
@@ -2463,7 +2464,7 @@ const CORE_VERSION = '3.5.3';
       Object.values(sel).forEach(c => { const ds = c.querySelectorAll(':scope > details.pc-more'); if (ds[0]) ds[0].classList.add('pc-sch'); if (ds[1]) ds[1].classList.add('pc-feed'); });
       const setSub = s => { const c = sel[shI]; if (!c) return;
         if (s === 'bag') { const b = c.querySelector('[data-bag]'); if (b) b.click(); return; }
-        if (s === 'craft') { closeSheet(); showTab('craft'); const w = box.querySelector('#pcCrWho'); if (w) { w.value = String(shI); w.dispatchEvent(new Event('change')); } return; }
+        if (s === 'craft') { const ci = shI; closeSheet(); showTab('craft'); const w = box.querySelector('#pcCrWho'); if (w) { w.value = String(ci); w.dispatchEvent(new Event('change')); } return; }
         if (s === 'scr') { const b = c.querySelector('[data-rui]'); if (b) b.click(); return; }
         shSub = s; sheet.dataset.sub = s; sheet.querySelectorAll('.sh-tabs button').forEach(b => b.classList.toggle('on', b.dataset.sub === s)); shBd.scrollTop = 0;
         if (s === 'map') { const d = c.querySelector('details.pc-sch'); if (d) d.open = true; paintMapList(true); }

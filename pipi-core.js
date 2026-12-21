@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.4';
+const CORE_VERSION = '3.5.5';
 (function () {
   'use strict';
 
@@ -1403,6 +1403,15 @@ const CORE_VERSION = '3.5.4';
   // ════════ 手機中控：把中控用到的資料經中繼站給手機，手機按的指令再拿回來（帳號密碼不上傳） ════════
   const RELAY = 'https://pipi-relay.xsos32.workers.dev';
   const RELAY_DENY = /^(pw|acc|coreCache|relayKey|relayLead|lastSlot|ntfyTopic)/;
+  const bytesOf = t => { try { return new TextEncoder().encode(t).length; } catch (e) { return t.length * 3; } };
+  function slimBig(v) {   // 中轉站一筆最多約 90 萬字：統計留最近的紀錄、紀錄清單留最新的，越舊的先丟
+    const fits = o => { const t = JSON.stringify(o); return t.length < 600000 && bytesOf(t) < 1500000; };
+    if (v && Array.isArray(v.ev) && Array.isArray(v.samples)) { const o = { ...v }; let ne = o.ev.length, ns = o.samples.length;
+      const cut = Date.now() - 7 * 864e5; o.samples = o.samples.filter(e => e[0] >= cut); ns = o.samples.length;
+      for (let n = 0; n < 40 && !fits(o); n++) { ne = Math.floor(ne * 0.85); o.ev = v.ev.slice(-ne); if (n > 6) { ns = Math.floor(ns * 0.9); o.samples = o.samples.slice(-ns); } }
+      return o; }
+    if (Array.isArray(v)) { let n = v.length, o = v; for (let k = 0; k < 40 && !fits(o); k++) { n = Math.floor(n * 0.85); o = v.slice(-n); } return o; }
+    return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
     const RG = ['wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
@@ -1417,7 +1426,9 @@ const CORE_VERSION = '3.5.4';
       if (watch) {
         const big = Date.now() - bigAt > (bigAt ? 180000 : 0); if (big) bigAt = Date.now();   // 大資料（統計、紀錄、倉庫）：手機剛打開先傳一次，之後 3 分鐘一次
         const keys = [...RG]; for (let i = 1; i <= SLOTS; i++) RS.forEach(p => keys.push(p + i));
-        for (const k of keys) { if (!big && (/^stats\d$/.test(k) || k === LOG_KEY || /^whInv\d$/.test(k))) continue; const j = JSON.stringify(GM_getValue(k, null)); if (sent[k] !== j) { set[k] = JSON.parse(j); sent[k] = j; } }
+        for (const k of keys) { if (!big && (/^stats\d$/.test(k) || k === LOG_KEY || /^whInv\d$/.test(k))) continue; let v = GM_getValue(k, null), j = JSON.stringify(v);
+          if (j && j.length > 600000) { v = slimBig(v); j = JSON.stringify(v); }   // 太大中轉站存不下（會整份被丟掉，手機就一直看舊資料）：只傳最近的部分
+          if (sent[k] !== j) { set[k] = JSON.parse(j); sent[k] = j; } }
       }
       try {
         const r = await fetch(RELAY + '/pc/' + key, { method: 'POST', body: JSON.stringify({ set }) }).then(r => r.json());

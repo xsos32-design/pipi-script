@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.8';
+const CORE_VERSION = '3.5.9';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1304,8 +1304,11 @@ const CORE_VERSION = '3.5.8';
   const ABN = [['str', '力量', 'STR'], ['dex', '敏捷', 'DEX'], ['con', '體質', 'CON'], ['int', '智力', 'INT'], ['wis', '精神', 'WIS'], ['cha', '魅力', 'CHA']];
   function abilParse() {
     let best = null;
-    document.querySelectorAll('div,section,table,ul,dl,dialog,aside').forEach(e => { if (e.closest('#pipiCon,#pipiStats')) return; const t = e.textContent || ''; if (t.length > 4000) return;
+    const dbg = [];
+    document.querySelectorAll('div,section,table,ul,dl,dialog,aside').forEach(e => { if (e.closest('#pipiCon,#pipiStats,#selectScreen,#createScreen,[id*="create" i],[class*="create" i]')) return; const t = e.textContent || ''; if (t.length > 4000 || /[▾▴]/.test(t)) return;
+      if (t.includes('力量') && dbg.length < 6 && t.length < 1500) dbg.push(((e.id ? '#' + e.id : '') + '.' + String(e.className || '').slice(0, 40) + ' ' + (visible(e) ? 'V ' : 'H ') + t.replace(/\s+/g, ' ').slice(0, 220)));
       if (ABN.filter(a => t.includes(a[1]) || t.includes(a[2])).length >= 5 && (!best || t.length < best.textContent.length)) best = e; });
+    GM_setValue('abilDbg' + slot, dbg);
     if (!best) return null; const t = best.textContent.replace(/\s+/g, ' '), o = { t: Date.now() };
     for (const [k, zh, en] of ABN) { const m = t.match(new RegExp('(?:' + zh + '|' + en + ')[^\\d\\-]{0,6}(\\d{1,3})')); if (m) o[k] = +m[1]; }
     const ex = (re) => { const m = t.match(re); return m ? +m[1] : null; };
@@ -1315,7 +1318,7 @@ const CORE_VERSION = '3.5.8';
   setInterval(async () => {
     if (CONSOLE_ONLY || DEAD || step !== 'done' || cfgBusy || sellBusy || whBusy || supplyBusy || cmdBusy || ruiBusy || petBusy || craftBusy) return;
     const old = GM_getValue('abil' + slot, null), want = GM_getValue('abilq', 0);
-    if (old && !old.fail && Date.now() - old.t < 6 * 3600e3 && !(want > old.t)) return;
+    if (old && !old.fail && old.v === 2 && Date.now() - old.t < 6 * 3600e3 && !(want > old.t)) return;
     if (Date.now() - abAt < 5 * 60000 && !(want > abAt)) return; abAt = Date.now();
     let o = abilParse();
     if (!o || o.fail) {
@@ -1323,7 +1326,7 @@ const CORE_VERSION = '3.5.8';
       for (const x of b) { x.click(); await cfgWait(1500); o = abilParse(); if (o && !o.fail) break; }
       try { closePopups(); } catch (e) {}
     }
-    GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1 });
+    if (o) o.v = 2; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 2 });
   }, 30000);
   // ════════ 怪物過多自動瞬移：5 組統一（中控設定「怪物超過幾隻」，預設 6），每組自己對齊 ════════
   let tpAt = 0;
@@ -1452,7 +1455,7 @@ const CORE_VERSION = '3.5.8';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['abil', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['abil', 'abilDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳

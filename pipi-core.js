@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.18';
+const CORE_VERSION = '3.5.19';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -521,11 +521,14 @@ const CORE_VERSION = '3.5.18';
     ST.samples = ST.samples.filter(e => e[0] > cut);
     GM_setValue(SKEY, ST); stDirty = false;
   }, 15000);
+  const CHAT = (GM_getValue('chat' + slot, []) || []).slice(-600); let chatDirty = false;
+  setInterval(() => { if (chatDirty) { GM_setValue('chat' + slot, CHAT); chatDirty = false; } }, 10000);
   // 線上：撿到的東西、金幣、經驗、死亡（看聊天框的新訊息和經驗飄字）
   function handleLine(n) {
       const t = (n.title || n.innerText || n.textContent || '').replace(/^\d{1,2}:\d{2}:\d{2}\s*/, '').trim();
       const cat = n.dataset.category;
       if ((cat === '戰鬥' || cat === '掉落') && !/^隊員\s/.test(t) && typeof feedPush === 'function') feedPush(cat, t);
+      if (t && slot !== '?') { const now = Date.now(), last = CHAT[CHAT.length - 1]; if (!(last && last[2] === t && now - last[0] < 3000)) { CHAT.push([now, cat || '', t.slice(0, 200)]); if (CHAT.length > 600) CHAT.splice(0, CHAT.length - 600); chatDirty = true; } }   // 對話紀錄：每一行都留（最近 600 行）
       { const sp = t.match(/支付\s*([\d,]+)\s*天幣/); if (sp) { const isSup = /補給/.test(t); ev('spend', isSup ? '自動補給' : t.split(/[：:，,\s]/)[0].slice(0, 10), num(sp[1]));
           if (isSup) { const pm = t.match(/補給[：:]\s*(.+?)\s*[×x]\s*(\d[\d,]*)/); ST.ev[ST.ev.length - 1][4] = pm ? pm[1].trim() + '×' + num(pm[2]) : ''; if (typeof supGuard === 'function') supGuard(pm ? pm[1].trim() : '', pm ? num(pm[2]) : 0, num(sp[1])); } } }
       { const sm = t.match(/^販售\s*(.+?)\s*[x×]\s*(\d[\d,]*)\s*[，,]\s*獲得\s*([\d,]+)\s*(?:金幣|天幣)/); if (sm) { ev('sell', sm[1], num(sm[3])); ST.ev[ST.ev.length - 1][4] = num(sm[2]); } }   // 「販售 歐西斯環甲 x1，獲得 55 金幣」
@@ -1493,7 +1496,7 @@ const CORE_VERSION = '3.5.18';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -1505,7 +1508,7 @@ const CORE_VERSION = '3.5.18';
       if (watch) {
         const big = Date.now() - bigAt > (bigAt ? 180000 : 0); if (big) bigAt = Date.now();   // 大資料（統計、紀錄、倉庫）：手機剛打開先傳一次，之後 3 分鐘一次
         const keys = [...RG]; for (let i = 1; i <= SLOTS; i++) RS.forEach(p => keys.push(p + i));
-        for (const k of keys) { if (!big && (/^stats\d$/.test(k) || k === LOG_KEY || /^whInv\d$/.test(k))) continue; let v = GM_getValue(k, null), j = JSON.stringify(v);
+        for (const k of keys) { if (/^chat\d$/.test(k) && Date.now() - (sent['_' + k] || 0) < 20000) continue; if (/^chat\d$/.test(k)) sent['_' + k] = Date.now(); if (!big && (/^stats\d$/.test(k) || k === LOG_KEY || /^whInv\d$/.test(k))) continue; let v = GM_getValue(k, null), j = JSON.stringify(v);
           if (j && j.length > 300000) {   // 中轉站一筆最多約 90 萬字：大資料切成每段 25 萬字分開存，手機再拼回來（完整 7 天都看得到）
             if (j.length > 250000 * 12) { v = slimBig(v); j = JSON.stringify(v); }   // 真的大到離譜才丟最舊的
             if (sent[k] === j) continue; const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n = Math.ceil(j.length / 250000);
@@ -2499,6 +2502,38 @@ const CORE_VERSION = '3.5.18';
       const moH = document.createElement('div'); moH.className = 'v3-h'; moH.innerHTML = `<img src="${IMG}i_more.webp" alt="">更多`; pMore.insertBefore(moH, pMore.firstChild);
       { const set = document.createElement('details'); set.className = 'pc-sec'; set.style.marginBottom = '10px'; set.innerHTML = '<summary style="cursor:pointer;font-weight:700;color:var(--ac)">⚙ 設定（職業統一、批次開關、推播、手機）</summary>'; pMore.insertBefore(set, moH.nextSibling); ['#pcCopy', '#pcBatch', '#pcPush'].forEach(q => mv(q, set)); }
       ['#pcNews', '#pcOff'].forEach(q => mv(q, pMore));
+      // ── 💬 對話紀錄（遊戲聊天框的每一行，5 隻合在一起看）──
+      { const cv = document.createElement('div'); cv.id = 'v3Chat'; cv.className = 'pc-sec'; cv.style.marginBottom = '12px'; pMore.insertBefore(cv, moH.nextSibling);
+        let cW = 0, cC = '全部', cQ = '', cN = 150, cT = 0, cSig = '';
+        const CHS = ['全部', '一般', '隊伍', '血盟', '世界', '密語', '掉落', '戰鬥', '系統'];
+        cv.innerHTML = `<div class="v3-h"><img src="${IMG}i_more.webp" alt="">💬 對話紀錄</div>
+          <div class="v3-seg" data-cw></div><div class="v3-seg" data-cc></div>
+          <input data-cq class="pc-in" placeholder="搜尋對話、人名、物品…" style="width:100%;min-height:38px;font-size:16px;margin:4px 0">
+          <div data-cinfo style="font-size:12px;color:#6f8aa6;margin:2px 0 6px"></div><div data-cl style="max-height:60vh;overflow:auto;border:1px solid #1d2b45;border-radius:6px;padding:4px 8px;font-size:13px;line-height:1.5"></div>
+          <button class="pb sm" data-cmore style="width:100%;margin-top:6px">再看更早的</button>`;
+        const q = cv.querySelector('[data-cq]'); q.oninput = () => { cQ = q.value.trim(); cN = 150; paintC(true); };
+        cv.querySelector('[data-cmore]').onclick = () => { cN += 200; paintC(true); };
+        const chOf = r => { const c = r[1] || ''; if (/密/.test(c) || /^\[?密語/.test(r[2])) return '密語'; return CHS.includes(c) ? c : (c || '系統'); };
+        const colC = { 一般: '#e8edf3', 隊伍: '#05ffa1', 血盟: '#b98cff', 世界: '#00f0ff', 密語: '#ff7ad9', 掉落: '#fcee0a', 戰鬥: '#a9c4d8', 系統: '#ff9f43' };
+        const paintC = force => { if (!cv.isConnected || (!force && cv.offsetParent === null) || (!force && Date.now() - cT < 4000)) return; cT = Date.now();
+          let all = []; for (let i = 1; i <= SLOTS; i++) { if (cW && cW !== i) continue; (GM_getValue('chat' + i, []) || []).forEach(r => all.push([r[0], chOf(r), r[2], i])); }
+          // 同一句世界／一般話 5 隻都會看到：只留一筆，標出誰看到
+          const seen = new Map(), L = []; all.sort((a, b) => a[0] - b[0]);
+          for (const r of all) { const k = r[1] + '|' + r[2]; const o = seen.get(k); if (o && r[0] - o[0] < 8000 && /一般|世界|隊伍|血盟|系統/.test(r[1])) { if (!o[4].includes(r[3])) o[4].push(r[3]); continue; } const x = [r[0], r[1], r[2], r[3], [r[3]]]; seen.set(k, x); L.push(x); }
+          const cnt = {}; L.forEach(r => cnt[r[1]] = (cnt[r[1]] || 0) + 1);
+          const F = L.filter(r => (cC === '全部' || r[1] === cC) && (!cQ || r[2].includes(cQ))).reverse();
+          const sig = [cW, cC, cQ, cN, F.length, F[0] && F[0][0]].join('|'); if (!force && sig === cSig) return; cSig = sig;
+          cv.querySelector('[data-cw]').innerHTML = [0, ...Array.from({ length: SLOTS }, (_, k) => k + 1)].map(i => `<button class="pb sm ${i === cW ? 'pri' : ''}" data-cwi="${i}">${i ? esc(shortN3(i)) : '5 隻'}</button>`).join('');
+          cv.querySelector('[data-cc]').innerHTML = CHS.filter(c => c === '全部' || cnt[c]).map(c => `<button class="pb sm ${c === cC ? 'pri' : ''}" data-cci="${c}">${c}${c === '全部' ? '' : ' ' + cnt[c]}</button>`).join('');
+          cv.querySelectorAll('[data-cwi]').forEach(b => b.onclick = () => { cW = +b.dataset.cwi; cN = 150; paintC(true); });
+          cv.querySelectorAll('[data-cci]').forEach(b => b.onclick = () => { cC = b.dataset.cci; cN = 150; paintC(true); });
+          const tm = t => { const d = new Date(t), td = new Date(); const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0'); return d.toDateString() === td.toDateString() ? hm : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm; };
+          const hl = t => { const e = esc(t); return cQ ? e.split(esc(cQ)).join(`<mark style="background:#fcee0a;color:#000">${esc(cQ)}</mark>`) : e; };
+          cv.querySelector('[data-cinfo]').textContent = `共 ${F.length} 行${cQ ? `（搜尋「${cQ}」）` : ''}，新的在上面；每隻保留最近 600 行，約 20 秒更新一次`;
+          cv.querySelector('[data-cl]').innerHTML = F.slice(0, cN).map(r => `<div style="padding:3px 0;border-bottom:1px solid #0f1828"><span style="color:#4f6781;font-variant-numeric:tabular-nums">${tm(r[0])}</span> <span style="color:${colC[r[1]] || '#a9c4d8'};font-size:11.5px">[${esc(r[1])}]</span> ${cW ? '' : `<span style="color:#6f8aa6;font-size:11.5px">${r[4].length >= SLOTS ? '全部' : r[4].map(i => esc(shortN3(i))).join('、')}</span> `}<span style="color:${colC[r[1]] || '#e8edf3'}">${hl(r[2])}</span></div>`).join('') || '<div style="color:#6f8aa6;padding:8px 0">還沒有對話紀錄（新版剛開始收，之後聊天框出現的每一行都會留下來）</div>';
+          cv.querySelector('[data-cmore]').style.display = F.length > cN ? '' : 'none'; };
+        _si(() => { if (!document.hidden) paintC(); }, 4000); _st(() => paintC(true), 1500); }
+
       { const tp = document.createElement('div'); tp.className = 'pc-sec'; tp.id = 'v3Tp'; pMore.insertBefore(tp, moH.nextSibling); keepHTML(tp);
         const paintTp = () => { if (tp.contains(document.activeElement)) return; const want = Math.max(1, Math.min(30, Math.round(+GM_getValue('tpMob', 6) || 6)));
           tp.innerHTML = `<div style="font-weight:700;color:#fcee0a;margin-bottom:4px">⚔ 怪物過多自動瞬移（5 隻統一）</div>

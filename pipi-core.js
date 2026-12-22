@@ -1360,14 +1360,45 @@ const CORE_VERSION = '3.5.19';
         const mb = await grab('怪物圖鑑'); if (mb) GM_setValue('mobRaw' + slot, mb);
         await grab('能力資訊'); } } catch (e) {}
     try { closePopups(); } catch (e) {}
-    // 左下「狩獵戰績」：伺服器記的這次掛機戰績（只看）
-    try { const hb = [...document.querySelectorAll('button')].find(x => !x.closest('#pipiCon,#pipiStats') && /狩獵\s*戰績/.test(x.textContent || ''));
-      if (hb) { const before = new Set([...document.querySelectorAll('div,section,dialog,aside')].filter(visible)); hb.click(); await cfgWait(1500);
-        const pop = [...document.querySelectorAll('div,section,dialog,aside')].filter(e => visible(e) && !before.has(e) && !e.closest('#pipiCon,#pipiStats')).map(e => [e, (e.innerText || '').trim()]).filter(([e, t]) => t.length > 6 && t.length < 5000).sort((a, b) => b[1].length - a[1].length)[0];
-        GM_setValue('huntRec' + slot, { t: Date.now(), raw: pop ? pop[1].replace(/[ \t]+/g, ' ').slice(0, 3000) : '', cls: pop ? pop[0].tagName + '.' + String(pop[0].className || '').slice(0, 40) : 'none' });
-        if (pop) { const cl = [...pop[0].querySelectorAll('button')].find(x => /^(關閉|×|✕|返回|確定)$/.test(cfgTxt(x)) || /關閉/.test(x.getAttribute('aria-label') || '')); if (cl) cl.click(); else hb.click(); await cfgWait(400); }
-        try { closePopups(); } catch (e) {} } } catch (e) {}
     if (o) o.v = 11; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 11 });
+  }, 30000);
+
+  // ════════ 左下「狩獵戰績」：遊戲伺服器自己算的本趟戰績（只看，10 分鐘讀一次）════════
+  const hrNum = v => v == null ? null : +String(v).replace(/[,+\s]/g, '') || 0;
+  function hrParse(t) {
+    const o = { t: Date.now() }, g = re => { const m = t.match(re); return m ? m : null; };
+    let m; o.on = /線上掛機中/.test(t); m = g(/線上掛機中\s*\n\s*([^\n]+)/); if (m) o.z = m[1].trim();
+    m = g(/(\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2})\s*開始/); if (m) o.start = m[1]; m = g(/\n線上\s+([^\n]+)/); if (m) o.dur = m[1].trim();
+    m = g(/續航預估\s*\n\s*([^\n]+)/); if (m) o.samp = m[1].trim();
+    m = g(/照最近\s*(\d+)\s*分鐘/); if (m) o.win = +m[1];
+    for (const [k, lab] of [['hpE', '血量見底'], ['mpE', '魔力見底'], ['potE', '補血藥水用完']]) { m = g(new RegExp(lab + '\\s*\\n\\s*([^\\n]+)')); if (m) o[k] = m[1].trim(); }
+    m = g(/目前補法：([^\n]+)/); if (m) o.heal = m[1].trim();
+    m = g(/約\s*(\d+\s*小時\s*\d+\s*分|\d+\s*分)/); if (m) o.last = m[1].replace(/\s+/g, '');
+    m = g(/經驗\s+([\d,]+)\s+([\d,]+)\s*\n?\s*([\d.]+)\s+([\d,]+)\s*\n?\s*([\d.]+)/); if (m) { o.exp = hrNum(m[1]); o.xh = hrNum(m[2]); o.xpH = +m[3]; o.xr = hrNum(m[4]); o.xpR = +m[5]; }
+    m = g(/淨天幣\s*›?\s*([+\-]?[\d,]+)\s+([+\-]?[\d,]+)\s+([+\-]?[\d,]+)/); if (m) { o.net = hrNum(m[1]); o.gh = hrNum(m[2]); o.gr = hrNum(m[3]); }
+    m = g(/擊殺\s*›?\s*([\d,]+)\s+([\d,]+)\s+([\d,]+)/); if (m) { o.kill = hrNum(m[1]); o.kh = hrNum(m[2]); o.kr = hrNum(m[3]); }
+    m = g(/藥水損耗\s*›?\s*\n\s*(\d+)\s*瓶/); if (m) o.pot = +m[1];
+    m = g(/魔力損耗\s*›?\s*\n\s*([\d,]+)\s*MP/); if (m) o.mpUse = hrNum(m[1]);
+    o.rare = /本趟還沒有稀有掉落/.test(t) ? [] : ((t.split('掉寶公告名單上的物品')[1] || '').split('\n').map(x => x.trim()).filter(x => x && x.length < 40).slice(0, 10));
+    o.sampling = /取樣中/.test((t.split('狩獵效率')[1] || '').slice(0, 20));
+    return o; }
+  let hrAt = 0;
+  setInterval(async () => {
+    if (CONSOLE_ONLY || DEAD || step !== 'done' || cfgBusy || sellBusy || whBusy || supplyBusy || cmdBusy || ruiBusy || petBusy || craftBusy) return;
+    const want = GM_getValue('hrq', 0); if (Date.now() - hrAt < 10 * 60000 && !(want > hrAt)) return; hrAt = Date.now();
+    const hb = [...document.querySelectorAll('button')].find(x => !x.closest('#pipiCon,#pipiStats') && /狩獵\s*戰績/.test(x.textContent || '')); if (!hb) return;
+    try {
+      const findPop = () => [...document.querySelectorAll('div,section,dialog,aside')].filter(e => visible(e) && !e.closest('#pipiCon,#pipiStats') && /線上狩獵戰績|狩獵戰績/.test((e.innerText || '').slice(0, 40))).map(e => [e, (e.innerText || '').trim()]).filter(([e, t]) => t.length > 30 && t.length < 20000).sort((a, b) => a[1].length - b[1].length)[0];
+      let pop = findPop(); const opened = !pop; if (!pop) { hb.click(); await cfgWait(1500); pop = findPop(); } if (!pop) return;
+      const tabs = {}, root = pop[0];
+      for (const lab of ['總覽', '消耗', '戰利品', '收支', '歷史紀錄']) {
+        const tb = [...root.querySelectorAll('button,[role=tab],a,div,span')].find(x => x.children.length < 3 && (x.textContent || '').trim() === lab);
+        if (tb) { tb.click(); await cfgWait(900); }
+        const now = findPop(); tabs[lab] = ((now ? now[1] : (root.innerText || '')) || '').replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').slice(0, 6000); }
+      const ov = [...root.querySelectorAll('button,[role=tab],a,div,span')].find(x => x.children.length < 3 && (x.textContent || '').trim() === '總覽'); if (ov) { ov.click(); await cfgWait(500); }
+      GM_setValue('hrRaw' + slot, { t: Date.now(), tabs }); GM_setValue('hr' + slot, hrParse(tabs['總覽'] || ''));
+      if (opened) { const cl = [...root.querySelectorAll('button')].find(x => /^(關閉|×|✕|返回)$/.test(cfgTxt(x)) || /關閉/.test(x.getAttribute('aria-label') || '')); if (cl) cl.click(); else hb.click(); await cfgWait(400); }
+    } catch (e) { GM_setValue('hrErr' + slot, String(e && e.message || e)); }
   }, 30000);
   // ════════ 怪物過多自動瞬移：5 組統一（中控設定「怪物超過幾隻」，預設 6），每組自己對齊 ════════
   let tpAt = 0;
@@ -1496,7 +1527,7 @@ const CORE_VERSION = '3.5.19';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['hrq', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -2579,7 +2610,9 @@ const CORE_VERSION = '3.5.19';
                 ${(() => { const A = GM_getValue('abil' + i, null); return A && A.mr != null ? `<span>✨ 魔防 <b>${A.mr}</b></span>` : ''; })()}
                 <span>❤ ${esc(String(st.hp || '').replace(/^HP\s*/, '') || '—')}</span><span>💧 ${esc(String(st.mp || '').replace(/^MP\s*/, '') || '—')}</span>
                 <span>⭐ ${esc(String(st.exp || '').replace(/^EXP\s*/, '') || '—')}</span><span>🎒 ${esc(st.weight || '—')}</span></div>
-              <div class="v3-st" style="color:${stc}">● ${esc(stt)}</div>${pendOf(i)}</div>
+              <div class="v3-st" style="color:${stc}">● ${esc(stt)}</div>${pendOf(i)}
+              ${(() => { const H = GM_getValue('hr' + i, null); if (!H || Date.now() - H.t > 40 * 60000 || H.gh == null) return ''; const bad = [H.hpE, H.mpE, H.potE].some(x => x && !/可維持|沒有使用/.test(x));
+                return `<div style="margin-top:4px;font-size:12px;color:#a9c4d8;font-variant-numeric:tabular-nums">📊 戰績 <b style="color:#05ffa1">${sg(H.gh)}</b>/時・經驗 <b style="color:#00f0ff">${H.xpH != null ? H.xpH + '%' : '—'}</b>/時・擊殺 ${H.kh ?? '—'}/時${H.sampling ? '<span style="color:#6f8aa6">（取樣中）</span>' : ''}${bad ? ` <span style="color:#ff2a6d">⚠ 續航：${esc([H.hpE && !/可維持/.test(H.hpE) ? '血 ' + H.hpE : '', H.mpE && !/可維持/.test(H.mpE) ? '魔 ' + H.mpE : '', H.potE && !/可維持|沒有使用/.test(H.potE) ? '藥水 ' + H.potE : ''].filter(Boolean).join('、'))}</span>` : ''}</div>`; })()}</div>
               <div class="v3-q" style="grid-column:1/-1"><button class="pb" data-qk="map" data-qi="${i}"><img src="${IMG}i_tp.webp" alt="">換地圖</button><button class="pb" data-qk="bag" data-qi="${i}"><img src="${IMG}i_bag.webp" alt="">背包</button><button class="pb" data-qk="scr" data-qi="${i}"><img src="${IMG}i_screen.webp" alt="">遊戲畫面</button></div>
               <div class="more" style="grid-column:1/-1;text-align:center">點卡片其他地方：看全部狀態與操作 ›</div></div>`; }).join('');
         ov.querySelectorAll('[data-ov]').forEach(d => d.onclick = e => { const q = e.target.closest('[data-qk]'); if (q) { e.stopPropagation(); const i = +q.dataset.qi, k = q.dataset.qk; if (k === 'map') { shSub = 'map'; openSheet(i); } else { const c = sel[i], b = c && c.querySelector(k === 'bag' ? '[data-bag]' : '[data-rui]'); if (b) b.click(); } return; } shSub = 'st'; openSheet(+d.dataset.ov); }); };
@@ -2750,6 +2783,37 @@ const CORE_VERSION = '3.5.19';
         const ovP = paintOv; paintOv = () => { ovP(); try { for (let i = 1; i <= SLOTS; i++) { const card = ov.querySelector(`[data-ov="${i}"]`); if (!card || card.querySelector('.v3-rec')) continue; const b = window.__bestFor(i, 0.15); if (b && b.ok) { const d = document.createElement('div'); d.className = 'v3-rec v3-pend'; d.style.cssText = 'background:#1a1606;color:#fcee0a;grid-column:1/-1;cursor:pointer'; d.textContent = `💡 推薦換到 ${b.top[0]}（多賺約 ${Math.round(b.gain * 100)}%，到「收益」按同意）`; d.onclick = e => { e.stopPropagation(); showTab('earn'); _st(() => rk.scrollIntoView({ behavior: 'smooth' }), 200); }; card.appendChild(d); } } } catch (e) {} }; }
 
 
+
+      // ── 狩獵戰績（遊戲伺服器算的）──
+      { const hs = document.createElement('div'); hs.id = 'v3Hr'; hs.className = 'pc-sec'; hs.style.marginBottom = '12px'; pEarn.insertBefore(hs, pEarn.firstChild);
+        let hsS = 'gh', hsOpen = 0, hsTab = '總覽', hsT = 0;
+        const paintHs = force => { if (!hs.isConnected || (hs.offsetParent === null && !force) || (!force && Date.now() - hsT < 15000)) return; hsT = Date.now();
+          const R = []; for (let i = 1; i <= SLOTS; i++) { const H = GM_getValue('hr' + i, null); R.push({ i, H }); }
+          const key = { gh: o => o.H && o.H.gh, gr: o => o.H && o.H.gr, xpH: o => o.H && o.H.xpH, kh: o => o.H && o.H.kh, net: o => o.H && o.H.net }[hsS];
+          R.sort((a, b) => (key(b) ?? -1e15) - (key(a) ?? -1e15));
+          const ok = R.filter(o => o.H && o.H.gh != null), sum = f => ok.reduce((a, o) => a + (f(o.H) || 0), 0);
+          const th = (k, t) => `<th data-hss="${k}" style="cursor:pointer;padding:6px 4px;text-align:right;font-size:12px;white-space:nowrap;color:${hsS === k ? '#fcee0a' : '#a9c4d8'}">${t}${hsS === k ? '▼' : ''}</th>`;
+          const sus = H => [['血', H.hpE], ['魔', H.mpE], ['藥水', H.potE]].map(([a, b]) => b ? `<span style="color:${/可維持|沒有使用/.test(b) ? '#05ffa1' : '#ff2a6d'}">${a}${/可維持|沒有使用/.test(b) ? '✓' : '⚠'}</span>` : '').join(' ');
+          hs.innerHTML = `<div class="v3-h"><img src="${IMG}i_earn.webp" alt="">📊 狩獵戰績（遊戲伺服器算的）</div>
+            <div style="font-size:12px;color:#6f8aa6;margin:4px 0">每 10 分鐘從遊戲左下「狩獵戰績」讀一次（只看不改）。淨天幣＝打怪入帳＋自動販售－自動補買；含等回魔、補給的時間。 <button class="pb sm" data-hsq>🔄 現在重讀</button></div>
+            ${ok.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><span class="v3-tag">5 隻合計 <b style="color:#05ffa1">${sg(sum(H => H.gh))}</b>/時</span><span class="v3-tag">近期 <b>${sg(sum(H => H.gr))}</b>/時</span><span class="v3-tag">本趟淨賺 <b>${sg(sum(H => H.net))}</b></span><span class="v3-tag">擊殺 ${sum(H => H.kh)}/時</span></div>` : '<div style="color:#fcee0a;font-size:13px">⏳ 還在讀，第一次大約 1 分鐘內出來</div>'}
+            <div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums">
+            <tr><th style="text-align:left;padding:6px 4px;font-size:12px;color:#a9c4d8">角色・地圖</th>${th('gh', '天幣/時')}${th('gr', '近期/時')}${th('xpH', '經驗%/時')}${th('kh', '擊殺/時')}${th('net', '本趟淨賺')}<th style="padding:6px 4px;font-size:12px;color:#a9c4d8">續航</th></tr>
+            ${R.map(o => { const H = o.H; if (!H) return `<tr style="border-top:1px solid #101a2e"><td style="padding:7px 4px">${esc(shortN3(o.i))}</td><td colspan="6" style="color:#6f8aa6;padding:7px 4px">還沒讀到</td></tr>`;
+              const best = ok.length > 1 && H.gh === Math.max(...ok.map(x => x.H.gh));
+              return `<tr data-hso="${o.i}" style="border-top:1px solid #101a2e;cursor:pointer;background:${hsOpen === o.i ? '#0d1a2b' : 'none'}"><td style="padding:7px 4px"><b style="color:#fff">${esc(shortN3(o.i))}</b> <span style="font-size:11px;color:#6f8aa6">${Math.round((Date.now() - H.t) / 60000)} 分前</span><div style="font-size:11px;color:#6f8aa6">${esc(H.z || '')}・${esc(H.start || '')} 起・線上 ${esc(H.dur || '')}${H.sampling ? '・取樣中' : ''}</div></td>
+                <td style="text-align:right;padding:7px 4px;color:${best ? '#05ffa1' : '#fff'};font-weight:${best ? 800 : 400}">${H.gh != null ? sg(H.gh) : '—'}</td><td style="text-align:right;padding:7px 4px">${H.gr != null ? sg(H.gr) : '—'}</td>
+                <td style="text-align:right;padding:7px 4px;color:#00f0ff">${H.xpH != null ? H.xpH + '%' : '—'}<div style="font-size:10.5px;color:#6f8aa6">${H.xh != null ? H.xh.toLocaleString() : ''}</div></td><td style="text-align:right;padding:7px 4px">${H.kh ?? '—'}</td><td style="text-align:right;padding:7px 4px">${H.net != null ? sg(H.net) : '—'}</td><td style="padding:7px 4px;white-space:nowrap">${sus(H)}</td></tr>`; }).join('')}
+            </table></div>
+            ${hsOpen ? (() => { const W = GM_getValue('hrRaw' + hsOpen, null), H = GM_getValue('hr' + hsOpen, null) || {}; const tabs = W && W.tabs || {};
+              return `<div style="margin-top:8px;border:1px solid #1d2b45;border-radius:6px;padding:8px"><b style="color:#fcee0a">${esc(shortN3(hsOpen))} 的完整戰績</b>${H.last ? `<span class="v3-tag" style="margin-left:6px">續航約 ${esc(H.last)}</span>` : ''}${H.heal ? `<span class="v3-tag">補法：${esc(H.heal)}</span>` : ''}${H.pot != null ? `<span class="v3-tag">藥水 ${H.pot} 瓶</span>` : ''}${H.rare && H.rare.length ? `<span class="v3-tag" style="color:#fcee0a">💎 ${esc(H.rare.join('、'))}</span>` : ''}
+                <div class="v3-seg">${Object.keys(tabs).map(k => `<button class="pb sm ${k === hsTab ? 'pri' : ''}" data-hst="${esc(k)}">${esc(k)}</button>`).join('')}</div>
+                <pre style="white-space:pre-wrap;font:12.5px/1.55 ${FF};color:#d8e2ee;margin:6px 0 0;max-height:60vh;overflow:auto">${esc(tabs[hsTab] || '（這一頁還沒讀到）')}</pre></div>`; })() : '<div style="font-size:11.5px;color:#6f8aa6;margin-top:6px">點一隻看完整戰績（總覽、消耗、戰利品、收支、歷史紀錄）。點表頭可以排序。</div>'}`;
+          hs.querySelectorAll('[data-hss]').forEach(b => b.onclick = () => { hsS = b.dataset.hss; paintHs(true); });
+          hs.querySelectorAll('[data-hso]').forEach(b => b.onclick = () => { const v = +b.dataset.hso; hsOpen = hsOpen === v ? 0 : v; paintHs(true); });
+          hs.querySelectorAll('[data-hst]').forEach(b => b.onclick = () => { hsTab = b.dataset.hst; paintHs(true); });
+          const q = hs.querySelector('[data-hsq]'); if (q) q.onclick = () => { GM_setValue('hrq', Date.now()); toast('📊 已請 5 個視窗重讀狩獵戰績，約 1 分鐘'); }; };
+        _si(() => { if (!document.hidden) paintHs(); }, 5000); _st(() => paintHs(true), 1500); }
       // ── 能力配點 vs 收益（收益頁）：5 隻的能力值擺在一起，看哪種配點的經驗／天幣比較划算 ──
       { const ab = document.createElement('div'); ab.id = 'v3Abil'; ab.className = 'pc-sec'; ab.style.marginBottom = '12px'; pEarn.insertBefore(ab, box.querySelector('#v3Rank').nextSibling);
         let abR = 24, abT = 0, abS = 'g';

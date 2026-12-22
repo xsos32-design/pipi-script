@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.6.6';
+const CORE_VERSION = '3.7.0';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -2343,7 +2343,7 @@ const CORE_VERSION = '3.6.6';
           ${goal > 0 ? `<div style="margin-top:8px;font-size:12px;color:var(--mu)">🎯 今日目標 ${goal.toLocaleString()}：<b style="color:#fff">${Math.max(0, Math.min(100, Math.round(tNet / goal * 100)))}%</b>${tGh > 0 && tNet < goal ? `，照現在速度約 ${((goal - tNet) / tGh).toFixed(1)} 小時後達成（推估）` : tNet >= goal ? ' 已達成 🎉' : ''}<div style="height:6px;background:#101a2e;margin-top:3px"><div style="height:6px;width:${Math.max(0, Math.min(100, tNet / goal * 100))}%;background:linear-gradient(90deg,#00f0ff,#05ffa1)"></div></div></div>` : ''}
           <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:12.5px"><tr style="color:var(--mu);font-size:11px"><td style="padding:2px 4px">角色</td><td>等級</td><td style="text-align:right">經驗/時</td><td style="text-align:right">升級</td><td style="text-align:right">天幣/時</td><td style="text-align:right">防禦</td></tr>
           ${rows.map(r => { const bad = r.ac != null && r.need != null && r.ac > r.need, lv = ((r.st.lv || '').match(/Lv\.(\d+)\s*(\S+)/) || []); return `<tr data-dj="${r.i}" style="cursor:pointer;border-top:1px solid #101a2e"><td style="padding:5px 4px;white-space:nowrap"><span style="color:${r.on ? (/✅/.test(r.st.state || '') ? '#05ffa1' : '#fcee0a') : '#ff2a6d'}">●</span> <b style="color:${COLD[r.i - 1]}">${esc(DEFAULTS[r.i - 1][1].replace(/^大嶼山/, ''))}</b></td><td style="white-space:nowrap">${lv[1] ? `${lv[1]}<span class="pc-mu" style="font-size:10px"> ${esc(lv[2] || '')} ${esc(String(r.st.exp || '').replace(/^EXP\s*/, ''))}</span>` : '—'}</td><td style="text-align:right">${r.xh != null ? '+' + r.xh.toFixed(2) + '%' : '—'}</td><td style="text-align:right;color:#fcee0a">${r.eta || '—'}</td><td style="text-align:right;color:${r.gh == null ? 'var(--mu)' : r.gh >= 0 ? '#05ffa1' : '#ff5c8a'}">${r.gh == null ? '—' : sg(r.gh)}</td><td style="text-align:right;color:${bad ? '#ff5c8a' : '#fff'}">${r.ac == null ? '—' : r.ac}</td></tr>`; }).join('')}</table>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;font-size:12px">${best ? `<span style="background:#0b1a12;border:1px solid #05ffa1;padding:3px 8px">💰 最會賺：<b>${esc(DEFAULTS[best.i - 1][1].replace(/^大嶼山/, ''))}</b> ${sg(best.gh)}/時</span>` : ''}${fast ? `<span style="background:#1a170b;border:1px solid #fcee0a;padding:3px 8px">⏫ 最快升級：<b>${esc(DEFAULTS[fast.i - 1][1].replace(/^大嶼山/, ''))}</b> ${fast.eta}</span>` : ''}${topDrop.map(d => `<span style="background:#0b1320;border:1px solid #00f0ff;padding:3px 8px">🎁 ${esc(d[0])} ×${d[1].toLocaleString()}${d[2] ? ` ≈${Math.round(d[2]).toLocaleString()}` : ''}</span>`).join('')}</div>
+          <div class="v3-sum">${best ? `<div style="--k:#05ffa1"><small>💰 最會賺</small><b>${esc(DEFAULTS[best.i - 1][1].replace(/^大嶼山/, ''))} <em>${sg(best.gh)}/時</em></b></div>` : ''}${fast ? `<div style="--k:#fcee0a"><small>⏫ 最快升級</small><b>${esc(DEFAULTS[fast.i - 1][1].replace(/^大嶼山/, ''))} <em>還要 ${fast.eta}</em></b></div>` : ''}${topDrop.map(d => `<div><small>🎁 今天掉最多</small><b>${esc(d[0])} ×${d[1].toLocaleString()}${d[2] ? ` <em>約值 ${Math.round(d[2]).toLocaleString()}</em>` : ''}</b></div>`).join('')}</div>
           <div class="pc-mu" style="font-size:11px;margin-top:6px">點角色那一列會跳到它的卡片。經驗、天幣／時用最近 1 小時算，升級時間是推估。</div>`;
         dash.querySelectorAll('[data-dj]').forEach(tr => tr.onclick = () => { const c = [...box.querySelectorAll('.pc-card')].find(x => ((x.querySelector('.pc-no') || {}).textContent || '').trim() === tr.dataset.dj); if (c) { if (c.classList.contains('mini')) { const t = c.querySelector('[data-top]'); if (t) t.click(); } c.scrollIntoView({ behavior: 'smooth', block: 'start' }); c.style.outline = '2px solid #fcee0a'; _st(() => c.style.outline = '', 1500); } });
       };
@@ -2518,6 +2518,39 @@ const CORE_VERSION = '3.6.6';
         .v3-hc .g div{background:#060a14;border:1px solid #1b3554;padding:5px 4px;text-align:center;font-size:11.5px;color:#a9c4d8}
         .v3-hc .g b{display:block;font-size:14.5px;color:#fff;font-variant-numeric:tabular-nums}
         .v3-tw table{min-width:560px}
+        .v3-card.v4{display:block!important;padding:12px;margin:0 0 12px;border-left-width:4px}
+        .v4 .c-hd{display:flex;align-items:center;gap:10px}
+        .v4 .c-hd .pt{width:52px!important;height:52px!important;flex:none}
+        .v4 .c-id{flex:1;min-width:0}
+        .v4 .nm{font-size:18px!important;line-height:1.2}
+        .v4 .c-sub{font-size:12.5px;color:#8aa0b8;margin-top:2px}
+        .v4 .c-state{flex:none;max-width:46%;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:5px 10px;border:1px solid;border-radius:999px;line-height:1.25;overflow-wrap:anywhere}
+        .v4 .c-state i{width:8px;height:8px;border-radius:50%;flex:none}
+        .v4 .c-kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+        .v4 .c-kpi div{background:#060a14;border:1px solid #1b3554;padding:7px 4px;text-align:center;min-width:0}
+        .v4 .c-kpi small{display:block;font-size:11.5px;color:#8aa0b8;line-height:1.3}
+        .v4 .c-kpi b{display:block;font-size:16px;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+        .v4 .c-bars{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+        .v4 .c-bl{display:flex;justify-content:space-between;font-size:12px;color:#a9c4d8;margin-bottom:3px;font-variant-numeric:tabular-nums}
+        .v4 .v3-bar{height:8px;border-radius:4px;min-width:0}
+        .v4 .c-map{display:flex;align-items:center;gap:10px;margin-top:10px}
+        .v4 .c-map img{width:64px;height:42px;object-fit:cover;border-radius:6px;border:1px solid #1b3554;flex:none}
+        .v4 .c-zn{font-size:14.5px;color:#fff;font-weight:700}
+        .v4 .c-hm{font-size:12px;margin-top:2px}
+        .v4 .c-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+        .v4 .c-chips span{font-size:12.5px;color:#d9f7ff;border:1px solid #1b3554;background:#060a14;padding:4px 8px;border-radius:6px}
+        .v4 .c-warn{margin-top:8px;font-size:13px;color:#ff2a6d;background:#2a0812;padding:6px 8px;border-left:3px solid #ff2a6d}
+        .v4 .c-tip{margin-top:10px;padding:8px 10px;font-size:13px;line-height:1.5;color:#e8edf3;background:#141203;border-left:3px solid #fcee0a;cursor:pointer;position:relative;padding-right:22px}
+        .v4 .c-tip b{color:#fcee0a}.v4 .c-tip span{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:#fcee0a;font-size:16px}
+        .v4 .v3-pend{margin-top:8px}
+        .v4q{grid-template-columns:repeat(4,1fr)!important;margin-top:12px!important}
+        .v4q button{flex-direction:column!important;gap:3px!important;min-height:58px!important;font-size:12.5px!important;padding:6px 2px!important;white-space:nowrap}
+        .v4q button img{width:24px!important;height:24px!important}
+        .v3-sum{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+        .v3-sum div{background:#060a14;border:1px solid #1b3554;border-left:3px solid var(--k,#00f0ff);padding:6px 8px;min-width:0}
+        .v3-sum small{display:block;font-size:11.5px;color:#8aa0b8}
+        .v3-sum b{display:block;font-size:13.5px;color:#fff;overflow-wrap:anywhere;line-height:1.35}
+        .v3-sum em{font-style:normal;color:var(--k,#00f0ff);font-variant-numeric:tabular-nums}
         `; document.documentElement.appendChild(cs); }
       const CLS = s => { s = String(s || ''); return /黑暗妖精/.test(s) ? 'darkelf' : /妖精/.test(s) ? 'elf' : /法師/.test(s) ? 'mage' : /騎士/.test(s) ? 'knight' : /王族|君主/.test(s) ? 'royal' : 'knight'; };
       const MFAM = z => { z = String(z || ''); return /水晶/.test(z) ? 'crystal' : /火龍|龍之谷/.test(z) ? 'volcano' : /風龍|山脈/.test(z) ? 'mountain' : /沙漠/.test(z) ? 'desert' : /洞穴|洞窟|窟/.test(z) ? 'cave' : /地監/.test(z) ? 'dungeon' : /森林|之谷/.test(z) ? 'forest' : /島/.test(z) ? 'island' : /激戰|要塞|被遺棄/.test(z) ? 'battle' : /神殿|祝福|屍/.test(z) ? 'temple' : /塔/.test(z) ? 'tower' : 'field'; };
@@ -2724,23 +2757,19 @@ const CORE_VERSION = '3.6.6';
       let paintOv = () => { if (!ov.isConnected) return; const now = Date.now();
         ov.innerHTML = Array.from({ length: SLOTS }, (_, k) => { const i = k + 1, st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < 60000, ok = on && /✅/.test(st.state || ''), home = GM_getValue('home' + i, ''), ac = GM_getValue('ac' + i, null), need = ZONE_AC[st.zone], gh = ghOf(i), lv = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [];
           const stc = !on ? '#ff2a6d' : ok ? '#05ffa1' : '#fcee0a', stt = !on ? '視窗沒在回報' : String(st.state || '').replace(/^[✅⚠⏳\s]+/, '');
-          return `<div class="v3-card" data-ov="${i}" style="--c:${COLV[k]}"><img class="pt" src="${IMG}${clsOf(i)}.webp" alt="">
-            <div style="min-width:0"><div class="nm">${esc(shortN3(i))} <span class="ac">${esc(accN(i))}</span></div>
-              <div class="ln"><span>${lv[1] ? 'Lv.' + lv[1] : ''} ${esc(lv[2] || '')}</span><span style="color:#fcee0a">${esc(st.gold || '')} 天幣</span>${gh != null ? `<span style="color:${gh >= 0 ? '#05ffa1' : '#ff2a6d'}">${sg(gh)}/時</span>` : ''}</div>
-              <div class="mp"><img src="${IMG}m_${MFAM(st.zone)}.webp" alt=""><div style="min-width:0;flex:1"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 ${esc(st.zone || '—')}</div><div style="font-size:11px;color:${home ? '#fcee0a' : '#6f8aa6'}">${home ? '📌 固定：' + esc(home) : '沒有固定地圖'}</div></div></div>
-              <div style="display:flex;gap:6px;align-items:center;margin-top:4px"><div class="v3-bar"><b style="width:${pct(st.hp)}%;background:#ff2a6d"></b></div><div class="v3-bar"><b style="width:${pct(st.mp)}%;background:#00a8ff"></b></div></div>
-              <div style="display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:5px;font-size:12px;color:#a9c4d8;font-variant-numeric:tabular-nums">
-                <span style="color:${ac != null && need != null && ac > need ? '#ff2a6d' : '#e8edf3'}">🛡 防禦 <b>${ac != null ? ac : '—'}</b>${need != null ? `<span style="color:#6f8aa6">（這張圖建議 ${need}）</span>` : ''}</span>
-                ${(() => { const A = GM_getValue('abil' + i, null); return A && A.mr != null ? `<span>✨ 魔防 <b>${A.mr}</b></span>` : ''; })()}
-                <span>❤ ${esc(String(st.hp || '').replace(/^HP\s*/, '') || '—')}</span><span>💧 ${esc(String(st.mp || '').replace(/^MP\s*/, '') || '—')}</span>
-                <span>⭐ ${esc(String(st.exp || '').replace(/^EXP\s*/, '') || '—')}</span><span>🎒 ${esc(st.weight || '—')}</span></div>
-              <div class="v3-st" style="color:${stc}">● ${esc(stt)}</div>${pendOf(i)}
-              ${(() => { const H = GM_getValue('hr' + i, null); if (!H || Date.now() - H.t > 40 * 60000 || H.gh == null) return ''; const bad = [H.hpE, H.mpE, H.potE].some(x => x && !/可維持|沒有使用/.test(x));
-                return `<div style="margin-top:4px;font-size:12px;color:#a9c4d8;font-variant-numeric:tabular-nums">📊 戰績 <b style="color:#05ffa1">${sg(H.gh)}</b>/時・經驗 <b style="color:#00f0ff">${H.xpH != null ? H.xpH + '%' : '—'}</b>/時・擊殺 ${H.kh ?? '—'}/時${H.sampling ? '<span style="color:#6f8aa6">（取樣中）</span>' : ''}${bad ? ` <span style="color:#ff2a6d">⚠ 續航：${esc([H.hpE && !/可維持|撐到/.test(H.hpE) ? '血 ' + H.hpE : '', H.mpE && !/可維持|撐到/.test(H.mpE) ? '魔 ' + H.mpE : '', H.potE && !/可維持|沒有使用/.test(H.potE) ? '藥水 ' + H.potE : ''].filter(Boolean).join('、'))}</span>` : ''}</div>`; })()}</div>
-              ${(() => { const L = tipsFor(i); if (!L.length) return ''; const T = L[Math.floor(Date.now() / 3600e3 + i) % L.length], n = PTIPS.indexOf(T); return `<div data-tipgo="${n}" style="grid-column:1/-1;margin-top:4px;padding:6px 8px;font-size:12.5px;line-height:1.5;color:#fcee0a;cursor:pointer;background:#141203;border-left:2px solid #fcee0a">💡 ${esc(T[1])} <span style="color:#a9c4d8">›</span></div>`; })()}
-              <div class="v3-q" style="grid-column:1/-1"><button class="pb" data-qk="map" data-qi="${i}"><img src="${IMG}i_tp.webp" alt="">換地圖</button><button class="pb" data-qk="bag" data-qi="${i}"><img src="${IMG}i_bag.webp" alt="">背包</button><button class="pb" data-qk="scr" data-qi="${i}"><img src="${IMG}i_screen.webp" alt="">遊戲畫面</button></div>
-              <div class="more" style="grid-column:1/-1;text-align:center">點卡片其他地方：看全部狀態與操作 ›</div></div>`; }).join('');
-        ov.querySelectorAll('[data-ov]').forEach(d => d.onclick = e => { const tg = e.target.closest('[data-tipgo]'); if (tg) { e.stopPropagation(); if (window.__pipiTipGo) window.__pipiTipGo(+tg.dataset.tipgo); return; } const q = e.target.closest('[data-qk]'); if (q) { e.stopPropagation(); const i = +q.dataset.qi, k = q.dataset.qk; if (k === 'map') { shSub = 'map'; openSheet(i); } else { const c = sel[i], b = c && c.querySelector(k === 'bag' ? '[data-bag]' : '[data-rui]'); if (b) b.click(); } return; } shSub = 'st'; openSheet(+d.dataset.ov); }); };
+          const H = GM_getValue('hr' + i, null), hOk = H && now - H.t < 40 * 60000 && H.gh != null, rate = hOk ? H.gh : gh, A = GM_getValue('abil' + i, null);
+          const acBad = ac != null && need != null && ac > need, hpT = String(st.hp || '').replace(/^HP\s*/, '') || '—', mpT = String(st.mp || '').replace(/^MP\s*/, '') || '—', expT = String(st.exp || '').replace(/^EXP\s*/, '') || '—';
+          const susBad = hOk ? [H.hpE && !/可維持|撐到/.test(H.hpE) ? '血量' + H.hpE : '', H.mpE && !/可維持|撐到/.test(H.mpE) ? '魔力' + H.mpE : '', H.potE && !/可維持|沒有使用|撐到/.test(H.potE) ? '藥水' + H.potE : ''].filter(Boolean) : [];
+          const tip = (() => { const L = tipsFor(i); if (!L.length) return ''; const T = L[Math.floor(Date.now() / 3600e3 + i) % L.length], n = PTIPS.indexOf(T); return `<div class="c-tip" data-tipgo="${n}">💡 <b>${esc(T[0])}小技巧</b>　${esc(T[1])}<span>›</span></div>`; })();
+          return `<div class="v3-card v4" data-ov="${i}" style="--c:${COLV[k]}">
+            <div class="c-hd"><img class="pt" src="${IMG}${clsOf(i)}.webp" alt=""><div class="c-id"><div class="nm">${esc(shortN3(i))}</div><div class="c-sub">${lv[1] ? 'Lv.' + lv[1] : ''} ${esc(lv[2] || '')}・${esc(accN(i))}</div></div><div class="c-state" style="color:${stc};border-color:${stc}"><i style="background:${stc}"></i>${esc(stt)}</div></div>
+            <div class="c-kpi"><div><small>天幣</small><b style="color:#fcee0a">${esc(st.gold || '—')}</b></div><div><small>每小時賺</small><b style="color:${rate == null ? '#fff' : rate >= 0 ? '#05ffa1' : '#ff2a6d'}">${rate != null ? sg(rate) : '—'}</b></div><div><small>經驗${hOk && H.xpH != null ? '（+' + H.xpH + '%/時）' : ''}</small><b style="color:#00f0ff">${esc(expT)}</b></div></div>
+            <div class="c-bars"><div><div class="c-bl"><span>血量</span><span>${esc(hpT)}</span></div><div class="v3-bar"><b style="width:${pct(st.hp)}%;background:#ff2a6d"></b></div></div><div><div class="c-bl"><span>魔力</span><span>${esc(mpT)}</span></div><div class="v3-bar"><b style="width:${pct(st.mp)}%;background:#00a8ff"></b></div></div></div>
+            <div class="c-map"><img src="${IMG}m_${MFAM(st.zone)}.webp" alt=""><div><div class="c-zn">📍 ${esc(st.zone || '—')}</div><div class="c-hm" style="color:${home ? '#fcee0a' : '#6f8aa6'}">${home ? (home === st.zone ? '📌 已固定在這張圖' : '📌 固定：' + esc(home)) : '沒有固定地圖'}</div></div></div>
+            <div class="c-chips"><span style="${acBad ? 'color:#ff2a6d;border-color:#ff2a6d' : ''}">🛡 防禦 <b>${ac != null ? ac : '—'}</b>${need != null ? (acBad ? '　不夠，這張圖建議 ' + need : '　夠（建議 ' + need + '）') : ''}</span>${A && A.mr != null ? `<span>✨ 魔防 <b>${A.mr}</b></span>` : ''}<span>🎒 負重 <b>${esc(st.weight || '—')}</b></span>${hOk ? `<span>⚔ 擊殺 <b>${H.kh ?? '—'}</b>/時${H.sampling ? '（取樣中）' : ''}</span>` : ''}</div>
+            ${susBad.length ? `<div class="c-warn">⚠ 續航有問題：${esc(susBad.join('、'))}</div>` : ''}${pendOf(i)}${tip}
+            <div class="v3-q v4q"><button class="pb" data-qk="map" data-qi="${i}"><img src="${IMG}i_tp.webp" alt="">換地圖</button><button class="pb" data-qk="bag" data-qi="${i}"><img src="${IMG}i_bag.webp" alt="">背包</button><button class="pb" data-qk="scr" data-qi="${i}"><img src="${IMG}i_screen.webp" alt="">遊戲畫面</button><button class="pb" data-qk="all" data-qi="${i}"><img src="${IMG}i_home.webp" alt="">全部狀態</button></div></div>`; }).join('');
+        ov.querySelectorAll('[data-ov]').forEach(d => d.onclick = e => { const tg = e.target.closest('[data-tipgo]'); if (tg) { e.stopPropagation(); if (window.__pipiTipGo) window.__pipiTipGo(+tg.dataset.tipgo); return; } const q = e.target.closest('[data-qk]'); if (q) { e.stopPropagation(); const i = +q.dataset.qi, k = q.dataset.qk; if (k === 'map') { shSub = 'map'; openSheet(i); } else if (k === 'all') { shSub = 'st'; openSheet(i); } else { const c = sel[i], b = c && c.querySelector(k === 'bag' ? '[data-bag]' : '[data-rui]'); if (b) b.click(); } return; } shSub = 'st'; openSheet(+d.dataset.ov); }); };
 
       // ── 角色詳細頁 ──
       let shI = 0, shSub = 'st';

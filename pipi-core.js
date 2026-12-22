@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.7.1';
+const CORE_VERSION = '3.7.2';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -2725,7 +2725,7 @@ const CORE_VERSION = '3.7.1';
           const hl = s => { const e = esc(s); return tQ ? e.split(esc(tQ)).join(`<mark style="background:#fcee0a;color:#000">${esc(tQ)}</mark>`) : e; };
           const who = T => Array.from({ length: SLOTS }, (_, k) => k + 1).filter(i => tipHit(T, i)).map(i => esc(shortN3(i))).join('、');
           tw.innerHTML = `<div style="font-weight:700;color:#fcee0a;margin-bottom:4px">💡 遊戲 Tips（${ALL.length} 則）</div>
-            <div style="font-size:12px;color:#6f8aa6;margin-bottom:6px">整理自 LINE 攻略群 11/30–12/22。「官方」是皮皮本人公告，「玩家」是群友經驗，數字只當參考。總覽卡片上的 💡 會依各隻職業、等級、地圖挑一則。點一則展開，可以 ⭐ 收藏（收藏的排最前面）。</div>
+            <div style="font-size:12px;color:#6f8aa6;margin-bottom:6px">整理自 LINE 攻略群 11/30 起，每天排程更新。「官方」是皮皮本人公告，「玩家」是群友經驗，數字只當參考。總覽卡片上的 💡 會依各隻職業、等級、地圖挑一則。點一則展開，可以 ⭐ 收藏（收藏的排最前面）。</div>
             <button class="pb sm ${tAdd ? 'pri' : ''}" data-tadd style="margin-bottom:8px">📝 ${tAdd ? '收起' : '新增我的筆記'}</button>
             ${tAdd ? `<div style="border:1px solid #1b3554;padding:8px;margin-bottom:8px"><input class="v3-in" data-ntt placeholder="標題，例如：龍 4 要帶銀箭" style="width:100%;box-sizing:border-box;margin-bottom:6px"><textarea class="v3-in" data-ntb placeholder="內容" style="width:100%;box-sizing:border-box;min-height:80px;margin-bottom:6px;font-family:inherit"></textarea><button class="pb pri" data-nts style="width:100%;min-height:44px">儲存筆記</button></div>` : ''}
             <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">${CATS.map(c => `<button class="pb sm ${c === tC ? 'pri' : ''}" data-tc="${esc(c)}">${esc(c)}</button>`).join('')}</div>
@@ -2742,6 +2742,34 @@ const CORE_VERSION = '3.7.1';
           tw.querySelector('[data-ts]').onchange = e => { tS = e.target.value; try { localStorage.setItem('pipiTipS', tS); } catch (er) {} paintTips(); };
           tw.querySelector('[data-tw]').onchange = e => { tW = +e.target.value; paintTips(); };
           if (foc) { const q2 = tw.querySelector('[data-tq]'); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); } };
+        // ── LINE 群組情報：每天排程整理攻略群、交易群後更新 GitHub 的 line-digest.json，這裡讀進來（新 tips 併進上面的 Tips；交易群喊價另成一區）──
+        { const DIG = 'https://raw.githubusercontent.com/xsos32-design/pipi-script/main/line-digest.json';
+          const lw = document.createElement('div'); lw.className = 'pc-sec'; lw.id = 'v3Line'; lw.style.marginBottom = '12px'; pMore.insertBefore(lw, tw.nextSibling); keepHTML(lw);
+          let lC = '全部', lQ = '', lS = 'cat', lOpen = -1, LD = null; try { lC = localStorage.getItem('pipiLineC') || '全部'; lS = localStorage.getItem('pipiLineS') || 'cat'; } catch (e) {}
+          const paintLine = () => { const D = LD; if (!D || !D.trade) { lw.innerHTML = '<div style="font-weight:700;color:#fcee0a">💬 LINE 交易群行情</div><div style="color:#6f8aa6;font-size:12px;margin-top:4px">讀取中…（每天早上排程整理後更新）</div>'; return; }
+            const foc = lw.contains(document.activeElement) && document.activeElement.hasAttribute('data-lq');
+            const G = D.trade.groups || []; const CATS = ['全部', ...G.map(g => g.name)];
+            let L = []; G.forEach(g => (g.items || []).forEach(it => L.push({ g: g.name, it })));
+            if (lC !== '全部') L = L.filter(o => o.g === lC);
+            if (lQ) L = L.filter(o => (o.g + o.it.join(' ')).includes(lQ));
+            if (lS === 'name') L.sort((a, b) => String(a.it[0]).localeCompare(String(b.it[0]), 'zh-Hant'));
+            const hl = x => { const e = esc(x || ''); return lQ ? e.split(esc(lQ)).join(`<mark style="background:#fcee0a;color:#000">${esc(lQ)}</mark>`) : e; };
+            lw.innerHTML = `<div style="font-weight:700;color:#fcee0a;margin-bottom:4px">💬 LINE 交易群行情（${esc(D.trade.range || '')}）</div>
+              <div style="font-size:12px;color:#6f8aa6;margin-bottom:6px">整理自「皮皮放置交易群」玩家喊價，不是成交價，只當參考。T＝台幣，「萬」＝天幣。更新：${esc(D.updated || '')}</div>
+              ${D.trade.rate ? `<div style="padding:8px;border:1px solid #1b3554;border-radius:6px;margin-bottom:8px;font-size:13.5px">🪙 <b>天幣行情</b>　${esc(D.trade.rate)}</div>` : ''}
+              <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">${CATS.map(c => `<button class="pb sm ${c === lC ? 'pri' : ''}" data-lc="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><input class="v3-in" data-lq placeholder="搜尋，例如：天使弓、魂體" value="${esc(lQ)}" style="flex:1 1 60%;box-sizing:border-box"><select class="v3-in" data-ls style="flex:1"><option value="cat" ${lS === 'cat' ? 'selected' : ''}>依分類</option><option value="name" ${lS === 'name' ? 'selected' : ''}>依名稱</option></select></div>
+              <div>${L.map((o, n) => `<div data-lo="${n}" style="padding:10px 0;border-top:1px solid #1b3554;cursor:pointer"><div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap"><b style="flex:1 1 40%;min-width:0;font-size:14.5px">${hl(o.it[0])}</b><span style="font-size:13px;color:#ff5c8a">${o.it[1] ? '賣 ' + hl(o.it[1]) : ''}</span><span style="font-size:13px;color:#05ffa1">${o.it[2] ? '收 ' + hl(o.it[2]) : ''}</span><span style="font-size:11.5px;color:#6f8aa6">${esc(o.g)}</span></div>${lOpen === n && o.it[3] ? `<div style="font-size:13px;line-height:1.7;margin-top:4px;color:#d9f7ff">${hl(o.it[3])}</div>` : ''}</div>`).join('') || '<div style="color:#6f8aa6;padding:8px 0">沒有符合的項目</div>'}</div>`;
+            lw.querySelectorAll('[data-lc]').forEach(b => b.onclick = () => { lC = b.dataset.lc; lOpen = -1; try { localStorage.setItem('pipiLineC', lC); } catch (e) {} paintLine(); });
+            lw.querySelectorAll('[data-lo]').forEach(d => d.onclick = () => { const n = +d.dataset.lo; lOpen = lOpen === n ? -1 : n; paintLine(); });
+            const q = lw.querySelector('[data-lq]'); q.oninput = () => { lQ = q.value.trim(); lOpen = -1; paintLine(); const q2 = lw.querySelector('[data-lq]'); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); };
+            lw.querySelector('[data-ls]').onchange = e => { lS = e.target.value; try { localStorage.setItem('pipiLineS', lS); } catch (er) {} paintLine(); };
+            if (foc) { const q2 = lw.querySelector('[data-lq]'); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); } };
+          const useDig = D => { if (!D || typeof D !== 'object') return; LD = D; let add = 0; (D.tips || []).forEach(T => { if (Array.isArray(T) && T[1] && !PTIPS.some(x => x[1] === T[1])) { PTIPS.push([String(T[0]), String(T[1]), String(T[2] || ''), String(T[3] || '玩家'), String(T[4] || ''), (T[5] && typeof T[5] === 'object') ? { cls: Array.isArray(T[5].cls) ? T[5].cls : undefined, lv: Array.isArray(T[5].lv) ? T[5].lv : undefined } : {}]); add++; } });
+            if (add) { paintTips._f = 1; paintTips(); } paintLine(); };
+          try { useDig(GM_getValue('lineDig', null)); } catch (e) {} paintLine();
+          const getDig = () => fetch(DIG + '?t=' + Math.floor(Date.now() / 600e3)).then(r => r.ok ? r.json() : null).then(D => { if (D) { try { GM_setValue('lineDig', D); } catch (e) {} useDig(D); } }).catch(() => {});
+          getDig(); setInterval(getDig, 3600e3); }
         paintTips(); window.__pipiTipGo = n => { tC = '全部'; tQ = ''; tW = 0; tOpen = n; const t = box.querySelector('[data-tab=log]'); if (t) t.click(); paintTips(); _st(() => { const el = tw.querySelector(`[data-to="${n}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 200); }; }
       let t0 = 'chars'; try { t0 = localStorage.getItem('pipiTab3') || 'chars'; } catch (e) {}
 

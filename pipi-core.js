@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.22';
+const CORE_VERSION = '3.5.23';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1386,7 +1386,10 @@ const CORE_VERSION = '3.5.22';
   setInterval(async () => {
     if (CONSOLE_ONLY || DEAD || step !== 'done' || cfgBusy || sellBusy || whBusy || supplyBusy || cmdBusy || ruiBusy || petBusy || craftBusy) return;
     const want = GM_getValue('hrq', 0); if (Date.now() - hrAt < 10 * 60000 && !(want > hrAt)) return; hrAt = Date.now(); GM_setValue('hrTry' + slot, { t: Date.now(), v: CORE_VERSION });
-    const hb = [...document.querySelectorAll('button')].find(x => !x.closest('#pipiCon,#pipiStats') && /狩獵\s*戰績/.test(x.textContent || '')); if (!hb) { GM_setValue('hrErr' + slot, '找不到狩獵戰績按鈕'); return; }
+    const hrBtn = () => { const L = [...document.querySelectorAll('button,[role=button],a,div,span')].filter(x => !x.closest('#pipiCon,#pipiStats,#pcSheet') && /狩獵\s*戰績/.test((x.textContent || '') + ' ' + (x.getAttribute('title') || '') + ' ' + (x.getAttribute('aria-label') || '')) && (x.textContent || '').length < 30); return L.find(x => x.tagName === 'BUTTON') || L.sort((p, q) => (p.textContent || '').length - (q.textContent || '').length)[0]; };
+    let hb = hrBtn();
+    if (!hb) { const pre = [...document.querySelectorAll('div,section,dialog,aside')].some(e => visible(e) && !e.closest('#pipiCon,#pipiStats') && /線上狩獵戰績/.test((e.innerText || '').slice(0, 40)));
+      if (!pre) { GM_setValue('hrErr' + slot, '找不到狩獵戰績按鈕：' + [...document.querySelectorAll('button')].filter(x => visible(x) && !x.closest('#pipiCon,#pipiStats')).map(x => (x.textContent || x.getAttribute('aria-label') || '').trim().slice(0, 8)).filter(Boolean).slice(0, 40).join('|')); return; } hb = { click() {} }; }
     try {
       const findPop = () => [...document.querySelectorAll('div,section,dialog,aside')].filter(e => visible(e) && !e.closest('#pipiCon,#pipiStats') && /線上狩獵戰績|狩獵戰績/.test((e.innerText || '').slice(0, 40))).map(e => [e, (e.innerText || '').trim()]).filter(([e, t]) => t.length > 30 && t.length < 20000).sort((a, b) => a[1].length - b[1].length)[0];
       let pop = findPop(); const opened = !pop; if (!pop) { hb.click(); await cfgWait(1500); pop = findPop(); } if (!pop) { GM_setValue('hrErr' + slot, '戰績視窗沒打開'); return; } GM_setValue('hrErr' + slot, '');

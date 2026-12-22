@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.21';
+const CORE_VERSION = '3.5.22';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1385,11 +1385,11 @@ const CORE_VERSION = '3.5.21';
   let hrAt = 0;
   setInterval(async () => {
     if (CONSOLE_ONLY || DEAD || step !== 'done' || cfgBusy || sellBusy || whBusy || supplyBusy || cmdBusy || ruiBusy || petBusy || craftBusy) return;
-    const want = GM_getValue('hrq', 0); if (Date.now() - hrAt < 10 * 60000 && !(want > hrAt)) return; hrAt = Date.now();
-    const hb = [...document.querySelectorAll('button')].find(x => !x.closest('#pipiCon,#pipiStats') && /狩獵\s*戰績/.test(x.textContent || '')); if (!hb) return;
+    const want = GM_getValue('hrq', 0); if (Date.now() - hrAt < 10 * 60000 && !(want > hrAt)) return; hrAt = Date.now(); GM_setValue('hrTry' + slot, { t: Date.now(), v: CORE_VERSION });
+    const hb = [...document.querySelectorAll('button')].find(x => !x.closest('#pipiCon,#pipiStats') && /狩獵\s*戰績/.test(x.textContent || '')); if (!hb) { GM_setValue('hrErr' + slot, '找不到狩獵戰績按鈕'); return; }
     try {
       const findPop = () => [...document.querySelectorAll('div,section,dialog,aside')].filter(e => visible(e) && !e.closest('#pipiCon,#pipiStats') && /線上狩獵戰績|狩獵戰績/.test((e.innerText || '').slice(0, 40))).map(e => [e, (e.innerText || '').trim()]).filter(([e, t]) => t.length > 30 && t.length < 20000).sort((a, b) => a[1].length - b[1].length)[0];
-      let pop = findPop(); const opened = !pop; if (!pop) { hb.click(); await cfgWait(1500); pop = findPop(); } if (!pop) return;
+      let pop = findPop(); const opened = !pop; if (!pop) { hb.click(); await cfgWait(1500); pop = findPop(); } if (!pop) { GM_setValue('hrErr' + slot, '戰績視窗沒打開'); return; } GM_setValue('hrErr' + slot, '');
       const tabs = {}, root = pop[0];
       for (const lab of ['總覽', '消耗', '戰利品', '收支', '歷史紀錄']) {
         const tb = [...root.querySelectorAll('button,[role=tab],a,div,span')].find(x => x.children.length < 3 && (x.textContent || '').trim() === lab);
@@ -1527,7 +1527,7 @@ const CORE_VERSION = '3.5.21';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['hrq', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['chat', 'hr', 'hrRaw', 'hrErr', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['hrq', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['chat', 'hr', 'hrRaw', 'hrErr', 'hrTry', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳

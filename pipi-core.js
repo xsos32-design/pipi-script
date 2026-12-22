@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.5.20';
+const CORE_VERSION = '3.5.21';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -2586,6 +2586,75 @@ const CORE_VERSION = '3.5.20';
               ${m ? `<div style="font-size:12.5px;margin-top:6px">${mem.filter(i => i !== m.src).map(i => { const o = GM_getValue('stdOk' + i, null); return `${esc(shortN3(i))} ${!o || o.v !== m.t ? '⏳ 等待比對' : o.ok ? '✅ 跟標準一樣' : o.left ? '⚠ 還有 ' + o.left + ' 項改不動（可能沒學那個技能）' : '🔧 改了 ' + o.n + ' 項，確認中'}`; }).join('　') || '這個職業只有標準這一隻'}</div>` : ''}</div>`; }).join('')}`;
           sd.querySelectorAll('[data-sdgo]').forEach(b => b.onclick = () => { const c = b.dataset.sdgo, src = +sd.querySelector(`[data-sdsel="${c}"]`).value; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `再按一次：${shortN3(src)} 當 ${c} 標準`; return; } const R2 = GM_getValue('clsStdReq', {}) || {}; R2[c] = { src, t: Date.now() }; GM_setValue('clsStdReq', R2); toast(`📌 ${shortN3(src)} 會讀一次自己的設定存成 ${c} 標準（約 1 分鐘）`); paintStd(); }); };
         paintStd(); _si(() => { if (!document.hidden && sd.offsetParent && !sd.querySelector('[data-sure]')) paintStd(); }, 5000); }
+      // ── 💡 遊戲 Tips（整理自 LINE 攻略群 11/30–12/22；官方＝皮皮本人公告）──
+      const PTIPS = [
+        // [分類, 標題, 內容, 來源, 日期, 條件{cls,lv:[a,b],z:regex}]
+        ['官方規則', '離線掛機不會被王打死', '會被打死的是剛上線又重新掛機、還沒轉成離線的那一段。手機切到背景 1 分鐘就轉離線（投票維持）。', '官方', '12/03', {}],
+        ['官方規則', '離線成績本來就比線上差', '離線掛機成果沒辦法和線上完全一樣，這是設計，不是 BUG。月卡離線最長 16 小時、無課 3 小時。', '官方', '12/18', {}],
+        ['官方規則', '衝裝成功率低於 10% 可領酋長變身卷', '衝裝率掉到 10% 以下可找官方領 10 張酋長變身卷軸；回到 10% 以上再掉下來可以再領。', '官方', '12/05', {}],
+        ['官方規則', '合法多開 vs 會被封', '不同門號、不同裝置的真實 IP 多開不封；用虛擬 IP 多開會被封。', '官方', '12/17', {}],
+        ['官方規則', '交易規矩', '不要喊假低價又不賣（破壞市場）；造謠一律封鎖。官方只賣月卡，不賣裝備。', '官方', '11/30', {}],
+        ['官方規則', '紅人只能漂白', '紅人只能靠漂白洗掉；紅人離線掛機不加正義值、經驗減半。', '官方', '12/08', {}],
+        ['官方規則', '米索莉箭不能自動買', '刻意設計成不能自動購買，不會改，要自己補。', '官方', '12/02', { cls: ['妖精'] }],
+        ['傳送・地圖', '地監書已回收', '改用「說話的卷軸」付費傳送：低等區 1–2 百、高等區 1–2 千天幣；有王的樓層要用走的。', '官方', '12/04', {}],
+        ['傳送・地圖', '樓梯 2 格內點水晶就傳送', '站在樓梯出入口 2 格內點水晶就能傳送，不用硬走到樓梯上。', '官方', '12/08', {}],
+        ['傳送・地圖', '遺忘之島', '直飛 15 萬天幣；免費傳送要等 6 分鐘。', '官方', '12/04', { lv: [45, 99] }],
+        ['傳送・地圖', 'BOSS 傳送費 15 萬', '投票結果維持 15 萬。', '官方', '12/08', {}],
+        ['傳送・地圖', '冰之女王出現時間', '每天 00:00、08:00、16:00 在水晶洞穴 3 樓。', '官方', '12/19', {}],
+        ['傳送・地圖', '城鎮周邊不再出怪', '村莊與城門口不再出怪，部分野外怪改回原版。', '官方', '11/30', {}],
+        ['傳送・地圖', '夢島風精靈王很危險', '龍捲風很痛（一般 150–200、強化 250–300、必殺 400+），防 73、三重魂體的 55 妖精都怕；魔防 80–110、900 血的騎士也死過。', '玩家', '12 月', { z: /夢/ }],
+        ['技能・設定', '治癒術可設 MP 門檻', '治癒魔法可設「MP 高於多少才施放」，避免把魔力用光打不出攻擊。', '官方', '11/30', {}],
+        ['技能・設定', '體力回復術可補隊友', '手動施放可補同畫面的隊員、召喚物和寵物。', '官方', '12/19', {}],
+        ['技能・設定', '帶寵物用中治補寵物', '帶寵物時用中治幫寵物補血，不要讓寵物喝水（省水錢）。', '玩家', '12 月', { cls: ['妖精'] }],
+        ['技能・設定', '召喚物會被打了', '12/18 起召喚物不再無敵，會被打、會扣血，可用魔法或藥水補；12/19 魔狼、地獄束縛犬、巨大牛人血量提高。', '官方', '12/18', { cls: ['法師'] }],
+        ['妖精', '關鍵是魂體＋三重矢', '沒有魂體轉換＋三重矢練功很慢；只有魂體建議學火，有魂體＋三重：敏妖學風、智妖學水。', '玩家', '12 月', { cls: ['妖精'] }],
+        ['妖精', '弓的傷害排名', '織天使弓 > 赤焰弓 > 沙哈之弓 > 尤米弓。赤焰弓 CP 最高；沙哈普攻最好但要帶箭（不帶約少 8–10 點），官方也說沙哈不帶箭只是備用。', '玩家', '12/18', { cls: ['妖精'] }],
+        ['妖精', '配點', '敏妖先點到 25 再點智；智妖拿弓適合放魔法。魅力基本 9＋隱藏 12＝21 可帶 3 隻寵物，帶 5 隻要魅 18。', '玩家', '12 月', { cls: ['妖精'] }],
+        ['妖精', '15–30 級練功點', '古魯丁地監 1–2 樓、眠龍洞穴 1–2 樓；眠龍 1 樓有妖精裝備材料，可回妖精森林做裝。', '玩家', '12 月', { cls: ['妖精'], lv: [15, 30] }],
+        ['妖精', '28–40 級練功點', '龍之谷地監 2 樓，32 學通暢後再往上；裝備穩了去火龍窟（帶貓或狗）、龍之谷 4–6 樓。', '玩家', '12 月', { cls: ['妖精'], lv: [28, 40] }],
+        ['妖精', '40 級以上', '象牙塔 7–8 樓、遺忘之島、奧塔；48 級以後象牙塔才比較有感。50 級試煉可做賽菲亞靴 +5。', '玩家', '12 月', { cls: ['妖精'], lv: [40, 99] }],
+        ['法師', '天使魔杖＝衝等關鍵', '有天使魔杖後去象牙塔 7–8 樓「爆爆樂」：40–43 級 Miss 多，43–44 級起穩刷到 60。', '玩家', '12/16', { cls: ['法師'], lv: [38, 99] }],
+        ['法師', '天使法師配置', '起手精神 18、智力 18；50 級後升級全點智力。智力裝順序：老舊的智力項鍊／智力項鍊 > 智力戒指 ×2 > 馬庫爾之帽；解 100 個圖鑑成就選智力 +1。', '玩家', '12/16', { cls: ['法師'] }],
+        ['法師', '20–40 級練功', '20 多級拿鎖破或長劍、變骷髏去龍之谷地監 1–2 樓；24 級可衝龍 2。有瑪那後龍之谷 2–6 樓、歐瑞都能待，防 45 可去龍洞。', '玩家', '12 月', { cls: ['法師'], lv: [20, 40] }],
+        ['法師', '龍 2 打法', '龍 2 不要爆，用敲的：魔力 90% 以上丟火箭、以下用魔奪。', '玩家', '12 月', { cls: ['法師'], z: /龍之谷/ }],
+        ['法師', '召喚與魅力', '召喚 2 隻點體力、召喚 3 隻魅力點到 12；法師初治就能補很多，寵物也用初治。', '玩家', '12 月', { cls: ['法師'] }],
+        ['法師', '打王很難吸寶', '打王時召喚物的傷害不算吸寶，法師很難吸到寶。', '玩家', '12 月', { cls: ['法師'] }],
+        ['騎士', '騎士重點', '防 32 帶 +0 銀長劍就能掛龍 2；體騎先打不死系，+6 精靈匕首約 40 萬就能去象牙塔；52 級變死騎才明顯加速。', '玩家', '12 月', { cls: ['騎士'] }],
+        ['騎士', '防禦門檻', '防 60 被打約 140、防 63 被打約 50–60（玩家實測）；象牙塔 6 樓與火窟是 56 防常去的地方。', '玩家', '12 月', { cls: ['騎士'] }],
+        ['王族', '血盟', '有包月或 38 級，王族要把盟員階級調到「一般」對方才能用血盟功能；45 級以上王族盟主才能攻城宣戰。', '玩家', '12 月', { cls: ['王族', '君主'] }],
+        ['王族', '基本裝', '抗魔頭盔、精靈鏈甲、內衣、保護者斗篷、鋼鐵手套、鋼鐵長靴、反擊盾牌。王族力量上限 20。', '玩家', '12 月', { cls: ['王族', '君主'] }],
+        ['即將推出', '黑妖', '官方預告約聖誕節前後上線，強度還在討論；另有推廣幣商人、暗影神殿。', '官方', '12/13', {}],
+        ['即將推出', '投票中', '召喚控制戒指是否放身上就生效（12/16）；變身是否有能力、每週買或永久、收集功能（12/17）。', '官方', '12/17', {}],
+        ['市場', '價格參考（玩家喊價）', '三重矢 2,500–3,250；沙哈之弓 200–400T；天使魔杖 300T→1,500T 收不到；魔法書（召喚術）40→80 萬；回憶蠟燭商店 15 萬；老舊的力量項鍊 400 萬。T＝台幣，其他是天幣，只當參考。', '玩家', '12/20', {}],
+      ];
+      const tipLv = i => +(String((GM_getValue('st' + i, null) || {}).lv || '').match(/Lv\.?\s*(\d+)/) || [])[1] || 0;
+      const tipCls = i => (String((GM_getValue('st' + i, null) || {}).lv || '').match(/Lv\.?\s*\d+\s*(\S+)/) || [])[1] || ['妖精', '法師', '法師', '妖精', '法師'][i - 1];
+      const tipHit = (T, i) => { const c = T[5] || {}; if (!c.cls && !c.lv && !c.z) return false; const lv = tipLv(i), cl = tipCls(i), z = String((GM_getValue('st' + i, null) || {}).zone || ''); return (!c.cls || c.cls.includes(cl)) && (!c.lv || (lv >= c.lv[0] && lv <= c.lv[1])) && (!c.z || c.z.test(z)); };
+      const tipsFor = i => PTIPS.filter(T => tipHit(T, i)).sort((a, b) => ((b[5].z ? 4 : 0) + (b[5].lv ? 2 : 0)) - ((a[5].z ? 4 : 0) + (a[5].lv ? 2 : 0)));
+      { const tw = document.createElement('div'); tw.className = 'pc-sec'; tw.id = 'v3Tips'; tw.style.marginBottom = '12px'; pMore.insertBefore(tw, moH.nextSibling); keepHTML(tw);
+        let tC = '全部', tQ = '', tS = 'cat', tOpen = -1, tW = 0; try { tC = localStorage.getItem('pipiTipC') || '全部'; tS = localStorage.getItem('pipiTipS') || 'cat'; } catch (e) {}
+        const CATS = ['全部', '我的角色', ...[...new Set(PTIPS.map(T => T[0]))]];
+        const dKey = d => { const m = String(d).match(/(\d+)\/(\d+)/); return m ? +m[1] * 100 + +m[2] : 1200; };
+        const paintTips = () => { const foc = tw.contains(document.activeElement) && document.activeElement.tagName === 'INPUT'; let L = PTIPS.map((T, n) => ({ T, n }));
+          if (tC === '我的角色') L = L.filter(o => Array.from({ length: SLOTS }, (_, k) => k + 1).some(i => tipHit(o.T, i))); else if (tC !== '全部') L = L.filter(o => o.T[0] === tC);
+          if (tW) L = L.filter(o => tipHit(o.T, tW));
+          if (tQ) L = L.filter(o => (o.T[0] + o.T[1] + o.T[2]).includes(tQ));
+          if (tS === 'new') L.sort((a, b) => dKey(b.T[4]) - dKey(a.T[4])); else if (tS === 'off') L.sort((a, b) => (a.T[3] === '官方' ? 0 : 1) - (b.T[3] === '官方' ? 0 : 1));
+          const hl = s => { const e = esc(s); return tQ ? e.split(esc(tQ)).join(`<mark style="background:#fcee0a;color:#000">${esc(tQ)}</mark>`) : e; };
+          const who = T => Array.from({ length: SLOTS }, (_, k) => k + 1).filter(i => tipHit(T, i)).map(i => esc(shortN3(i))).join('、');
+          tw.innerHTML = `<div style="font-weight:700;color:#fcee0a;margin-bottom:4px">💡 遊戲 Tips（${PTIPS.length} 則）</div>
+            <div style="font-size:12px;color:#6f8aa6;margin-bottom:6px">整理自 LINE 攻略群 11/30–12/22。「官方」是皮皮本人公告，「玩家」是群友經驗，數字只當參考。總覽卡片上的 💡 會依各隻職業、等級、地圖挑一則。</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">${CATS.map(c => `<button class="pb sm ${c === tC ? 'pri' : ''}" data-tc="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><input class="v3-in" data-tq placeholder="搜尋，例如：沙哈、夢島、魅力" value="${esc(tQ)}" style="flex:1;min-width:150px"><select class="v3-in" data-ts><option value="cat" ${tS === 'cat' ? 'selected' : ''}>依分類</option><option value="new" ${tS === 'new' ? 'selected' : ''}>新的在前</option><option value="off" ${tS === 'off' ? 'selected' : ''}>官方在前</option></select><select class="v3-in" data-tw><option value="0">適用：全部角色</option>${Array.from({ length: SLOTS }, (_, k) => `<option value="${k + 1}" ${tW === k + 1 ? 'selected' : ''}>只看適合 ${esc(shortN3(k + 1))}</option>`).join('')}</select></div>
+            <div>${L.map(({ T, n }) => { const w = who(T); return `<div data-to="${n}" style="padding:7px 0;border-top:1px solid #1b3554;cursor:pointer"><div style="display:flex;gap:6px;align-items:baseline"><span style="font-size:11px;padding:1px 6px;border-radius:4px;background:${T[3] === '官方' ? '#2a2408;color:#fcee0a' : '#0c2236;color:#00f0ff'}">${T[3]}</span><b style="flex:1">${hl(T[1])}</b><span style="font-size:11.5px;color:#6f8aa6">${esc(T[0])}・${esc(T[4])} ${tOpen === n ? '▴' : '▾'}</span></div>
+              ${tOpen === n ? `<div style="font-size:13px;line-height:1.7;margin-top:4px;color:#d9f7ff">${hl(T[2])}</div>${w ? `<div style="font-size:12px;color:#05ffa1;margin-top:2px">適合：${w}</div>` : ''}` : `<div style="font-size:12.5px;color:#a9c4d8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${hl(T[2])}</div>`}</div>`; }).join('') || '<div style="color:#6f8aa6;padding:8px 0">沒有符合的 tips</div>'}</div>`;
+          tw.querySelectorAll('[data-tc]').forEach(b => b.onclick = () => { tC = b.dataset.tc; tOpen = -1; try { localStorage.setItem('pipiTipC', tC); } catch (e) {} paintTips(); });
+          tw.querySelectorAll('[data-to]').forEach(d => d.onclick = () => { const n = +d.dataset.to; tOpen = tOpen === n ? -1 : n; paintTips(); });
+          const q = tw.querySelector('[data-tq]'); q.oninput = () => { tQ = q.value.trim(); paintTips(); const q2 = tw.querySelector('[data-tq]'); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); };
+          tw.querySelector('[data-ts]').onchange = e => { tS = e.target.value; try { localStorage.setItem('pipiTipS', tS); } catch (er) {} paintTips(); };
+          tw.querySelector('[data-tw]').onchange = e => { tW = +e.target.value; paintTips(); };
+          if (foc) { const q2 = tw.querySelector('[data-tq]'); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); } };
+        paintTips(); window.__pipiTipGo = n => { tC = '全部'; tQ = ''; tW = 0; tOpen = n; const t = box.querySelector('[data-tab=log]'); if (t) t.click(); paintTips(); _st(() => { const el = tw.querySelector(`[data-to="${n}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 200); }; }
       let t0 = 'chars'; try { t0 = localStorage.getItem('pipiTab3') || 'chars'; } catch (e) {}
 
       // ── 總覽：5 隻角色卡（點開＝角色詳細頁） ──
@@ -2613,9 +2682,10 @@ const CORE_VERSION = '3.5.20';
               <div class="v3-st" style="color:${stc}">● ${esc(stt)}</div>${pendOf(i)}
               ${(() => { const H = GM_getValue('hr' + i, null); if (!H || Date.now() - H.t > 40 * 60000 || H.gh == null) return ''; const bad = [H.hpE, H.mpE, H.potE].some(x => x && !/可維持|沒有使用/.test(x));
                 return `<div style="margin-top:4px;font-size:12px;color:#a9c4d8;font-variant-numeric:tabular-nums">📊 戰績 <b style="color:#05ffa1">${sg(H.gh)}</b>/時・經驗 <b style="color:#00f0ff">${H.xpH != null ? H.xpH + '%' : '—'}</b>/時・擊殺 ${H.kh ?? '—'}/時${H.sampling ? '<span style="color:#6f8aa6">（取樣中）</span>' : ''}${bad ? ` <span style="color:#ff2a6d">⚠ 續航：${esc([H.hpE && !/可維持/.test(H.hpE) ? '血 ' + H.hpE : '', H.mpE && !/可維持/.test(H.mpE) ? '魔 ' + H.mpE : '', H.potE && !/可維持|沒有使用/.test(H.potE) ? '藥水 ' + H.potE : ''].filter(Boolean).join('、'))}</span>` : ''}</div>`; })()}</div>
+              ${(() => { const L = tipsFor(i); if (!L.length) return ''; const T = L[Math.floor(Date.now() / 3600e3 + i) % L.length], n = PTIPS.indexOf(T); return `<div data-tipgo="${n}" style="grid-column:1/-1;margin-top:2px;font-size:12px;color:#fcee0a;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">💡 ${esc(T[1])}：<span style="color:#a9c4d8">${esc(T[2])}</span></div>`; })()}
               <div class="v3-q" style="grid-column:1/-1"><button class="pb" data-qk="map" data-qi="${i}"><img src="${IMG}i_tp.webp" alt="">換地圖</button><button class="pb" data-qk="bag" data-qi="${i}"><img src="${IMG}i_bag.webp" alt="">背包</button><button class="pb" data-qk="scr" data-qi="${i}"><img src="${IMG}i_screen.webp" alt="">遊戲畫面</button></div>
               <div class="more" style="grid-column:1/-1;text-align:center">點卡片其他地方：看全部狀態與操作 ›</div></div>`; }).join('');
-        ov.querySelectorAll('[data-ov]').forEach(d => d.onclick = e => { const q = e.target.closest('[data-qk]'); if (q) { e.stopPropagation(); const i = +q.dataset.qi, k = q.dataset.qk; if (k === 'map') { shSub = 'map'; openSheet(i); } else { const c = sel[i], b = c && c.querySelector(k === 'bag' ? '[data-bag]' : '[data-rui]'); if (b) b.click(); } return; } shSub = 'st'; openSheet(+d.dataset.ov); }); };
+        ov.querySelectorAll('[data-ov]').forEach(d => d.onclick = e => { const tg = e.target.closest('[data-tipgo]'); if (tg) { e.stopPropagation(); if (window.__pipiTipGo) window.__pipiTipGo(+tg.dataset.tipgo); return; } const q = e.target.closest('[data-qk]'); if (q) { e.stopPropagation(); const i = +q.dataset.qi, k = q.dataset.qk; if (k === 'map') { shSub = 'map'; openSheet(i); } else { const c = sel[i], b = c && c.querySelector(k === 'bag' ? '[data-bag]' : '[data-rui]'); if (b) b.click(); } return; } shSub = 'st'; openSheet(+d.dataset.ov); }); };
 
       // ── 角色詳細頁 ──
       let shI = 0, shSub = 'st';

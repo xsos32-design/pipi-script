@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.8.1';
+const CORE_VERSION = '3.8.2';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -553,7 +553,7 @@ const CORE_VERSION = '3.8.1';
       if (cat === '掉落' && ((g = t.match(/^(.+?)\s+給你\s+(.+?)(?:\s*[(（]\s*(\d[\d,]*)\s*[)）])?$/)) ||
           (g = t.match(/^()(?:你)?(?:撿起|撿到|獲得|得到)了?\s*[「【]?(.+?)[」】]?(?:\s*[(（×x]\s*(\d[\d,]*)\s*[)）]?)?$/)))) {
         if (/金幣|天幣/.test(g[2])) ev('gold', g[2], num(g[3]) || 1); else if (!/種物品|^\d/.test(g[2])) { ev('loot', g[2], num(g[3]) || 1); try { if ((GM_getValue('protect', []) || []).includes(g[2]) && Date.now() - (handleLine._p || 0) > 60000) { handleLine._p = Date.now(); log('🛡 保護名單物品入手：' + g[2]); notify(`🛡 第${slot}組 ${acc.c} 拿到「${g[2]}」`, '這是你放在保護名單裡的東西，不會被自動賣掉或存倉。', 4); } } catch (e) {} }
-      } else if (/你死了|死亡了|被.+(殺死|擊殺|擊倒)|已經死亡/.test(t) && !/怪物|寵物/.test(t)) ev('death', t.slice(0, 40), 1);
+      } else if (cat !== '聊天' && !/伺服器|噴裝|隊員|怪物|寵物/.test(t) && /^(\[系統\]\s*)?你(已經)?(死了|死亡|被.+(殺死|擊殺|擊倒))/.test(t)) markDeath('chat');   // 只認「你」；「伺服器：【噴裝】某某 被 某怪 擊殺」是別的玩家
   }
   const seen = new WeakSet();
   // 訊息列改成「數畫面上每一句出現幾次」來記，不靠節點：遊戲會把同一句重畫成新節點、也可能同時畫在兩個清單裡，舊做法會把金幣和戰利品重複計算
@@ -575,11 +575,29 @@ const CORE_VERSION = '3.8.1';
       if (!lineT) lineT = _st(() => { lineT = 0; try { scanLines(); } catch (e) {} }, 300);   // 遊戲先插入空白列再填字，晚一點再讀
     }
   }).observe(document.documentElement, { childList: true, subtree: true });
+  // 死亡只從這裡記（血量歸 0、出現復活鈕、按復活鈕、聊天框寫「你死了」都會叫它，2 分鐘內只算一次），並記下死前 30 秒的狀況
+  let _dAt = 0; const vit = [], mobSeen = {};
+  function markDeath(src) { try { const now = Date.now(); if (now - _dAt < 120000) return; _dAt = now; ev('death', '角色死亡', 1);
+    const V = vit.filter(x => now - x[0] < 30000), mx = V.length ? V[V.length - 1][2] : 0, al = V.filter(x => x[1] > 0), peak = al.length ? Math.max(...al.map(x => x[1])) : 0, pt = al.filter(x => x[1] === peak).pop();
+    const zero = V.find(x => x[1] === 0), secs = pt ? Math.max(1, Math.round(((zero ? zero[0] : now) - pt[0]) / 1000)) : null, lastMp = al.length && al[al.length - 1][3] != null ? al[al.length - 1][3] : null;
+    const mobs = Object.entries(mobSeen).filter(([, t]) => now - t < 30000).map(x => x[0]).slice(0, 8);
+    const why = []; if (pt && peak >= mx * .5 && secs <= 6) why.push('短時間被打太多血'); else if (pt) why.push('血慢慢被磨光'); if (lastMp != null && lastMp < 10) why.push('魔力用完，補不了血'); if (mobs.length >= 4) why.push('同時被很多怪圍');
+    let z = ''; try { z = curZone() || ''; } catch (e) {}
+    const L = GM_getValue('deathLog' + slot, []) || []; L.push({ t: now, z, why: why.join('、') || '沒抓到死前的血量', peak, mx, secs, mp: lastMp, mobs, tr: V.filter((x, k) => k % 3 === 0 || x[1] === 0).slice(-10).map(x => x[1]) }); GM_setValue('deathLog' + slot, L.slice(-40));
+    try { onDeath(); } catch (e) {} } catch (e) {} }
+  // 舊紀錄修正（只做一次）：拿掉別的玩家的死亡廣播，改用「經驗突然倒退 3% 以上」找出真的死亡
+  setTimeout(() => { try { if (ST._dFix || slot === '?') return;
+    const real = []; let p = null; for (const x of ST.samples) { if (p && ((x[1] === p[1] && x[2] < p[2] - 3) || x[1] < p[1])) real.push([x[0], p, x]); p = x; }
+    ST.ev = ST.ev.filter(e => e[1] !== 'death').concat(real.map(r => [r[0], 'death', '角色死亡', 1])).sort((a, b) => a[0] - b[0]);
+    const D = GM_getValue('day' + slot, {}) || {}, key = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    for (const k in D) if (D[k].d) D[k].d = 0; real.forEach(r => { const k = key(r[0]); if (D[k]) D[k].d = (D[k].d || 0) + 1; }); GM_setValue('day' + slot, D);
+    const L = GM_getValue('deathLog' + slot, []) || []; real.forEach(r => { if (!L.some(o => Math.abs(o.t - r[0]) < 180000)) L.push({ t: r[0], z: r[1][4] || '', why: '舊的紀錄，那時還沒記原因', lost: r[1][1] === r[2][1] ? +(r[1][2] - r[2][2]).toFixed(1) : null }); }); L.sort((a, b) => a.t - b.t); GM_setValue('deathLog' + slot, L.slice(-40));
+    ST._dFix = 1; stDirty = true; } catch (e) {} }, 20000);
   // 死亡時會出現「死亡返回村莊」
   let deadShown = false;
   setInterval(() => {
     const d = visible(document.getElementById('er-revive-town'));
-    if (d && !deadShown) { ev('death', '角色死亡', 1); try { onDeath(); } catch (e) {} }
+    if (d && !deadShown) markDeath('revive');
     deadShown = d;
   }, 5000);
   // 離線戰報：在按「繼續我的冒險」之前先把內容記下來
@@ -629,7 +647,10 @@ const CORE_VERSION = '3.8.1';
     if (step !== 'done') return;
     const h = rd(/^HP\s*\d+\s*\/\s*\d+$/), m = rd(/^MP\s*\d+\s*\/\s*\d+$/);
     if (!h) return;
-    const now = Date.now(); hpq.push([now, h[0]]); while (hpq.length && now - hpq[0][0] > 5000) hpq.shift();
+    const now = Date.now(); vit.push([now, h[0], h[1], m && m[1] ? Math.round(m[0] / m[1] * 100) : null]); while (vit.length && now - vit[0][0] > 40000) vit.shift();
+    if (h[0] < h[1] * .45) { try { document.querySelectorAll('.battlefield .monster-card:not(.er-companion-card)').forEach(c => { if (!visible(c)) return; const n = ((c.getAttribute('aria-label') || c.innerText || '').trim().split('\n')[0] || '').slice(0, 14); if (n && !/^[\d\s\-+]+$/.test(n)) mobSeen[n] = now; }); } catch (e) {} }
+    if (h[0] === 0 && h[1] > 0) markDeath('hp0');
+    hpq.push([now, h[0]]); while (hpq.length && now - hpq[0][0] > 5000) hpq.shift();
     const drop5 = Math.max(0, Math.max(...hpq.map(x => x[1])) - h[0]);
     const k = new Date().getHours();
     ST.dmg = ST.dmg || {}; const d = ST.dmg[k] || (ST.dmg[k] = { max5: 0, low: 100, n: 0, maxHP: h[1], maxMP: m ? m[1] : 0, lowMP: 100 });
@@ -768,7 +789,7 @@ const CORE_VERSION = '3.8.1';
     if (hunt.n >= 15) { hunt = { n: 0, at: 0, picked: 0 }; return 'fail'; }
     hunt.n++;
     const rv = document.getElementById('er-revive-town');
-    if (visible(rv)) { press(rv); log('💀 角色死亡，按「死亡返回村莊」'); hunt.at = Date.now() + 3000; return 'busy'; }
+    if (visible(rv)) { markDeath('press'); press(rv); log('💀 角色死亡，按「死亡返回村莊」'); hunt.at = Date.now() + 3000; return 'busy'; }
     const inTown = leaf(/安全區休息中/);
     // 已傳送 → 離開村莊後重整，讓重整流程按 ATS 開始掛機
     if (hunt.picked) {
@@ -955,7 +976,7 @@ const CORE_VERSION = '3.8.1';
       if (c.type === 'reload') { GM_setValue('cmd' + slot, { ...c, done: 'ok' }); log('🎮 控制台指令：重整這一組'); sessionStorage.setItem('pipiRetry', '0'); location.reload(); return; }
       GM_setValue('hold' + slot, 0); log('🎮 控制台指令：傳送到「' + c.map + '」');
       closePopups(); await wait(500);
-      const rv = document.getElementById('er-revive-town'); if (visible(rv)) { press(rv); await wait(3500); }
+      const rv = document.getElementById('er-revive-town'); if (visible(rv)) { markDeath('press'); press(rv); await wait(3500); }
       const panel = document.querySelector('section.zone-panel');
       const tab = panel && panel.querySelector('[data-zone-tab=dungeon]'); if (tab) tab.click();
       const item = panel && [...panel.querySelectorAll('.zone-item')].find(b => !/安全區|尚未開放/.test(b.textContent || ''));
@@ -983,7 +1004,7 @@ const CORE_VERSION = '3.8.1';
     const w = (document.querySelector('.mobile-hud-stat.weight') || document.querySelector('[data-weight-state]')), pc = w ? parseInt(w.innerText, 10) : 0;
     if (pc >= 45 && Date.now() - GM_getValue('wAlert' + slot, 0) > 3 * 3600e3) { GM_setValue('wAlert' + slot, Date.now()); log(`🎒 負重 ${pc}%，發通知`); notify(`🎒 第${slot}組 ${acc.c} 負重 ${pc}%`, '到 50% 回血回魔會停止。請整理背包（賣掉或存倉庫）。', 4); }
   }, 5 * 60000);
-  // 死亡保護：同一張地圖 30 分鐘內死 2 次 → 固定地圖自動降一階，並通知
+  // 死亡保護：同一張地圖 30 分鐘內死 2 次 → 通知並建議低一階的地圖（換不換由使用者決定）
   function onDeath() {
     const z = curZone(), now = Date.now();
     const d = (GM_getValue('deaths' + slot, []) || []).filter(e => now - e[0] < 30 * 60000); d.push([now, z]); GM_setValue('deaths' + slot, d);
@@ -993,9 +1014,9 @@ const CORE_VERSION = '3.8.1';
     const cur = ZONE_LV[z], ac = GM_getValue('ac' + slot, null); if (cur == null) return;
     const lower = Object.keys(ZONE_AC).filter(n => ZONE_LV[n] != null && ZONE_LV[n] <= cur - 3 && !AVOID.test(n) && (ac == null || ac <= ZONE_AC[n])).sort((a, b) => ZONE_LV[b] - ZONE_LV[a])[0];
     if (!lower) { notify(`💀 第${slot}組 ${acc.c} 在「${z}」連死 2 次`, '找不到更低階的地圖，請手動處理。', 5); return; }
-    GM_setValue('home' + slot, lower); GM_setValue('deaths' + slot, []);
-    log(`🛡 死亡保護：固定地圖從「${z}」降到「${lower}」`);
-    notify(`💀 第${slot}組 ${acc.c} 在「${z}」連死 2 次`, `已自動改掛「${lower}」（怪物平均 Lv.${ZONE_LV[lower]}）。想改回去請到中控重新傳送。`, 5);
+    GM_setValue('deaths' + slot, []);
+    log(`🛡 「${z}」連死 2 次，建議改掛「${lower}」（等你決定，不會自動換）`);
+    notify(`💀 第${slot}組 ${acc.c} 在「${z}」連死 2 次`, `建議改掛「${lower}」（怪物平均 Lv.${ZONE_LV[lower]}）。要換請到中控按「換地圖」。`, 5);
   }
   // ════════ 自動存倉庫：負重到門檻 → 回村 → 把「必備品以外」的東西全部存進倉庫（存入免費、帳號共用，領出每種 30 天幣）→ 傳回固定地圖 ════════
   const WH_KEEP = /天幣|藥水|卷軸|箭$|肉$|胡蘿蔔|水果|骨頭碎片|^蛋$|糖果|烤薄餅|餅乾|項圈|精靈玉|魔法寶石|新手指南|燈籠|召喚石|磨刀石|惡魔之血|伊娃的祝福|安特的樹枝|水晶|通行證|口哨|娃娃/;
@@ -1506,7 +1527,7 @@ const CORE_VERSION = '3.8.1';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'deathLog', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -2189,7 +2210,7 @@ const CORE_VERSION = '3.8.1';
     {   // 手機推播＋視窗補開
       const el = box.querySelector('#pcPush'), pc = location.hostname === 'pipilineage.com';
       const pp = () => { const tp = pc ? GM_getValue('ntfyTopic', '') : '', ao = !!GM_getValue('autoOpen', false), canOpen = typeof GM_openInTab === 'function';
-        el.innerHTML = Hd('🔔 手機推播') + '<div class="pc-mu" style="margin-top:4px">會推播的事：角色死亡、連死 2 次自動降圖、某一組異常超過 10 分鐘／恢復、負重到 45%、保護名單的東西入手、升級自動換圖、遊戲改版、找最賺地圖的結果。不用開中控也收得到。</div>' +
+        el.innerHTML = Hd('🔔 手機推播') + '<div class="pc-mu" style="margin-top:4px">會推播的事：角色死亡、連死 2 次（附建議地圖）、某一組異常超過 10 分鐘／恢復、負重到 45%、保護名單的東西入手、升級自動換圖、遊戲改版、找最賺地圖的結果。不用開中控也收得到。</div>' +
           (pc ? `<div class="pc-row" style="margin-top:8px">手機裝「ntfy」App，訂閱這個主題：<input id="pcTp" class="pc-in" readonly value="${esc(tp)}" style="flex:1;max-width:260px"><button id="pcTpC" class="pb sm">複製</button><button id="pcTpT" class="pb sm pri">發一則測試</button></div><div id="pcTpM" class="pc-mu" style="margin-top:4px"></div>` : '<div class="pc-mu" style="margin-top:6px">訂閱用的主題名稱只在電腦的中控顯示（不經過中繼站）。</div>') +
           `<div style="margin-top:16px">${Hd('🎯 每日目標・⏰ 重整間隔')}</div><div class="pc-row" style="margin-top:6px">每天 5 組合計淨賺目標 <input id="pcGoal" type="number" step="10000" min="0" class="pc-in" style="width:140px" value="${+GM_getValue('goal', 0) || ''}" placeholder="例：300000"> 天幣（達成時推播，0＝不設）</div><div class="pc-row" style="margin-top:6px">每 <select id="pcRh" class="pc-sel">${[1, 2, 3, 6].map(h => `<option value="${h}" ${(+GM_getValue('reloadH', 0) || (GM_getValue('ptyAuto', false) ? 3 : RELOAD_HOURS)) === h ? 'selected' : ''}>${h}</option>`).join('')}</select> 小時自動重整一次（重整約花 1 分鐘、會暫時掉出隊伍；下次重整後生效）</div><label class="pc-row" style="margin-top:6px;cursor:pointer"><input type="checkbox" id="pcSmart" ${GM_getValue('smartRl', true) !== false ? 'checked' : ''}> 聰明重整：時間到時如果掛機正常就先不重整（每小時再看一次，最多連續 12 小時），卡住或異常才重整</label><div class="pc-mu" style="margin-top:4px">每天早上 8 點推播昨天的結算；每週一推播上週報表，每月 1 號推播上個月報表（淨賺、升級、最賺的圖，都已扣掉你自己買東西的錢）。</div>` + `<div style="margin-top:16px">${Hd('🪟 視窗不見自動補開')}</div><label class="pc-row" style="margin-top:6px;cursor:pointer"><input type="checkbox" id="pcAO" ${ao ? 'checked' : ''}> 某一組的視窗超過 5 分鐘沒心跳（被關掉、被瀏覽器凍結），就由其他還活著的視窗自動補開一個新的</label><div class="pc-mu" style="margin-top:4px">每組每 15 分鐘最多補開一次；按了「停止腳本／停止掛機」時不會補開。你自己故意關掉某一組的話，開著這個選項它會被開回來。${pc && !canOpen ? '<br><b style="color:#ff5c8a">⚠ 這個功能要先把外掛的安裝檔更新到 3.1.0 才會動（Tampermonkey 會跳出更新頁，按「更新」）。</b>' : ''}</div>`;
         el.querySelector('#pcAO').onchange = e => GM_setValue('autoOpen', e.target.checked);
@@ -2922,6 +2943,18 @@ const CORE_VERSION = '3.8.1';
 
 
 
+      // ── 💀 死亡紀錄（收益頁）──
+      { const dl = document.createElement('div'); dl.id = 'v3Death'; dl.className = 'pc-sec'; dl.style.marginBottom = '12px'; const at = pEarn.querySelector('#v3Rank'); pEarn.insertBefore(dl, at ? at.nextSibling : null); keepHTML(dl);
+        let who = 0, open = '';
+        const paintDl = () => { if (dl.offsetParent === null) return; const A = []; for (let i = 1; i <= SLOTS; i++) (GM_getValue('deathLog' + i, []) || []).forEach(o => A.push(Object.assign({ i }, o))); A.sort((a, b) => b.t - a.t);
+          const day0 = new Date(); day0.setHours(0, 0, 0, 0); const td = A.filter(o => o.t >= day0.getTime()).length, L = who ? A.filter(o => o.i === who) : A;
+          dl.innerHTML = `<div class="v3-h">💀 死亡紀錄 <span style="font-size:12px;color:#6f8aa6;font-weight:400">今天 ${td} 次</span></div>
+            <div class="v3-seg"><button class="pb sm ${!who ? 'pri' : ''}" data-dw="0">全部 ${A.length}</button>${Array.from({ length: SLOTS }, (_, k) => k + 1).map(i => `<button class="pb sm ${who === i ? 'pri' : ''}" data-dw="${i}">${esc(shortN3(i))} ${A.filter(o => o.i === i).length}</button>`).join('')}</div>
+            ${L.slice(0, 40).map(o => { const k = o.i + '|' + o.t, on = open === k; return `<div data-dk="${k}" style="padding:10px 0;border-top:1px solid #1b3554;cursor:pointer"><div><b style="color:#fff">${esc(shortN3(o.i))}</b>　<span style="font-size:12.5px;color:#a9c4d8">${new Date(o.t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}・${esc(o.z || '地圖不明')}</span> <span style="color:#6f8aa6">${on ? '▴' : '▾'}</span></div><div style="font-size:13.5px;color:#ff8fa8;margin-top:2px">${esc(o.why)}</div>
+              ${on ? `<div style="font-size:13px;line-height:1.7;color:#d9f7ff;margin-top:4px">${o.peak ? `${o.secs} 秒內從 ${o.peak} 滴（最大 ${o.mx}）打到 0<br>` : ''}${o.mp != null ? `死前魔力剩 ${o.mp}%<br>` : ''}${o.mobs && o.mobs.length ? `旁邊的怪：${o.mobs.map(esc).join('、')}<br>` : ''}${o.tr && o.tr.length ? `血量變化：${o.tr.join(' → ')}<br>` : ''}${o.lost != null ? `經驗掉了 ${o.lost}%` : ''}</div>` : ''}</div>`; }).join('') || '<div style="color:#05ffa1;padding:8px 0">沒有死亡紀錄</div>'}`;
+          dl.querySelectorAll('[data-dw]').forEach(b => b.onclick = () => { who = +b.dataset.dw; paintDl(); });
+          dl.querySelectorAll('[data-dk]').forEach(b => b.onclick = () => { open = open === b.dataset.dk ? '' : b.dataset.dk; paintDl(); }); };
+        _si(() => { if (!document.hidden) paintDl(); }, 5000); _st(paintDl, 1500); }
       // ── 能力配點 vs 收益（收益頁）：5 隻的能力值擺在一起，看哪種配點的經驗／天幣比較划算 ──
       { const ab = document.createElement('div'); ab.id = 'v3Abil'; ab.className = 'pc-sec'; ab.style.marginBottom = '12px'; pEarn.insertBefore(ab, box.querySelector('#v3Rank').nextSibling);
         let abR = 24, abT = 0, abS = 'g';

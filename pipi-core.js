@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '3.7.2';
+const CORE_VERSION = '3.8.0';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -46,7 +46,10 @@ const CORE_VERSION = '3.7.2';
     _wk.onerror = _wkDown;
   } catch (e) { _wk = null; }
   const _reg = (fn, ms, once) => { const id = _wid++; _wcb.set(id, [fn, once, ms || 0]); _wk.postMessage([once ? 't' : 'i', id, ms || 0]); return id; };
-  const _si = (fn, ms) => _wk ? _reg(fn, ms, false) : _wsi(fn, ms), _st = (fn, ms) => _wk ? _reg(fn, ms, true) : _wst(fn, ms);
+  // 手指／滑鼠按著的時候先不重畫：畫面在按下和放開之間被換掉，那一下點擊會不見（手機上最明顯）
+  let _pd = 0; try { const dn = () => { _pd = Date.now(); }, up = () => { _pd = 0; }; ['pointerdown', 'touchstart', 'mousedown'].forEach(t => window.addEventListener(t, dn, { capture: true, passive: true })); ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'mouseup'].forEach(t => window.addEventListener(t, up, { capture: true, passive: true })); } catch (e) {}
+  const _held = () => _pd && Date.now() - _pd < 3000;
+  const _si = (fn, ms) => { const g = () => { if (_held()) return; return fn(); }; return _wk ? _reg(g, ms, false) : _wsi(g, ms); }, _st = (fn, ms) => _wk ? _reg(fn, ms, true) : _wst(fn, ms);
   const _clr = id => { if (id >= 1e9) { _wcb.delete(id); if (_wk) _wk.postMessage(['c', id]); } else { window.clearInterval(id); window.clearTimeout(id); } };
   const clearInterval = _clr, clearTimeout = _clr;
   // 保險：Worker 如果沒在跳（被瀏覽器停掉），改回一般計時器，免得整個腳本停擺
@@ -1363,63 +1366,6 @@ const CORE_VERSION = '3.7.2';
     if (o) o.v = 11; GM_setValue('abil' + slot, o || { t: Date.now(), fail: 1, v: 11 });
   }, 30000);
 
-  // ════════ 左下「狩獵戰績」：遊戲伺服器自己算的本趟戰績（只看，10 分鐘讀一次）════════
-  const hrNum = v => v == null ? null : +String(v).replace(/[,+\s]/g, '') || 0;
-  function hrParse(t) {
-    const o = { t: Date.now() }, g = re => { const m = t.match(re); return m ? m : null; };
-    let m; o.on = /線上掛機中/.test(t); m = g(/線上掛機中\s*\n\s*([^\n]+)/); if (m) o.z = m[1].trim();
-    m = g(/(\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2})\s*開始/); if (m) o.start = m[1]; m = g(/\n線上\s+([^\n]+)/); if (m) o.dur = m[1].trim();
-    m = g(/續航預估\s*\n\s*([^\n]+)/); if (m) o.samp = m[1].trim();
-    m = g(/照最近\s*(\d+)\s*分鐘/); if (m) o.win = +m[1];
-    for (const [k, lab] of [['hpE', '血量見底'], ['mpE', '魔力見底'], ['potE', '補血藥水用完']]) { m = g(new RegExp(lab + '\\s*\\n\\s*([^\\n]+)')); if (m) o[k] = m[1].trim(); }
-    m = g(/目前補法：([^\n]+)/); if (m) o.heal = m[1].trim();
-    m = g(/約\s*(\d+\s*小時\s*\d+\s*分|\d+\s*分)/); if (m) o.last = m[1].replace(/\s+/g, '');
-    m = g(/經驗\s+([\d,]+)\s+([\d,]+)\s+([\d.]+)\s*%\s+([\d,]+)\s+([\d.]+)\s*%/); if (m) { o.exp = hrNum(m[1]); o.xh = hrNum(m[2]); o.xpH = +m[3]; o.xr = hrNum(m[4]); o.xpR = +m[5]; }
-    m = g(/淨天幣\s*›?\s*([+\-]?[\d,]+)\s+([+\-]?[\d,]+)\s+([+\-]?[\d,]+)/); if (m) { o.net = hrNum(m[1]); o.gh = hrNum(m[2]); o.gr = hrNum(m[3]); }
-    m = g(/擊殺\s*›?\s*([\d,]+)\s+([\d,]+)\s+([\d,]+)/); if (m) { o.kill = hrNum(m[1]); o.kh = hrNum(m[2]); o.kr = hrNum(m[3]); }
-    m = g(/藥水損耗\s*›?\s*\n\s*(\d+)\s*瓶/); if (m) o.pot = +m[1];
-    m = g(/魔力損耗\s*›?\s*\n\s*([\d,]+)\s*MP/); if (m) o.mpUse = hrNum(m[1]);
-    o.rare = /本趟還沒有稀有掉落/.test(t) ? [] : ((t.split('掉寶公告名單上的物品')[1] || '').split('\n').map(x => x.trim()).filter(x => x && x.length < 40).slice(0, 10));
-    o.sampling = /取樣中/.test((t.split('狩獵效率')[1] || '').slice(0, 20));
-    return o; }
-  let hrAt = 0;
-  try { if (!CONSOLE_ONLY) { const HM = [], t0 = Date.now(), put = (k, x) => { HM.push([Math.round((Date.now() - t0) / 1000), k, x, typeof step === 'string' ? step : '']); if (HM.length > 40) HM.shift(); try { GM_setValue('hrMut' + slot, { t: Date.now(), t0, HM }); if (slot !== '?' && k !== 'cls') { const L = GM_getValue('hrLog' + slot, []) || []; L.push([Date.now(), Math.round((Date.now() - t0) / 1000), k, String(x).slice(0, 90), typeof step === 'string' ? step : '', document.hidden ? 1 : 0]); GM_setValue('hrLog' + slot, L.slice(-80)); } } catch (e) {} };
-    const isA = n => n && n.nodeType === 1 && ((n.classList && n.classList.contains('er-aos-btn')) || (n.querySelector && n.querySelector('.er-aos-btn')));
-    const desc = n => { const e = n.classList && n.classList.contains('er-aos-btn') ? n : n.querySelector('.er-aos-btn'); return (n.tagName + '.' + String(n.className).slice(0, 40) + ' > ' + (e ? (e.outerHTML || '').slice(0, 220) : '')); };
-    new MutationObserver(ms => { for (const m of ms) { if (m.type === 'childList') { m.addedNodes.forEach(n => { if (isA(n)) { hrAt = 0; } if (isA(n)) put('add', desc(n) + ' @' + (m.target.tagName + '.' + String(m.target.className).slice(0, 40))); }); m.removedNodes.forEach(n => { if (isA(n)) put('del', desc(n) + ' @' + (m.target.tagName + '.' + String(m.target.className).slice(0, 40))); }); } else if (m.type === 'attributes' && m.target.classList && m.target.classList.contains('mobile-run')) { const c = String(m.target.className); if (c !== m.oldValue) put('cls', (m.oldValue || '') + ' => ' + c); } } }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
-    put('init', 'aos now: ' + document.querySelectorAll('.er-aos-btn').length + ' run:' + ((document.querySelector('.mobile-run') || {}).className || 'none')); setInterval(() => { const n = document.querySelectorAll('.er-aos-btn').length; if (n !== put._n) { put._n = n; put('cnt', String(n) + ' hidden:' + document.hidden); } }, 5000); } } catch (e) {}
-  setInterval(async () => {
-    if (CONSOLE_ONLY || DEAD || step !== 'done' || cfgBusy || sellBusy || whBusy || supplyBusy || cmdBusy || ruiBusy || petBusy || craftBusy) return;
-    const want = GM_getValue('hrq', 0); if (Date.now() - hrAt < 10 * 60000 && !(want > hrAt)) return; hrAt = Date.now(); GM_setValue('hrTry' + slot, { t: Date.now(), v: CORE_VERSION });
-    const hrBtn = () => { const A = [...document.querySelectorAll('.er-aos-btn')].filter(x => !/更換/.test(x.textContent || '')); const a1 = A.find(x => /戰績/.test((x.textContent || '') + (x.title || '') + (x.getAttribute('aria-label') || ''))) || (A.length === 1 ? A[0] : null); if (a1) return a1; const L = [...document.querySelectorAll('button,[role=button],a,div,span')].filter(x => !x.closest('#pipiCon,#pipiStats,#pcSheet') && /狩獵\s*戰績/.test((x.textContent || '') + ' ' + (x.getAttribute('title') || '') + ' ' + (x.getAttribute('aria-label') || '')) && (x.textContent || '').length < 30); const f = L.find(x => x.tagName === 'BUTTON') || L.sort((p, q) => (p.textContent || '').length - (q.textContent || '').length)[0]; if (f) return f;
-      const ps = el => { try { return (getComputedStyle(el, '::before').content || '') + (getComputedStyle(el, '::after').content || ''); } catch (e) { return ''; } };
-      const C = [...document.querySelectorAll('button,[role=button]')].filter(x => !x.closest('#pipiCon,#pipiStats,#pcSheet') && /狩獵\s*(\\a|\n)?\s*戰績|戰績/.test(ps(x) + [...x.querySelectorAll('*')].slice(0, 6).map(ps).join(''))); if (C[0]) return C[0];
-      for (const st of document.querySelectorAll('style')) { const tx = st.textContent || ''; const re = /([^{}]+)\{[^{}]*content\s*:\s*["'][^"']*戰績[^"']*["']/g; let m; while ((m = re.exec(tx))) { for (const sel of m[1].split(',')) { try { const q = sel.trim().replace(/::?(before|after)\s*$/, ''); const el = q && document.querySelector(q); if (el) return el.closest('button,[role=button]') || el; } catch (e) {} } } }
-      return null; };
-    let hb = hrBtn();
-    if (!hb) { try { const dk = document.querySelector('.mobile-dock,.mobile-run') || document.body; for (const tp of ['pointermove', 'mousemove', 'mouseover', 'pointerover']) { const E = /^pointer/.test(tp) ? PointerEvent : MouseEvent; const r = dk.getBoundingClientRect(); const ev = new E(tp, { bubbles: true, clientX: r.left + 30, clientY: r.top + 12 }); dk.dispatchEvent(ev); document.dispatchEvent(new E(tp, { bubbles: true, clientX: r.left + 30, clientY: r.top + 12 })); } window.dispatchEvent(new Event('resize')); await cfgWait(1200); hb = hrBtn(); } catch (e) {} }
-    if (!hb) { try { const rt = document.querySelector('.mobile-return-town'); const P = []; if (rt) { const r = rt.getBoundingClientRect(), dk = (document.querySelector('.mobile-dock') || rt.parentElement).getBoundingClientRect(); for (let x = dk.left + 8; x < r.left; x += 16) for (const y of [r.top + r.height / 2, r.top - 6, r.top + 4]) { const els = document.elementsFromPoint(x, y).slice(0, 3).map(e => e.tagName + '.' + String(e.className && e.className.baseVal != null ? e.className.baseVal : e.className).slice(0, 30) + '#' + e.id + (e.shadowRoot ? '[SR]' : '') + '«' + (e.textContent || '').trim().slice(0, 8) + '»').join(' < '); if (!P.includes(els)) P.push(els); } }
-      const K = [...document.querySelectorAll('[class*=record i],[class*=hunt-stat i],[class*=huntrec i],[id*=record i],[class*=battle-rec i],[class*=target-sw i],[class*=retarget i]')].slice(0, 15).map(e => e.tagName + '.' + String(e.className).slice(0, 40) + '#' + e.id);
-      const AS = [...document.scripts].map(x => (x.src || '').split('/').pop()).filter(Boolean); const SC = AS.filter(x => /hunt|record|stat|ats|battle|score|mobile/i.test(x)).slice(0, 30).concat(['#' + AS.length, location.search.slice(0, 40), 'ua:' + navigator.userAgent.slice(-40)]);
-      const CS = []; for (const st of document.querySelectorAll('style')) { const tx = st.textContent || ''; let k = -1; while ((k = tx.indexOf('戰績', k + 1)) >= 0 && CS.length < 6) CS.push((st.id || '') + ' :: ' + tx.slice(Math.max(0, k - 260), k + 160).replace(/\s+/g, ' ')); k = -1; while ((k = tx.indexOf('更換', k + 1)) >= 0 && CS.length < 9) CS.push((st.id || '') + ' :: ' + tx.slice(Math.max(0, k - 200), k + 120).replace(/\s+/g, ' ')); }
-      const AO = [...document.querySelectorAll('[class*=aos i],[id*=aos i],[class*=online-stat i],[id*=online-stat i],[class*=onlinestat i],[data-aos],[class*=retarget i],[class*=swap-target i],[class*=change-target i]')].slice(0, 20).map(e => e.tagName + '.' + String(e.className).slice(0, 50) + '#' + e.id + ' vis:' + visible(e) + ' par:' + (e.parentElement ? e.parentElement.tagName + '.' + String(e.parentElement.className).slice(0, 30) : '') + ' «' + (e.textContent || '').trim().slice(0, 12) + '»' + ' h:' + (e.outerHTML || '').slice(0, 160));
-      const GW = Object.keys(window).filter(k => /aos|onlinestat|huntstat|huntrec/i.test(k)).slice(0, 10);
-      GM_setValue('hrProbe' + slot, { t: Date.now(), CS, AO, GW, P: P.slice(0, 6), K, SC: SC.slice(-4), ver: (document.querySelector('meta[name=version]') || {}).content || '', n: document.querySelectorAll('*').length }); } catch (e) { GM_setValue('hrProbe' + slot, { t: Date.now(), err: String(e) }); } }
-    if (!hb) { const pre = [...document.querySelectorAll('div,section,dialog,aside')].some(e => visible(e) && !e.closest('#pipiCon,#pipiStats') && /線上狩獵戰績/.test((e.innerText || '').slice(0, 40)));
-      if (!pre) { hrAt = Date.now() - 9 * 60000; try { const rt = [...document.querySelectorAll('button')].find(x => !x.closest('#pipiCon,#pipiStats') && (x.textContent || '').trim() === '回村'); GM_setValue('hrBar' + slot, { t: Date.now(), hid: document.hidden, vis: document.visibilityState, cls: document.documentElement.className.slice(0, 200), html: rt ? ((rt.parentElement.parentElement || rt.parentElement).outerHTML || '').replace(/\s+/g, ' ').slice(0, 2500) : 'no 回村' }); } catch (e) {} try { const D = []; const walk = r => { r.querySelectorAll('*').forEach(e => { if (e.shadowRoot) walk(e.shadowRoot); const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('') + ' ' + (e.getAttribute('title') || '') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('data-tip') || ''); if (/戰績|更換目標|更換\s*目標/.test(own) && !e.closest('#pipiCon,#pipiStats,#pcSheet') && D.length < 12) D.push({ tag: e.tagName, cls: String(e.className || '').slice(0, 60), id: e.id, txt: own.trim().slice(0, 40), vis: visible(e), par: (e.parentElement && e.parentElement.outerHTML || '').slice(0, 300) }); }); }; walk(document); const SS = [...document.querySelectorAll('style')].map(st => st.textContent || '').filter(x => /戰績|hunt|record/i.test(x)).map(x => { const k = x.search(/戰績|hunt-?rec|huntRecord|record/i); return x.slice(Math.max(0, k - 300), k + 200); }).slice(0, 4); const BB = [...document.querySelectorAll('#gameScreen button, button')].filter(x => !x.closest('#pipiCon,#pipiStats') && !(x.textContent || '').trim()).slice(0, 30).map(x => (x.className || '') + '#' + (x.id || '') + '@' + (x.getAttribute('data-action') || x.getAttribute('aria-label') || x.title || '')).join(' | '); GM_setValue('hrDbg' + slot, { t: Date.now(), w: innerWidth, h: innerHeight, n: D.length, D, SS, BB, frames: document.querySelectorAll('iframe').length }); } catch (e) {} GM_setValue('hrErr' + slot, '找不到狩獵戰績按鈕：' + [...document.querySelectorAll('button')].filter(x => visible(x) && !x.closest('#pipiCon,#pipiStats')).map(x => (x.textContent || x.getAttribute('aria-label') || '').trim().slice(0, 8)).filter(Boolean).slice(0, 40).join('|')); return; } hb = { click() {} }; }
-    try {
-      const findPop = () => [...document.querySelectorAll('div,section,dialog,aside')].filter(e => visible(e) && !e.closest('#pipiCon,#pipiStats') && /線上狩獵戰績|狩獵戰績/.test((e.innerText || '').slice(0, 40))).map(e => [e, (e.innerText || '').trim()]).filter(([e, t]) => t.length > 30 && t.length < 20000).sort((a, b) => (/狩獵效率|續航預估|總覽[\s\S]*消耗/.test(b[1]) ? 1 : 0) - (/狩獵效率|續航預估|總覽[\s\S]*消耗/.test(a[1]) ? 1 : 0) || a[1].length - b[1].length)[0];
-      let pop = findPop(); const opened = !pop; if (!pop) { hb.click(); await cfgWait(1500); pop = findPop(); } if (!pop) { GM_setValue('hrErr' + slot, '戰績視窗沒打開'); return; } GM_setValue('hrErr' + slot, '');
-      const tabs = {}, root = pop[0];
-      for (const lab of ['總覽', '消耗', '戰利品', '收支', '歷史紀錄']) {
-        const tb = [...root.querySelectorAll('button,[role=tab],a,div,span')].find(x => x.children.length < 3 && (x.textContent || '').trim() === lab);
-        if (tb) { tb.click(); await cfgWait(900); }
-        const now = findPop(); tabs[lab] = ((now ? now[1] : (root.innerText || '')) || '').replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').slice(0, 6000); }
-      const ov = [...root.querySelectorAll('button,[role=tab],a,div,span')].find(x => x.children.length < 3 && (x.textContent || '').trim() === '總覽'); if (ov) { ov.click(); await cfgWait(500); }
-      GM_setValue('hrRaw' + slot, { t: Date.now(), tabs }); GM_setValue('hr' + slot, hrParse(tabs['總覽'] || ''));
-      if (opened) { const cl = [...root.querySelectorAll('button')].find(x => /^(關閉|×|✕|返回)$/.test(cfgTxt(x)) || /關閉/.test(x.getAttribute('aria-label') || '')); if (cl) cl.click(); else hb.click(); await cfgWait(400); }
-    } catch (e) { GM_setValue('hrErr' + slot, String(e && e.message || e)); }
-  }, 30000);
   // ════════ 怪物過多自動瞬移：5 組統一（中控設定「怪物超過幾隻」，預設 6），每組自己對齊 ════════
   let tpAt = 0;
   setInterval(async () => {
@@ -1547,7 +1493,7 @@ const CORE_VERSION = '3.7.2';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['tipFav', 'myTips', 'hrq', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['chat', 'hr', 'hrRaw', 'hrErr', 'hrTry', 'hrDbg', 'hrBar', 'hrProbe', 'hrMut', 'hrLog', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -1618,7 +1564,7 @@ const CORE_VERSION = '3.7.2';
     document.documentElement.appendChild(box);
     // 重畫時：內容一樣就不動；不一樣就保留你展開／收起的區塊和捲動位置，不會跳回頁首
     const keepHTML = e => { if (!e || e._kh) return; e._kh = 1; const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'); let last = null;
-      Object.defineProperty(e, 'innerHTML', { configurable: true, get() { return d.get.call(this); }, set(h) { h = String(h); if (h === last) return; last = h;
+      Object.defineProperty(e, 'innerHTML', { configurable: true, get() { return d.get.call(this); }, set(h) { h = String(h); if (h === last) return; if (_held() && this.firstChild) return; last = h;
         const st = {}; this.querySelectorAll('details').forEach((x, k) => { const t = ((x.querySelector('summary') || {}).textContent || '').replace(/[\d,.:+\-%]+/g, '#').trim() || '#' + k; st[t] = x.open; });
         const IN = '[style*="overflow:auto"],[style*="overflow-y:auto"],[style*="overflow: auto"]', isc = [...this.querySelectorAll(IN)].map(x => x.scrollTop);
         const sc = box.scrollTop, wy = window.scrollY, ae = document.activeElement && this.contains(document.activeElement) ? document.activeElement.id : '';
@@ -1630,7 +1576,7 @@ const CORE_VERSION = '3.7.2';
     const grid = box.querySelector('#pcGrid'), sel = {};
     // 流暢度：同一塊內容沒變就不重畫（不閃、不跳、捲動位置不會被重設）；統計／每日帳本這種大資料 20 秒才重讀一次
     const ihDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
-    const lazyH = el => { if (!el || el._lz) return el; el._lz = 1; let last = null; Object.defineProperty(el, 'innerHTML', { configurable: true, get() { return ihDesc.get.call(this); }, set(h) { h = String(h); if (h === last) return; last = h; ihDesc.set.call(this, h); } }); return el; };
+    const lazyH = el => { if (!el || el._lz) return el; el._lz = 1; let last = null; Object.defineProperty(el, 'innerHTML', { configurable: true, get() { return ihDesc.get.call(this); }, set(h) { h = String(h); if (h === last) return; if (_held() && this.firstChild) return; last = h; ihDesc.set.call(this, h); } }); return el; };
     const cacheG = (pre, ms) => { const C = {}; return i => { const c = C[i]; if (c && Date.now() - c.t < ms) return c.v; const v = GM_getValue(pre + i, null); C[i] = { t: Date.now(), v }; return v; }; };
     const statsC = cacheG('stats', 20000), dayC = cacheG('day', 20000);
     // 按了有回應：畫面下方跳一行「已送出…」
@@ -1726,7 +1672,7 @@ const CORE_VERSION = '3.7.2';
       const m = document.createElement('div'); m.id = 'pcRui';
       m.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.6);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 8px calc(12px + env(safe-area-inset-bottom,0px))';
       const tb = 'padding:6px 10px;background:#1b3554;color:#fff;border:0;border-radius:6px;cursor:pointer';
-      m.innerHTML = `<div class="ru-wrap" style="width:min(820px,100%)"><div class="ru-head"><div style="display:flex;gap:8px;align-items:center"><span class="ru-ttl">🖥 ${esc(DEFAULTS[i - 1][1])}</span><span data-t style="color:var(--mu);font-size:12px"></span><button data-x class="ru-tb dan" style="margin-left:auto">結束</button></div><div class="ru-tools"><button data-home class="ru-tb">🏠 主畫面</button><button data-back class="ru-tb">← 關掉上層</button><button data-snap class="ru-tb">🔄 重讀</button><label class="ru-ck" style="min-height:34px;font-size:13px;color:var(--mu)"><input data-dbl type="checkbox">雙擊（用背包物品）</label></div><div data-msg style="margin-top:6px;font-size:13px"></div></div><div data-body class="ru-body"></div><div data-foot class="ru-foot"></div><details class="ru-note"><summary style="cursor:pointer">說明</summary>這裡顯示的是那一組遊戲視窗「現在開著的東西」，按了由那一組代按，約 2 秒後更新。亮黃框＝已選取／已開啟。操作期間那一組的自動檢查會先暫停 40 秒（掛機照常）；按「結束」會把視窗都關掉、恢復自動。🔒 是先鎖住的功能（銷毀、封印、PVP、與玩家交易、配點確認、離開遊戲）。</details></div>`;
+      m.innerHTML = `<div class="ru-wrap" style="width:min(820px,100%)"><div class="ru-head"><div style="display:flex;gap:8px;align-items:center"><span class="ru-ttl">🖥 ${esc(DEFAULTS[i - 1][1])}</span><span data-t style="color:var(--mu);font-size:12px"></span><button data-x class="ru-tb dan" style="margin-left:auto">✕ 關閉</button></div><div class="ru-tools"><button data-home class="ru-tb">🏠 主畫面</button><button data-back class="ru-tb">← 關掉上層</button><button data-snap class="ru-tb">🔄 重讀</button><label class="ru-ck" style="min-height:34px;font-size:13px;color:var(--mu)"><input data-dbl type="checkbox">雙擊（用背包物品）</label></div><div data-msg style="margin-top:6px;font-size:13px"></div></div><div data-body class="ru-body"></div><div data-foot class="ru-foot"></div><details class="ru-note"><summary style="cursor:pointer">說明</summary>這裡顯示的是那一組遊戲視窗「現在開著的東西」，按了由那一組代按，約 2 秒後更新。亮黃框＝已選取／已開啟。操作期間那一組的自動檢查會先暫停 40 秒（掛機照常）；按「結束」會把視窗都關掉、恢復自動。🔒 是先鎖住的功能（銷毀、封印、PVP、與玩家交易、配點確認、離開遊戲）。</details></div>`;
       document.documentElement.appendChild(m);
       let seenT = -1;
       let sentAt = 0;
@@ -2664,9 +2610,6 @@ const CORE_VERSION = '3.7.2';
       const PTIPS = [
         // [分類, 標題, 內容, 來源, 日期, 條件{cls,lv:[a,b],z:regex}]
         ['官方規則', '離線掛機不會被王打死', '會被打死的是剛上線又重新掛機、還沒轉成離線的那一段。手機切到背景 1 分鐘就轉離線（投票維持）。', '官方', '12/03', {}],
-        ['官方規則', '離線成績以線上戰績取樣為準', '官方 12/22 公告：線上可以看「狩獵戰績」，確認無誤後，之後的離線成績會用這個取樣當標準來算。所以線上掛機時要在最好的地圖、裝備和設定下跑完取樣。', '官方', '12/22', {}],
-        ['官方規則', '取樣中不要手動喝水、手動施法', '狩獵戰績顯示「取樣中」時，手動喝水或手動放增益、治癒、攻擊魔法都會讓取樣時間變長。要等狀態都換過一輪、第一次補血後至少 10 分鐘、打滿 30 隻，前後半段數字差不多，才會「取樣完成」。', '官方', '12/22', {}],
-        ['官方規則', '換線或重開會重新累積近期數字', '換線或重開遊戲後，「近 N 分／時」會從新的一分鐘開始累積；淨天幣＝打怪入帳＋自動販賣－自動補貨支出。', '官方', '12/22', {}],
         ['官方規則', '離線成績本來就比線上差', '離線掛機成果沒辦法和線上完全一樣，這是設計，不是 BUG。月卡離線最長 16 小時、無課 3 小時。', '官方', '12/18', {}],
         ['官方規則', '衝裝成功率低於 10% 可領酋長變身卷', '衝裝率掉到 10% 以下可找官方領 10 張酋長變身卷軸；回到 10% 以上再掉下來可以再領。', '官方', '12/05', {}],
         ['官方規則', '合法多開 vs 會被封', '不同門號、不同裝置的真實 IP 多開不封；用虛擬 IP 多開會被封。', '官方', '12/17', {}],
@@ -2785,16 +2728,16 @@ const CORE_VERSION = '3.7.2';
       let paintOv = () => { if (!ov.isConnected) return; const now = Date.now();
         ov.innerHTML = Array.from({ length: SLOTS }, (_, k) => { const i = k + 1, st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < 60000, ok = on && /✅/.test(st.state || ''), home = GM_getValue('home' + i, ''), ac = GM_getValue('ac' + i, null), need = ZONE_AC[st.zone], gh = ghOf(i), lv = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [];
           const stc = !on ? '#ff2a6d' : ok ? '#05ffa1' : '#fcee0a', stt = !on ? '視窗沒在回報' : String(st.state || '').replace(/^[✅⚠⏳\s]+/, '');
-          const H = GM_getValue('hr' + i, null), hOk = H && now - H.t < 40 * 60000 && H.gh != null, rate = hOk ? H.gh : gh, A = GM_getValue('abil' + i, null);
+          const rate = gh, A = GM_getValue('abil' + i, null);
           const acBad = ac != null && need != null && ac > need, hpT = String(st.hp || '').replace(/^HP\s*/, '') || '—', mpT = String(st.mp || '').replace(/^MP\s*/, '') || '—', expT = String(st.exp || '').replace(/^EXP\s*/, '') || '—';
-          const susBad = hOk ? [H.hpE && !/可維持|撐到/.test(H.hpE) ? '血量' + H.hpE : '', H.mpE && !/可維持|撐到/.test(H.mpE) ? '魔力' + H.mpE : '', H.potE && !/可維持|沒有使用|撐到/.test(H.potE) ? '藥水' + H.potE : ''].filter(Boolean) : [];
+          const susBad = [];
           const tip = (() => { const L = tipsFor(i); if (!L.length) return ''; const T = L[Math.floor(Date.now() / 3600e3 + i) % L.length], n = PTIPS.indexOf(T); return `<div class="c-tip" data-tipgo="${n}">💡 <b>${esc(T[0])}小技巧</b>　${esc(T[1])}<span>›</span></div>`; })();
           return `<div class="v3-card v4" data-ov="${i}" style="--c:${COLV[k]}">
             <div class="c-hd"><img class="pt" src="${IMG}${clsOf(i)}.webp" alt=""><div class="c-id"><div class="nm">${esc(shortN3(i))}</div><div class="c-sub">${lv[1] ? 'Lv.' + lv[1] : ''} ${esc(lv[2] || '')}・${esc(accN(i))}</div></div><div class="c-state" style="color:${stc};border-color:${stc}"><i style="background:${stc}"></i>${esc(stt)}</div></div>
-            <div class="c-kpi"><div><small>天幣</small><b style="color:#fcee0a">${esc(st.gold || '—')}</b></div><div><small>每小時賺</small><b style="color:${rate == null ? '#fff' : rate >= 0 ? '#05ffa1' : '#ff2a6d'}">${rate != null ? sg(rate) : '—'}</b></div><div><small>經驗${hOk && H.xpH != null ? '（+' + H.xpH + '%/時）' : ''}</small><b style="color:#00f0ff">${esc(expT)}</b></div></div>
+            <div class="c-kpi"><div><small>天幣</small><b style="color:#fcee0a">${esc(st.gold || '—')}</b></div><div><small>每小時賺</small><b style="color:${rate == null ? '#fff' : rate >= 0 ? '#05ffa1' : '#ff2a6d'}">${rate != null ? sg(rate) : '—'}</b></div><div><small>經驗</small><b style="color:#00f0ff">${esc(expT)}</b></div></div>
             <div class="c-bars"><div><div class="c-bl"><span>血量</span><span>${esc(hpT)}</span></div><div class="v3-bar"><b style="width:${pct(st.hp)}%;background:#ff2a6d"></b></div></div><div><div class="c-bl"><span>魔力</span><span>${esc(mpT)}</span></div><div class="v3-bar"><b style="width:${pct(st.mp)}%;background:#00a8ff"></b></div></div></div>
             <div class="c-map"><img src="${IMG}m_${MFAM(st.zone)}.webp" alt=""><div><div class="c-zn">📍 ${esc(st.zone || '—')}</div><div class="c-hm" style="color:${home ? '#fcee0a' : '#6f8aa6'}">${home ? (home === st.zone ? '📌 已固定在這張圖' : '📌 固定：' + esc(home)) : '沒有固定地圖'}</div></div></div>
-            <div class="c-chips"><span style="${acBad ? 'color:#ff2a6d;border-color:#ff2a6d' : ''}">🛡 防禦 <b>${ac != null ? ac : '—'}</b>${need != null ? (acBad ? '　不夠，這張圖建議 ' + need : '　夠（建議 ' + need + '）') : ''}</span>${A && A.mr != null ? `<span>✨ 魔防 <b>${A.mr}</b></span>` : ''}<span>🎒 負重 <b>${esc(st.weight || '—')}</b></span>${hOk ? `<span>⚔ 擊殺 <b>${H.kh ?? '—'}</b>/時${H.sampling ? '（取樣中）' : ''}</span>` : ''}</div>
+            <div class="c-chips"><span style="${acBad ? 'color:#ff2a6d;border-color:#ff2a6d' : ''}">🛡 防禦 <b>${ac != null ? ac : '—'}</b>${need != null ? (acBad ? '　不夠，這張圖建議 ' + need : '　夠（建議 ' + need + '）') : ''}</span>${A && A.mr != null ? `<span>✨ 魔防 <b>${A.mr}</b></span>` : ''}<span>🎒 負重 <b>${esc(st.weight || '—')}</b></span></div>
             ${susBad.length ? `<div class="c-warn">⚠ 續航有問題：${esc(susBad.join('、'))}</div>` : ''}${pendOf(i)}${tip}
             <div class="v3-q v4q"><button class="pb" data-qk="map" data-qi="${i}"><img src="${IMG}i_tp.webp" alt="">換地圖</button><button class="pb" data-qk="bag" data-qi="${i}"><img src="${IMG}i_bag.webp" alt="">背包</button><button class="pb" data-qk="scr" data-qi="${i}"><img src="${IMG}i_screen.webp" alt="">遊戲畫面</button><button class="pb" data-qk="all" data-qi="${i}"><img src="${IMG}i_home.webp" alt="">全部狀態</button></div></div>`; }).join('');
         ov.querySelectorAll('[data-ov]').forEach(d => d.onclick = e => { const tg = e.target.closest('[data-tipgo]'); if (tg) { e.stopPropagation(); if (window.__pipiTipGo) window.__pipiTipGo(+tg.dataset.tipgo); return; } const q = e.target.closest('[data-qk]'); if (q) { e.stopPropagation(); const i = +q.dataset.qi, k = q.dataset.qk; if (k === 'map') { shSub = 'map'; openSheet(i); } else if (k === 'all') { shSub = 'st'; openSheet(i); } else { const c = sel[i], b = c && c.querySelector(k === 'bag' ? '[data-bag]' : '[data-rui]'); if (b) b.click(); } return; } shSub = 'st'; openSheet(+d.dataset.ov); }); };
@@ -2966,40 +2909,6 @@ const CORE_VERSION = '3.7.2';
 
 
 
-      // ── 狩獵戰績（遊戲伺服器算的）──
-      { const hs = document.createElement('div'); hs.id = 'v3Hr'; hs.className = 'pc-sec'; hs.style.marginBottom = '12px'; pEarn.insertBefore(hs, pEarn.firstChild);
-        let hsS = 'gh', hsOpen = 0, hsTab = '總覽', hsT = 0;
-        const paintHs = force => { if (!hs.isConnected || (hs.offsetParent === null && !force) || (!force && Date.now() - hsT < 15000)) return; hsT = Date.now();
-          const R = []; for (let i = 1; i <= SLOTS; i++) { const H = GM_getValue('hr' + i, null); R.push({ i, H }); }
-          const key = { gh: o => o.H && o.H.gh, gr: o => o.H && o.H.gr, xpH: o => o.H && o.H.xpH, kh: o => o.H && o.H.kh, net: o => o.H && o.H.net }[hsS];
-          R.sort((a, b) => (key(b) ?? -1e15) - (key(a) ?? -1e15));
-          const ok = R.filter(o => o.H && o.H.gh != null), sum = f => ok.reduce((a, o) => a + (f(o.H) || 0), 0);
-          const th = (k, t) => `<th data-hss="${k}" style="cursor:pointer;padding:6px 4px;text-align:right;font-size:12px;white-space:nowrap;color:${hsS === k ? '#fcee0a' : '#a9c4d8'}">${t}${hsS === k ? '▼' : ''}</th>`;
-          const sus = H => [['血', H.hpE], ['魔', H.mpE], ['藥水', H.potE]].map(([a, b]) => b ? `<span style="color:${/可維持|沒有使用|撐到/.test(b) ? '#05ffa1' : '#ff2a6d'}">${a}${/可維持|沒有使用|撐到/.test(b) ? '✓' : '⚠'}</span>` : '').join(' ');
-          hs.innerHTML = `<div class="v3-h"><img src="${IMG}i_earn.webp" alt="">📊 狩獵戰績（遊戲伺服器算的）</div>
-            <div style="font-size:12px;color:#6f8aa6;margin:4px 0">每 10 分鐘從遊戲左下「狩獵戰績」讀一次（只看不改）。淨天幣＝打怪入帳＋自動販售－自動補買；含等回魔、補給的時間。 <button class="pb sm" data-hsq>🔄 現在重讀</button></div>
-            ${ok.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><span class="v3-tag">5 隻合計 <b style="color:#05ffa1">${sg(sum(H => H.gh))}</b>/時</span><span class="v3-tag">近期 <b>${sg(sum(H => H.gr))}</b>/時</span><span class="v3-tag">本趟淨賺 <b>${sg(sum(H => H.net))}</b></span><span class="v3-tag">擊殺 ${sum(H => H.kh)}/時</span></div>` : '<div style="color:#fcee0a;font-size:13px">⏳ 還在讀，第一次大約 1 分鐘內出來</div>'}
-            ${innerWidth < 700 ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin:6px 0"><span style="font-size:12px;color:#6f8aa6;align-self:center">排序</span>${[['gh', '天幣/時'], ['gr', '近期/時'], ['xpH', '經驗%/時'], ['kh', '擊殺/時'], ['net', '本趟淨賺']].map(([k, t]) => `<button class="pb sm ${hsS === k ? 'pri' : ''}" data-hss="${k}">${t}</button>`).join('')}</div>` + R.map(o => { const H = o.H; if (!H) return `<div class="v3-hc" style="cursor:default"><b style="color:#fff">${esc(shortN3(o.i))}</b>　<span style="color:#6f8aa6;font-size:12.5px">還沒讀到${(() => { const e = GM_getValue('hrErr' + o.i, ''); return e ? '（' + esc(String(e).split('：')[0]) + '）' : ''; })()}</span></div>`;
-              const best = ok.length > 1 && H.gh === Math.max(...ok.map(x => x.H.gh));
-              return `<div class="v3-hc" data-hso="${o.i}" style="background:${hsOpen === o.i ? '#0d1a2b' : 'none'}"><div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap"><b style="color:#fff;font-size:15px">${best ? '🏆 ' : ''}${esc(shortN3(o.i))}</b><span style="font-size:12px;color:#a9c4d8">${esc(H.z || '')}</span><span style="flex:1"></span><span style="font-size:12px">${sus(H)}</span></div>
-                <div style="font-size:11.5px;color:#6f8aa6">${Math.round((Date.now() - H.t) / 60000)} 分前讀的・線上 ${esc(H.dur || '')}${H.sampling ? '・取樣中' : ''}</div>
-                <div class="g"><div>天幣/時<b style="color:${best ? '#05ffa1' : '#fff'}">${H.gh != null ? sg(H.gh) : '—'}</b></div><div>近期/時<b>${H.gr != null ? sg(H.gr) : '—'}</b></div><div>本趟淨賺<b>${H.net != null ? sg(H.net) : '—'}</b></div><div>經驗/時<b style="color:#00f0ff">${H.xpH != null ? H.xpH + '%' : '—'}</b></div><div>擊殺/時<b>${H.kh ?? '—'}</b></div><div>續航<b style="font-size:12.5px">${esc(H.sampling ? '取樣中' : (H.hpE || '—'))}</b></div></div></div>`; }).join('') : `<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums">
-            <tr><th style="text-align:left;padding:6px 4px;font-size:12px;color:#a9c4d8">角色・地圖</th>${th('gh', '天幣/時')}${th('gr', '近期/時')}${th('xpH', '經驗%/時')}${th('kh', '擊殺/時')}${th('net', '本趟淨賺')}<th style="padding:6px 4px;font-size:12px;color:#a9c4d8">續航</th></tr>
-            ${R.map(o => { const H = o.H; if (!H) return `<tr style="border-top:1px solid #101a2e"><td style="padding:7px 4px">${esc(shortN3(o.i))}</td><td colspan="6" style="color:#6f8aa6;padding:7px 4px">還沒讀到</td></tr>`;
-              const best = ok.length > 1 && H.gh === Math.max(...ok.map(x => x.H.gh));
-              return `<tr data-hso="${o.i}" style="border-top:1px solid #101a2e;cursor:pointer;background:${hsOpen === o.i ? '#0d1a2b' : 'none'}"><td style="padding:7px 4px"><b style="color:#fff">${esc(shortN3(o.i))}</b> <span style="font-size:11px;color:#6f8aa6">${Math.round((Date.now() - H.t) / 60000)} 分前</span><div style="font-size:11px;color:#6f8aa6">${esc(H.z || '')}・${esc(H.start || '')} 起・線上 ${esc(H.dur || '')}${H.sampling ? '・取樣中' : ''}</div></td>
-                <td style="text-align:right;padding:7px 4px;color:${best ? '#05ffa1' : '#fff'};font-weight:${best ? 800 : 400}">${H.gh != null ? sg(H.gh) : '—'}</td><td style="text-align:right;padding:7px 4px">${H.gr != null ? sg(H.gr) : '—'}</td>
-                <td style="text-align:right;padding:7px 4px;color:#00f0ff">${H.xpH != null ? H.xpH + '%' : '—'}<div style="font-size:10.5px;color:#6f8aa6">${H.xh != null ? H.xh.toLocaleString() : ''}</div></td><td style="text-align:right;padding:7px 4px">${H.kh ?? '—'}</td><td style="text-align:right;padding:7px 4px">${H.net != null ? sg(H.net) : '—'}</td><td style="padding:7px 4px;white-space:nowrap">${sus(H)}</td></tr>`; }).join('')}
-            </table></div>`}
-            ${hsOpen ? (() => { const W = GM_getValue('hrRaw' + hsOpen, null), H = GM_getValue('hr' + hsOpen, null) || {}; const tabs = W && W.tabs || {};
-              return `<div style="margin-top:8px;border:1px solid #1d2b45;border-radius:6px;padding:8px"><b style="color:#fcee0a">${esc(shortN3(hsOpen))} 的完整戰績</b>${H.last ? `<span class="v3-tag" style="margin-left:6px">續航約 ${esc(H.last)}</span>` : ''}${H.heal ? `<span class="v3-tag">補法：${esc(H.heal)}</span>` : ''}${H.pot != null ? `<span class="v3-tag">藥水 ${H.pot} 瓶</span>` : ''}${H.rare && H.rare.length ? `<span class="v3-tag" style="color:#fcee0a">💎 ${esc(H.rare.join('、'))}</span>` : ''}
-                <div class="v3-seg">${Object.keys(tabs).map(k => `<button class="pb sm ${k === hsTab ? 'pri' : ''}" data-hst="${esc(k)}">${esc(k)}</button>`).join('')}</div>
-                <pre style="white-space:pre-wrap;font:12.5px/1.55 ${FF};color:#d8e2ee;margin:6px 0 0;max-height:60vh;overflow:auto">${esc(tabs[hsTab] || '（這一頁還沒讀到）')}</pre></div>`; })() : '<div style="font-size:11.5px;color:#6f8aa6;margin-top:6px">點一隻看完整戰績（總覽、消耗、戰利品、收支、歷史紀錄）。</div>'}`;
-          hs.querySelectorAll('[data-hss]').forEach(b => b.onclick = () => { hsS = b.dataset.hss; paintHs(true); });
-          hs.querySelectorAll('[data-hso]').forEach(b => b.onclick = () => { const v = +b.dataset.hso; hsOpen = hsOpen === v ? 0 : v; paintHs(true); });
-          hs.querySelectorAll('[data-hst]').forEach(b => b.onclick = () => { hsTab = b.dataset.hst; paintHs(true); });
-          const q = hs.querySelector('[data-hsq]'); if (q) q.onclick = () => { GM_setValue('hrq', Date.now()); toast('📊 已請 5 個視窗重讀狩獵戰績，約 1 分鐘'); }; };
-        _si(() => { if (!document.hidden) paintHs(); }, 5000); _st(() => paintHs(true), 1500); }
       // ── 能力配點 vs 收益（收益頁）：5 隻的能力值擺在一起，看哪種配點的經驗／天幣比較划算 ──
       { const ab = document.createElement('div'); ab.id = 'v3Abil'; ab.className = 'pc-sec'; ab.style.marginBottom = '12px'; pEarn.insertBefore(ab, box.querySelector('#v3Rank').nextSibling);
         let abR = 24, abT = 0, abS = 'g';
@@ -3390,7 +3299,7 @@ const CORE_VERSION = '3.7.2';
   setInterval(() => { if (CONSOLE_ONLY || DEAD || PAUSE || step !== 'done' || mktBusy || whBusy || supplyBusy || cmdBusy || cfgBusy || petBusy) return;
     const hb = GM_getValue('hb', {}) || {}, now = Date.now(), alive = Object.keys(hb).filter(k => now - hb[k][0] < 2 * 60000).map(Number).sort((a, b) => a - b); if (alive[0] !== +slot) return;
     const M = GM_getValue('market', null), q = GM_getValue('mktq', 0);
-    if ((q && (!M || M.t < q)) || !M || now - M.t > 6 * 3600e3) { if (now - (scanMarket.last || 0) < 10 * 60000) return; scanMarket.last = now; scanMarket(); } }, 60000);
+    if ((q && (!M || M.t < q)) || !M || now - M.t > 3 * 3600e3) { if (now - (scanMarket.last || 0) < 10 * 60000) return; scanMarket.last = now; scanMarket(); } }, 60000);
   // ════════ 藥水／箭用量：每 30 分鐘數一次背包裡的紅色藥水和銀箭，算每小時用多少，拿來自動調補給量 ════════
   const POT = ['紅色藥水', '銀箭'];
   async function samplePot() {

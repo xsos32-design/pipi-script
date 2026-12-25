@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.0.0';
+const CORE_VERSION = '4.0.1';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -2705,6 +2705,10 @@ const CORE_VERSION = '4.0.0';
 #pcSheet .v3-mrow .bt .pb.pri{background:rgba(69,214,245,.16)!important;border-color:#45d6f5!important;color:#fff!important}
 #pcSheet .v3-mrow .bt .v3-sch{background:none!important;border:0!important;color:#8fa0b8!important;justify-content:flex-start!important;padding:0!important;font-weight:500!important;min-height:36px!important}
 #pipiCon .lr:not([data-cr]):not([data-to]):not([data-lo])>div.lr-h:not([data-iopen]):not([data-mo]):not([data-lo]){cursor:default}
+.ic{width:20px;height:20px;flex:none}
+#v3Guide .gc{background:#131b2a!important;border:1px solid #26334a!important;border-radius:16px!important}#v3Guide .gc .ic{width:44px;height:44px;display:block;margin:4px auto 12px;color:#45d6f5}#v3Guide h3{color:#fff!important}
+#v3Guide .gb button{border-radius:10px!important;background:#1c273a!important;border:1px solid #30405c!important;color:#dfe8f3!important}#v3Guide .gb button.pri{background:#45d6f5!important;border-color:#45d6f5!important;color:#06202a!important}
+#v3Guide,#v3Guide *{font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei",sans-serif}
 `; document.documentElement.appendChild(cs); }
       new MutationObserver(() => box.querySelectorAll('.v3-seg').forEach(g => { const p = g.querySelector('.pri'); if (p && g.scrollWidth > g.clientWidth + 4 && !g._s) { g._s = 1; g.scrollLeft = Math.max(0, p.offsetLeft - g.offsetLeft - 90); } })).observe(box, { childList: true, subtree: true });
       const CLS = s => { s = String(s || ''); return /黑暗妖精/.test(s) ? 'darkelf' : /妖精/.test(s) ? 'elf' : /法師/.test(s) ? 'mage' : /騎士/.test(s) ? 'knight' : /王族|君主/.test(s) ? 'royal' : 'knight'; };
@@ -3087,11 +3091,11 @@ const CORE_VERSION = '4.0.0';
       document.addEventListener('pointerdown', tapFx, true);
       _si(() => { if (document.hidden || !box.isConnected) return; for (let i = 1; i <= SLOTS; i++) { const c = GM_getValue('cmd' + i, null); if (c && c.t && Date.now() - c.t < 90000) { paintOv(); if (shI) paintSheetHd(); break; } } }, 1000);   // 有指令在跑時每秒更新進度
       // ── 快速上手導覽（第一次打開自動出現，頁首「❓ 怎麼用」可以再看） ──
-      const GUIDE = [['i_home', '總覽', '打開就看到 5 隻角色：誰在掛機、在哪、每小時賺多少。<br>卡片下面三顆大按鈕最常用：<b>換地圖、背包、遊戲畫面</b>。<br>點卡片其他地方＝看這隻的全部狀態和操作。'],
-        ['i_tp', '換地圖・固定地圖', '在角色卡按「換地圖」，每張地圖都有圖片。<br><b>🚀 去這裡＋固定</b>＝馬上傳送，以後被送回村也會自己回來。<br><b>📌 只設固定</b>＝不傳送，只記住。<br>💡 建議＝防禦打得動的；📌 自選＝全部地圖。'],
-        ['i_items', '物品', '每樣東西選一個處理方式，5 隻一起套用：<br><b>自動賣掉／存進倉庫／留在身上／保護不動</b>。<br>「💡 建議處理」列出身上有、還沒決定的東西。賣掉要按兩次確認。'],
-        ['i_earn', '收益・打到什麼', '「收益」頁最上面是 <b>🎁 打到什麼</b>，用遊戲圖示列出今天打到的東西和價值。<br>下面是每天、每小時賺多少。'],
-        ['i_more', '按了之後', '按下按鈕，角色卡上會馬上出現進度：<br><span style="color:#ffd85a">⏳ 已送出</span> → <span style="color:#ffd85a">遊戲執行中</span> → <span style="color:#3fe39a">✅ 完成</span>。<br>其他設定（怪物過多瞬移、職業標準、推播）在「更多」。']];
+      const GUIDE = [['i_home', '總覽', '5 隻角色各一張卡：每小時賺多少、在哪張地圖、多久升級。<br>卡片下面四顆按鈕最常用。<br>「隊伍・一起操作」可以組隊、5 隻一起傳送或停止。'],
+        ['i_items', '物品', '<b>處理方式</b>：點一樣東西，選賣掉、存倉、留著或保護，5 隻一起套用。<br><b>交易所</b>：你的東西現在值多少。<br><b>倉庫內容</b>、<b>自動存賣</b>在旁邊。'],
+        ['i_earn', '收益', '上面一排可以切換：掉落物品、每日結算、效率排行、補給花費、能力寵物、死亡紀錄。<br>每一列點開都有明細。'],
+        ['i_more', '更多', '遊戲技巧、玩家喊價、對話紀錄、掛機設定、官方公告、事件紀錄。'],
+        ['i_find', '查掉落', '右上角隨時可以查：哪隻怪掉什麼、哪張地圖有什麼。']];
       const showGuide = () => { let k = 0; const g = document.createElement('div'); g.id = 'v3Guide';
         const draw = () => { const [ic, t, d] = GUIDE[k]; g.innerHTML = `<div class="gc">${IC(ic)}<h3>${t}</h3><p>${d}</p><div class="dots">${GUIDE.map((_, x) => `<b class="${x === k ? 'on' : ''}"></b>`).join('')}</div><div class="gb">${k ? '<button class="pb" data-gp>上一步</button>' : '<button class="pb" data-gx>略過</button>'}<button class="pb pri" data-gn>${k === GUIDE.length - 1 ? '開始使用' : '下一步'}</button></div></div>`;
           g.querySelector('[data-gn]').onclick = () => { if (k === GUIDE.length - 1) { g.remove(); try { localStorage.setItem('pipiGuide1', '1'); } catch (e) {} } else { k++; draw(); } };

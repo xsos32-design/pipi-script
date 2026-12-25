@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.0.2';
+const CORE_VERSION = '4.0.3';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -72,8 +72,8 @@ const CORE_VERSION = '4.0.2';
     _si(() => { if (PAUSE && !ISCON) return; const l = GM_getValue('latestVer', '0.0.0'); if (!(cmp(l, CORE_VERSION) > 0)) return;
       if (ISCON && !document.hidden) {   // 中控正在看：等你停手 15 秒、沒有開著視窗或打字時，自己更新（不用按）
         const busy = Date.now() - lastAct < 15000 || ['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement || {}).tagName) || document.getElementById('pcBag') || document.querySelector('.ru-wrap') || document.getElementById('v3Guide');
-        let b = document.getElementById('pipiNewVer'); if (!b) { b = document.createElement('div'); b.id = 'pipiNewVer'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top,0px));z-index:2147483647;background:#fcee0a;color:#000;padding:6px 14px;font-weight:800;border-radius:20px;box-shadow:0 0 14px rgba(252,238,10,.6);font-size:13px;cursor:pointer;white-space:nowrap'; b.onclick = () => { sessionStorage.removeItem('pipiVerReload'); doUpdate(l); }; document.documentElement.appendChild(b); }
-        b.textContent = busy ? '🆕 新版 v' + l + '：你停手幾秒後會自動更新' : '🆕 更新到 v' + l + '…';
+        let b = document.getElementById('pipiNewVer'); if (!b) { b = document.createElement('div'); b.id = 'pipiNewVer'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:2147483647;background:#1c273a;color:#e8eef6;border:1px solid #45d6f5;padding:9px 16px;font-weight:600;border-radius:20px;box-shadow:0 4px 14px rgba(0,0,0,.5);font-size:13.5px;font-family:-apple-system,"PingFang TC",sans-serif;cursor:pointer;white-space:nowrap'; b.onclick = () => { sessionStorage.removeItem('pipiVerReload'); doUpdate(l); }; document.documentElement.appendChild(b); }
+        b.textContent = busy ? '有新版 v' + l + '，停手 15 秒後自動更新' : '正在更新到 v' + l + '…';
         if (!busy) doUpdate(l); return; }
       doUpdate(l); }, ISCON ? 5000 : 60000);
   }
@@ -2325,6 +2325,23 @@ const CORE_VERSION = '4.0.2';
     }
     { // ════════ v3 整合版面（2026/12/19）：統一字體、5 個分頁（總覽／物品／製作／收益／更多）、角色詳細頁、地圖清單、物品管理、戰利品圖示 ════════
       const IMG = 'https://raw.githubusercontent.com/xsos32-design/pipi-script/main/img/';
+      // 頭像、地圖：每張只下載一次，存在手機裡，之後重畫都用同一份
+      const IMC = {}, IMP = {}, BLK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+      const imSet = (n, u) => { IMC[n] = u; document.querySelectorAll('img[data-im="' + n + '"]').forEach(m => { m.src = u; }); };
+      const imGet = async (n, k) => { let C = null; try { C = await caches.open('pipi'); const r = await C.match('/_c/img_' + n); if (r) { const t = await r.text(); if (/^data:image/.test(t)) return imSet(n, t); } } catch (e) {}
+        try { const r = await fetch(IMG + n + '.webp'); if (!r.ok) throw 0; const b = await r.blob(), u = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(new Blob([b], { type: 'image/webp' })); }); imSet(n, u); try { C && C.put('/_c/img_' + n, new Response(u)); } catch (e) {} }
+        catch (e) { if (k < 3) _st(() => imGet(n, k + 1), 4000 * (k + 1)); else imSet(n, IMG + n + '.webp'); } };
+      const IM = n => { if (IMC[n]) return IMC[n]; if (!IMP[n]) { IMP[n] = 1; imGet(n, 0); } return BLK; };
+      // 重畫時把已經顯示的圖片原封不動搬回去，不重新載入，就不會閃
+      { const pool = new Map(), walk = (nd, f) => { if (nd.nodeType !== 1) return; if (nd.tagName === 'IMG') f(nd); else nd.querySelectorAll && nd.querySelectorAll('img').forEach(f); };
+        const root = document.documentElement;
+        new MutationObserver(ms => { let add = [];
+          ms.forEach(m => m.removedNodes.forEach(nd => walk(nd, g => { if (g._dead || g.isConnected || !g.complete || !g.naturalWidth) return; const k = g.getAttribute('src'); if (!k || k === BLK) return; const L = pool.get(k) || []; if (L.length < 12 && !L.includes(g)) L.push(g); pool.set(k, L); })));
+          ms.forEach(m => m.addedNodes.forEach(nd => walk(nd, g => { if (g.isConnected && !g._pl) add.push(g); })));
+          [...new Set(add)].forEach(g => { const L = pool.get(g.getAttribute('src')); let o; while (L && (o = L.pop()) && o.isConnected) o = null; if (!o) return; [...g.attributes].forEach(x => { if (x.name !== 'src' && o.getAttribute(x.name) !== x.value) o.setAttribute(x.name, x.value); }); [...o.attributes].forEach(x => { if (!g.hasAttribute(x.name)) o.removeAttribute(x.name); }); o._pl = 1; g._dead = 1; g.replaceWith(o); _wst(() => { o._pl = 0; }, 0); });
+          if (pool.size > 400) pool.clear(); }).observe(root, { childList: true, subtree: true }); }
+      // iPhone 加到主畫面開的：補回少算的高度，標題往下避開系統的模糊區
+      if (navigator.standalone) { document.documentElement.classList.add('ios-app'); const cs = document.createElement('style'); cs.textContent = 'html.ios-app{min-height:calc(100% + env(safe-area-inset-top,0px));background:#0e1522!important}html.ios-app body{background:#0e1522!important}html.ios-app #pipiCon .pc-bar{padding-top:calc(env(safe-area-inset-top,0px) + 30px)!important}html.ios-app #pcSheet .sh-hd,html.ios-app #pcRui .ru-head{padding-top:calc(env(safe-area-inset-top,0px) + 36px)!important}html.ios-app #pcBag>div>div:first-child{padding-top:calc(env(safe-area-inset-top,0px) + 36px)!important}'; document.documentElement.appendChild(cs); }
       const FF = '-apple-system,BlinkMacSystemFont,"PingFang TC","Heiti TC","Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif';
       { const cs = document.getElementById('pipiConCss3') || document.createElement('style'); cs.id = 'pipiConCss3'; cs.textContent = `
         #pipiCon,#pipiCon *,#pcBag,#pcBag *,#pcSheet,#pcSheet *,.ru-wrap,.ru-wrap *{font-family:${FF}!important;letter-spacing:0!important}
@@ -2957,10 +2974,10 @@ const CORE_VERSION = '4.0.2';
           const acBad = ac != null && need != null && ac > need, hpT = String(st.hp || '').replace(/^HP\s*/, '') || '—', mpT = String(st.mp || '').replace(/^MP\s*/, '') || '—', expT = String(st.exp || '').replace(/^EXP\s*/, '') || '—';
           const eta = (() => { const h = ((statsGet(i) || {}).samples || []).filter(e => e[0] >= now - 3600e3); if (h.length < 5) return ''; const a = h[0], b = h[h.length - 1], hr = (b[0] - a[0]) / 3600e3, g = (b[1] - a[1]) * 100 + b[2] - a[2]; if (hr < .15 || g <= 0) return ''; const L = (100 - b[2]) / (g / hr); return L < 1 ? Math.max(1, Math.round(L * 60)) + ' 分鐘' : L < 48 ? L.toFixed(1) + ' 小時' : Math.round(L / 24) + ' 天'; })();
           return `<div class="v3-card v4" data-ov="${i}">
-            <div class="c-hd"><img class="pt" src="${IMG}${clsOf(i)}.webp" alt=""><div class="c-id"><div class="nm">${esc(shortN3(i))}</div><div class="c-sub">${lv[1] ? 'Lv.' + lv[1] : ''} ${esc(lv[2] || '')}</div></div><div class="c-state" style="color:${stc}"><i style="background:${stc}"></i>${esc(stt)}</div></div>
+            <div class="c-hd"><img class="pt" data-im="${clsOf(i)}" src="${IM(clsOf(i))}" alt=""><div class="c-id"><div class="nm">${esc(shortN3(i))}</div><div class="c-sub">${lv[1] ? 'Lv.' + lv[1] : ''} ${esc(lv[2] || '')}</div></div><div class="c-state" style="color:${stc}"><i style="background:${stc}"></i>${esc(stt)}</div></div>
             <div class="kp"><div><small>每小時賺</small><b style="color:${rate == null ? '#fff' : rate >= 0 ? '#3fe39a' : '#ff5f82'}">${rate != null ? sg(rate) : '—'}</b></div><div><small>身上天幣</small><b style="color:#ffd85a">${esc(st.gold || '—')}</b></div><div><small>經驗</small><b style="color:#fff">${esc(expT)}</b></div></div>
             <div class="c-bars"><div><div class="c-bl"><span>血量</span><span>${esc(hpT)}</span></div><div class="v3-bar"><b style="width:${pct(st.hp)}%;background:#ff5f82"></b></div></div><div><div class="c-bl"><span>魔力</span><span>${esc(mpT)}</span></div><div class="v3-bar"><b style="width:${pct(st.mp)}%;background:#4a9eff"></b></div></div></div>
-            <div class="c-map"><img src="${IMG}m_${MFAM(st.zone)}.webp" alt=""><div><div class="c-zn">${esc(st.zone || '—')}${home && home === st.zone ? '<span class="v3-tag">固定</span>' : ''}</div><div class="c-hm">${home && home !== st.zone ? '固定地圖是 ' + esc(home) + '・' : !home ? '沒有固定地圖・' : ''}<span${acBad ? ' style="color:#ff5f82"' : ''}>防禦 ${ac != null ? ac : '—'}${need != null ? (acBad ? '，不夠（建議 ' + need + '）' : '，夠') : ''}</span>・負重 ${esc(st.weight || '—')}${eta ? '・約 ' + eta + '後升級' : ''}</div></div></div>
+            <div class="c-map"><img data-im="${'m_' + MFAM(st.zone)}" src="${IM('m_' + MFAM(st.zone))}" alt=""><div><div class="c-zn">${esc(st.zone || '—')}${home && home === st.zone ? '<span class="v3-tag">固定</span>' : ''}</div><div class="c-hm">${home && home !== st.zone ? '固定地圖是 ' + esc(home) + '・' : !home ? '沒有固定地圖・' : ''}<span${acBad ? ' style="color:#ff5f82"' : ''}>防禦 ${ac != null ? ac : '—'}${need != null ? (acBad ? '，不夠（建議 ' + need + '）' : '，夠') : ''}</span>・負重 ${esc(st.weight || '—')}${eta ? '・約 ' + eta + '後升級' : ''}</div></div></div>
             ${pendOf(i)}
             <div class="v4q">${[['map', '換地圖', 'tp'], ['bag', '背包', 'bag'], ['scr', '遊戲畫面', 'screen'], ['all', '全部狀態', 'stat']].map(([k2, t, ic]) => `<button class="pb" data-qk="${k2}" data-qi="${i}">${IC(ic)}${t}</button>`).join('')}</div></div>`; }).join('') + (() => { const C = []; for (let i = 1; i <= SLOTS; i++) tipsFor(i).forEach(T => { if (!C.some(x => x[0] === T)) C.push([T, i]); }); if (!C.length) return ''; const [T, i] = C[Math.floor(now / 1800e3) % C.length]; return `<div class="c-tip" data-tipgo="${PTIPS.indexOf(T)}"><small>遊戲技巧・適合${esc(shortN3(i))}</small><b>${esc(T[1])}</b><i>›</i></div>`; })();
         ov.querySelectorAll('[data-tipgo]').forEach(b => b.onclick = () => { if (window.__pipiTipGo) window.__pipiTipGo(+b.dataset.tipgo); });
@@ -3002,7 +3019,7 @@ const CORE_VERSION = '4.0.2';
         let L = MAPS.filter(n => mode === 'all' || ac == null || ac <= ZONE_AC[n]); if (mlQ) L = L.filter(n => n.includes(mlQ));
         const S = { ac: (a, b) => ZONE_AC[b] - ZONE_AC[a] || ZONE_LV[a] - ZONE_LV[b], lv: (a, b) => ZONE_LV[a] - ZONE_LV[b], name: (a, b) => a.localeCompare(b, 'zh-Hant') }; L.sort(S[mlSort] || S.ac);
         const top = [home, st.zone].filter((n, k, a) => n && a.indexOf(n) === k && ZONE_AC[n] != null);
-        const row = n => { const bad = ac != null && ac > ZONE_AC[n]; return `<div class="v3-mrow"><img src="${IMG}m_${MFAM(n)}.webp" alt=""><div style="min-width:0"><div class="nm">${esc(n)} ${n === st.zone ? '<span class="v3-tag" style="color:#3fe39a">目前在這</span>' : ''}${n === home ? '<span class="v3-tag" style="color:#ffd85a">📌 固定</span>' : ''}</div><div style="font-size:12px;color:${bad ? '#ff5f82' : '#b8c5d6'}">建議防禦 ${ZONE_AC[n]}・推薦 Lv.${ZONE_LV[n]}${bad ? '・你的防禦不夠' : ''}</div>
+        const row = n => { const bad = ac != null && ac > ZONE_AC[n]; return `<div class="v3-mrow"><img data-im="${'m_' + MFAM(n)}" src="${IM('m_' + MFAM(n))}" alt=""><div style="min-width:0"><div class="nm">${esc(n)} ${n === st.zone ? '<span class="v3-tag" style="color:#3fe39a">目前在這</span>' : ''}${n === home ? '<span class="v3-tag" style="color:#ffd85a">📌 固定</span>' : ''}</div><div style="font-size:12px;color:${bad ? '#ff5f82' : '#b8c5d6'}">建議防禦 ${ZONE_AC[n]}・推薦 Lv.${ZONE_LV[n]}${bad ? '・你的防禦不夠' : ''}</div>
           <div class="bt"><button class="pb pri" data-mgo="${esc(n)}">🚀 去這裡＋固定</button>${n !== home ? `<button class="pb" data-mfix="${esc(n)}">📌 只設固定</button>` : `<button class="pb" data-munfix>✕ 取消固定</button>`}<button class="pb v3-sch" data-msel="${esc(n)}">⏰ 用這張設排程／升級換圖 ›</button></div></div></div>`; };
         shMl.innerHTML = `          <div style="font-size:13px;margin-bottom:6px">${home ? `📌 固定地圖：<b style="color:#ffd85a">${esc(home)}</b>（被送回村會自動回這裡）` : '目前沒有固定地圖：回村後依等級自動挑（降兩階）'}</div>
           <div class="v3-seg"><button class="pb ${mode === 'sug' ? 'pri' : ''}" data-mm="sug">💡 建議（防禦打得動）</button><button class="pb ${mode === 'all' ? 'pri' : ''}" data-mm="all">📌 自選（全部 ${MAPS.length} 張）</button></div>
@@ -3119,7 +3136,7 @@ const CORE_VERSION = '4.0.2';
               ${o.b && o.b.ok ? `<div class="sug"><b>推薦換到 ${esc(o.b.top[0])}</b><p>每小時約 ${fmt(o.b.cur.g)} → <b style="color:#3fe39a">${fmt(o.b.top[1].g)}</b>（多 ${Math.round(o.b.gain * 100)}%）。依同職業最近 7 天、共 ${o.b.top[1].h.toFixed(1)} 小時的實測推估，建議防禦 ${ZONE_AC[o.b.top[0]]}。</p><div class="two"><button class="pb pri" data-rgo="${o.i}" data-rz="${esc(o.b.top[0])}">同意，換過去</button><button class="pb" data-rno="${o.i}" data-rz="${esc(o.b.top[0])}">先不要</button></div></div>` : ''}</div>`; }).join('')}
             <div class="hint">金額和經驗都是每小時平均。推薦地圖要你按「同意」才會換；「先不要」24 小時內不再出現。</div>
             <details class="pc-more" ${rkOpen ? 'open' : ''} data-rmap><summary>各地圖實測收益（最近 7 天）</summary>
-              ${Object.keys(P).map(c => { const L = Object.entries(P[c]).filter(([z, o]) => o.ms >= 3600e3 && ZONE_AC[z] != null).sort((a, b) => b[1].g / b[1].ms - a[1].g / a[1].ms); return `<h3>${esc(c)}</h3>${L.length ? L.slice(0, 10).map(([z, o]) => `<div class="lr"><div class="lr-h"><img class="mp" src="${IMG}m_${MFAM(z)}.webp" alt=""><div class="m"><b>${esc(z)}</b><small>防禦 ${ZONE_AC[z]}・${(o.ms / 3600e3).toFixed(1)} 小時資料</small></div><div class="r"><b style="color:#3fe39a">${sg(o.g / (o.ms / 3600e3))}</b><small>經驗 ${fmt(o.x / (o.ms / 3600e3))}</small></div></div></div>`).join('') : '<div class="none">還沒有超過 1 小時的資料</div>'}`; }).join('')}
+              ${Object.keys(P).map(c => { const L = Object.entries(P[c]).filter(([z, o]) => o.ms >= 3600e3 && ZONE_AC[z] != null).sort((a, b) => b[1].g / b[1].ms - a[1].g / a[1].ms); return `<h3>${esc(c)}</h3>${L.length ? L.slice(0, 10).map(([z, o]) => `<div class="lr"><div class="lr-h"><img class="mp" data-im="${'m_' + MFAM(z)}" src="${IM('m_' + MFAM(z))}" alt=""><div class="m"><b>${esc(z)}</b><small>防禦 ${ZONE_AC[z]}・${(o.ms / 3600e3).toFixed(1)} 小時資料</small></div><div class="r"><b style="color:#3fe39a">${sg(o.g / (o.ms / 3600e3))}</b><small>經驗 ${fmt(o.x / (o.ms / 3600e3))}</small></div></div></div>`).join('') : '<div class="none">還沒有超過 1 小時的資料</div>'}`; }).join('')}
             </details>
 `;
           rk.querySelectorAll('[data-rr]').forEach(b => b.onclick = () => { rkR = +b.dataset.rr; paintRank(true); });

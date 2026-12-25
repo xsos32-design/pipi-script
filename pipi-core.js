@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.0.3';
+const CORE_VERSION = '4.0.4';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1604,15 +1604,31 @@ const CORE_VERSION = '4.0.3';
     // 圖片抓不到：隔 2 秒再試一次，還是不行就藏起來，不留破圖
     box.addEventListener('error', e => { const m = e.target; if (!m || m.tagName !== 'IMG' || !/raw\.githubusercontent/.test(m.src)) return; if (!m.dataset.rt) { m.dataset.rt = 1; const u = m.src.split('?')[0]; m.style.visibility = 'hidden'; _st(() => { m.onload = () => m.style.visibility = ''; m.src = u + '?r=' + Date.now(); }, 2000); } }, true);
     // 重畫時：內容一樣就不動；不一樣就保留你展開／收起的區塊和捲動位置，不會跳回頁首
+    // 逐格比對：只改有變的文字和屬性，沒變的元件（尤其圖片）完全不碰，才不會閃
+    const _iset = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML').set, _bad = new Set();
+    box.addEventListener('error', e => { const m = e.target; if (m && m.tagName === 'IMG') _bad.add(m.getAttribute('src')); }, true);
+    const _dn = e => { let r = e.id || ''; for (const a of e.attributes) if (a.name.startsWith('data-') && a.name !== 'data-rt') r += '|' + a.name; return r; };
+    const _same = (a, b) => a.nodeType === b.nodeType && (a.nodeType !== 1 || (a.nodeName === b.nodeName && _dn(a) === _dn(b)));
+    const _mAttr = (a, b) => { const img = a.nodeName === 'IMG', det = a.nodeName === 'DETAILS';
+      for (const x of [...a.attributes]) if (!b.hasAttribute(x.name) && !(det && x.name === 'open') && !(img && x.name === 'data-rt') && !(x.name === 'style' && img)) a.removeAttribute(x.name);
+      for (const x of b.attributes) { if (det && x.name === 'open') continue; if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value); }
+      if (det) { const o = b.hasAttribute('open'); if (a._to !== undefined ? a._to !== o : o && !a.open) a.open = o; a._to = o; }
+      if (a.nodeName === 'INPUT' && a !== document.activeElement) { if (a.type === 'checkbox' || a.type === 'radio') { const c = b.hasAttribute('checked'); if (a.checked !== c) a.checked = c; } else { const v = b.getAttribute('value') || ''; if (a._tv !== v) { a.value = v; a._tv = v; } } }
+      if (a.nodeName === 'OPTION') { const c = b.hasAttribute('selected'); if (c && !a.selected && a.parentNode !== document.activeElement) a.selected = true; } };
+    const _mKids = (A, B) => { let a = A.firstChild; for (let b = B.firstChild; b;) { const nb = b.nextSibling;
+        if (a && _same(a, b)) { if (a.nodeType === 1) { _mAttr(a, b); if (a.nodeName !== 'IMG') _mKids(a, b); } else if (a.data !== b.data) a.data = b.data; a = a.nextSibling; }
+        else if (a && a.nodeName === 'SPAN' && b.nodeName === 'IMG' && _bad.has(b.getAttribute('src')) && /v3-ico/.test(a.className)) a = a.nextSibling;
+        else if (a && a.nextSibling && _same(a.nextSibling, b) && !(nb && _same(a, nb))) { const x = a; a = a.nextSibling; x.remove(); continue; }
+        else { A.insertBefore(b, a); if (a && nb && !_same(a, nb)) { const x = a; a = a.nextSibling; x.remove(); } }
+        b = nb; }
+      while (a) { const x = a; a = a.nextSibling; x.remove(); } };
+    const morph = (e, h) => { if (!e.firstChild) return _iset.call(e, h); const t = document.createElement('template'); t.innerHTML = h; _mKids(e, t.content); };
+    const mh = e => { if (e && !e._kh) { e._kh = 1; Object.defineProperty(e, 'innerHTML', { configurable: true, get() { return Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML').get.call(this); }, set(h) { morph(this, String(h)); } }); } return e; };
     const keepHTML = e => { if (!e || e._kh) return; e._kh = 1; const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'); let last = null;
       Object.defineProperty(e, 'innerHTML', { configurable: true, get() { return d.get.call(this); }, set(h) { h = String(h); if (h === last) return; if (_held() && this.firstChild) return; last = h;
-        const st = {}; this.querySelectorAll('details').forEach((x, k) => { const t = ((x.querySelector('summary') || {}).textContent || '').replace(/[\d,.:+\-%]+/g, '#').trim() || '#' + k; st[t] = x.open; });
-        const IN = '[style*="overflow:auto"],[style*="overflow-y:auto"],[style*="overflow: auto"]', isc = [...this.querySelectorAll(IN)].map(x => x.scrollTop);
         const sc = box.scrollTop, wy = window.scrollY, ae = document.activeElement && this.contains(document.activeElement) ? document.activeElement.id : '';
-        d.set.call(this, h);
-        this.querySelectorAll('details').forEach((x, k) => { const t = ((x.querySelector('summary') || {}).textContent || '').replace(/[\d,.:+\-%]+/g, '#').trim() || '#' + k; if (t in st) x.open = st[t]; });
-        [...this.querySelectorAll(IN)].forEach((x, k) => { if (isc[k]) x.scrollTop = isc[k]; });
-        if (box.scrollTop !== sc) box.scrollTop = sc; if (window.scrollY !== wy) window.scrollTo(0, wy); if (ae) { const n = document.getElementById(ae); if (n) try { n.focus({ preventScroll: true }); } catch (x) {} } } }); };
+        morph(this, h);
+        if (box.scrollTop !== sc) box.scrollTop = sc; if (window.scrollY !== wy) window.scrollTo(0, wy); if (ae) { const n = document.getElementById(ae); if (n && n !== document.activeElement) try { n.focus({ preventScroll: true }); } catch (x) {} } } }); };
     ['#pcSum', '#pcGold', '#pcEarn', '#pcTrend', '#pcWh', '#pcFind', '#pcCraft', '#pcLog', '#pcPtyList', '#pcNews'].forEach(q => keepHTML(box.querySelector(q)));
     const grid = box.querySelector('#pcGrid'), sel = {};
     // 流暢度：同一塊內容沒變就不重畫（不閃、不跳、捲動位置不會被重設）；統計／每日帳本這種大資料 20 秒才重讀一次
@@ -1980,14 +1996,14 @@ const CORE_VERSION = '4.0.3';
           const rate = gain / hrs, left = (100 - b[2]) / rate; box._eta[i] = `每小時 +${rate.toFixed(2)}% 經驗，照這個速度約 ${left < 1 ? Math.round(left * 60) + ' 分鐘' : left.toFixed(1) + ' 小時'}後升 Lv.${b[1] + 1}（推估）`; }
       }
       whb: {   // 共用倉庫
-        const el = box.querySelector('#pcWh'); if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) break whb;
+        const el = box.querySelector('#pcWh'); if (el.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') break whb;
         const WS = { many: ['數量多→少', (a, b, it) => it[b] - it[a]], few: ['數量少→多', (a, b, it) => it[a] - it[b]], name: ['名稱', (a, b) => a.localeCompare(b, 'zh-Hant')] };
         let h = `<div class="fl"><input id="pcWhQ" class="pc-in" placeholder="找倉庫裡的物品" value="${esc(whQ)}"><select id="pcWhS" class="pc-sel">${Object.entries(WS).map(([k, v]) => `<option value="${k}" ${k === whS ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div><div class="v3-seg">${['全部', '製作材料', '其他'].map(c => `<button class="pb sm ${c === whC ? 'pri' : ''}" data-whc="${c}">${c}</button>`).join('')}</div>`;
         for (let i = 1; i <= SLOTS; i++) { const wi = GM_getValue('whInv' + i, null), ks = wi && wi.items ? Object.keys(wi.items).filter(k => (!whQ || k.includes(whQ)) && (whC === '全部' || (whC === '製作材料') === MATS.has(k))).sort((x, y) => WS[whS][1](x, y, wi.items)) : [];
           h += `<details class="lr" ${whQ && ks.length ? 'open' : ''}><summary class="lr-h"><div class="m"><b>${esc(DEFAULTS[i - 1][1].replace(/^大嶼山/, ''))}的倉庫</b><small>${wi ? new Date(wi.t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' 讀的' : '還沒讀過'}</small></div><div class="r"><b>${ks.length}</b><small>種</small></div></summary><div class="lr-d"><dl>${ks.map(k => `<dt data-whi="${esc(k)}">${esc(k)}${MATS.has(k) ? '<span class="v3-tag">製作材料</span>' : ''}</dt><dd>${f(wi.items[k])}</dd>`).join('') || '<dt>沒有符合的東西</dt><dd></dd>'}</dl></div></details>`; }
         el.innerHTML = h + '<button class="pb wide" id="pcWhR">重新讀 5 隻的倉庫</button><div class="hint">每個帳號的倉庫各自獨立，領出每種 30 天幣。點物品名稱可以看能拿去做什麼。</div>';
         el.querySelectorAll('[data-whc]').forEach(b => b.onclick = () => { whC = b.dataset.whc; localStorage.setItem('pipiWhC', whC); paintEarn(); });
-        el.querySelector('#pcWhQ').oninput = e => { whQ = e.target.value.trim(); clearTimeout(el._t); el._t = _st(() => { e.target.blur(); paintEarn(); const n = el.querySelector('#pcWhQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 500); };
+        el.querySelector('#pcWhQ').oninput = e => { whQ = e.target.value.trim(); clearTimeout(el._t); el._t = _st(() => { paintEarn(); }, 500); };
         el.querySelector('#pcWhS').onchange = e => { whS = e.target.value; localStorage.setItem('pipiWhS', whS); e.target.blur(); paintEarn(); };
         el.querySelector('#pcWhR').onclick = () => { for (let i = 1; i <= SLOTS; i++) GM_setValue('whReadq' + i, Date.now()); toast('已送出：5 隻會回村讀倉庫（約 1 分鐘）再回去掛機'); };
         el.querySelectorAll('[data-whi]').forEach(d => d.onclick = () => { const n = d.dataset.whi, use = CRAFTS.filter(r => r[5].some(m => m[0] === n)).map(r => `${r[2]}（${r[1]}，每批 ${r[5].find(m => m[0] === n)[1]}）`); toast(use.length ? `${n} 可以拿去做：` + use.slice(0, 8).join('、') + (use.length > 8 ? '…' : '') : `${n}：目前的配方都用不到`); });
@@ -2223,7 +2239,7 @@ const CORE_VERSION = '4.0.3';
         return { b, w, bag, wh, elf: clsOf(who) === '妖精', money: num((GM_getValue('st' + who, null) || {}).gold) }; };
       const paintCraft = () => {
         if (!(who >= 1 && who <= 5)) { who = 1; localStorage.setItem('pipiCrWho', 1); }   // 記錯的角色編號：回到第 1 隻，不然會變成「沒讀過、天幣 0、不是妖精」
-        if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
+        if (!paintCraft._f && el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return; paintCraft._f = 0;
         const D = data(), J = GM_getValue('craftq' + who, null), list = CRAFTS.map((r, k) => ({ r, k })).filter(x => (D.elf || x.r[0] !== '妖精森林') && (!flt || x.r[2].includes(flt) || x.r[1].includes(flt)));
         const catR = r => r[4] || '其他', CS = { can: ['能做的在前', (a, c) => (c.n > 0) - (a.n > 0) || a.r[0].localeCompare(c.r[0]) || a.r[1].localeCompare(c.r[1]) || a.r[2].localeCompare(c.r[2], 'zh-Hant')], most: ['可做批數多→少', (a, c) => c.n - a.n], name: ['名稱', (a, c) => a.r[2].localeCompare(c.r[2], 'zh-Hant')], npc: ['NPC', (a, c) => a.r[1].localeCompare(c.r[1]) || a.r[2].localeCompare(c.r[2], 'zh-Hant')], gold: ['製作費低→高', (a, c) => (a.r[6] || 0) - (c.r[6] || 0)] };
         const all = list.map(x => ({ ...x, n: craftMax(x.r, D.bag, D.wh, D.elf, D.money), nb: craftMax(x.r, D.bag, {}, D.elf, D.money) })), cats = ['全部', '可以做的', ...new Set(all.map(x => catR(x.r)))];
@@ -2248,7 +2264,7 @@ const CORE_VERSION = '4.0.3';
         el.querySelectorAll('[data-ccat]').forEach(b => b.onclick = () => { ccat = b.dataset.ccat; localStorage.setItem('pipiCrCat', ccat); paintCraft(); });
         el.querySelector('#pcCrS').onchange = e => { csrt = e.target.value; localStorage.setItem('pipiCrSrt', csrt); e.target.blur(); paintCraft(); };
         el.querySelector('#pcCrWho').onchange = e => { who = Math.min(5, Math.max(1, +e.target.value || 1)); localStorage.setItem('pipiCrWho', who); pickI = -1; paintCraft(); };
-        el.querySelector('#pcCrF').oninput = e => { flt = e.target.value.trim(); clearTimeout(el._ft); el._ft = _st(() => { const p = e.target.selectionStart; paintCraft(); const n = el.querySelector('#pcCrF'); n.focus(); try { n.setSelectionRange(p, p); } catch (x) {} }, 400); };
+        el.querySelector('#pcCrF').oninput = e => { flt = e.target.value.trim(); clearTimeout(el._ft); el._ft = _st(() => { paintCraft._f = 1; paintCraft(); }, 400); };
         el.querySelector('#pcCrBag').onclick = () => { GM_setValue('whReadq' + who, Date.now()); toast('已送出：這一隻會回村讀倉庫和背包（約 1 分鐘），讀完自動回去掛機'); };
         el.querySelector('#pcCrAll').onclick = () => { for (let i = 1; i <= SLOTS; i++) GM_setValue('whReadq' + i, Date.now()); toast('已送出：5 隻都會回村讀倉庫和背包（約 1 分鐘），讀完自動回去掛機'); };
         el.querySelectorAll('[data-cr]').forEach(tr => tr.onclick = () => { pickI = +tr.dataset.cr; qty = 1; sure = 0; paintCraft(); const pk = el.querySelector('#pcCrQ'); if (pk) pk.closest('.pc-card').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
@@ -2332,14 +2348,6 @@ const CORE_VERSION = '4.0.3';
         try { const r = await fetch(IMG + n + '.webp'); if (!r.ok) throw 0; const b = await r.blob(), u = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(new Blob([b], { type: 'image/webp' })); }); imSet(n, u); try { C && C.put('/_c/img_' + n, new Response(u)); } catch (e) {} }
         catch (e) { if (k < 3) _st(() => imGet(n, k + 1), 4000 * (k + 1)); else imSet(n, IMG + n + '.webp'); } };
       const IM = n => { if (IMC[n]) return IMC[n]; if (!IMP[n]) { IMP[n] = 1; imGet(n, 0); } return BLK; };
-      // 重畫時把已經顯示的圖片原封不動搬回去，不重新載入，就不會閃
-      { const pool = new Map(), walk = (nd, f) => { if (nd.nodeType !== 1) return; if (nd.tagName === 'IMG') f(nd); else nd.querySelectorAll && nd.querySelectorAll('img').forEach(f); };
-        const root = document.documentElement;
-        new MutationObserver(ms => { let add = [];
-          ms.forEach(m => m.removedNodes.forEach(nd => walk(nd, g => { if (g._dead || g.isConnected || !g.complete || !g.naturalWidth) return; const k = g.getAttribute('src'); if (!k || k === BLK) return; const L = pool.get(k) || []; if (L.length < 12 && !L.includes(g)) L.push(g); pool.set(k, L); })));
-          ms.forEach(m => m.addedNodes.forEach(nd => walk(nd, g => { if (g.isConnected && !g._pl) add.push(g); })));
-          [...new Set(add)].forEach(g => { const L = pool.get(g.getAttribute('src')); let o; while (L && (o = L.pop()) && o.isConnected) o = null; if (!o) return; [...g.attributes].forEach(x => { if (x.name !== 'src' && o.getAttribute(x.name) !== x.value) o.setAttribute(x.name, x.value); }); [...o.attributes].forEach(x => { if (!g.hasAttribute(x.name)) o.removeAttribute(x.name); }); o._pl = 1; g._dead = 1; g.replaceWith(o); _wst(() => { o._pl = 0; }, 0); });
-          if (pool.size > 400) pool.clear(); }).observe(root, { childList: true, subtree: true }); }
       // iPhone 加到主畫面開的：補回少算的高度，標題往下避開系統的模糊區
       if (navigator.standalone) { document.documentElement.classList.add('ios-app'); const cs = document.createElement('style'); cs.textContent = 'html.ios-app{min-height:calc(100% + env(safe-area-inset-top,0px));background:#0e1522!important}html.ios-app body{background:#0e1522!important}html.ios-app #pipiCon .pc-bar{padding-top:calc(env(safe-area-inset-top,0px) + 30px)!important}html.ios-app #pcSheet .sh-hd,html.ios-app #pcRui .ru-head{padding-top:calc(env(safe-area-inset-top,0px) + 36px)!important}html.ios-app #pcBag>div>div:first-child{padding-top:calc(env(safe-area-inset-top,0px) + 36px)!important}'; document.documentElement.appendChild(cs); }
       const FF = '-apple-system,BlinkMacSystemFont,"PingFang TC","Heiti TC","Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif';
@@ -2800,7 +2808,7 @@ const CORE_VERSION = '4.0.3';
       { const cv = document.createElement('div'); cv.id = 'v3Chat'; cv.className = 'pc-sec'; cv.style.marginBottom = '12px'; pMore.insertBefore(cv, moH.nextSibling);
         let cW = 0, cC = '全部', cQ = '', cN = 40, cT = 0, cSig = '';
         const CHS = ['全部', '一般', '隊伍', '血盟', '世界', '密語', '掉落', '戰鬥', '系統'];
-        cv.innerHTML = `<div class="v3-seg" data-cw></div><div class="v3-seg" data-cc></div>
+        mh(cv).innerHTML = `<div class="v3-seg" data-cw></div><div class="v3-seg" data-cc></div>
           <input data-cq class="pc-in" placeholder="搜尋對話、人名、物品…" style="width:100%;min-height:38px;font-size:16px;margin:4px 0">
           <div data-cinfo style="font-size:12px;color:#8fa0b8;margin:2px 0 6px"></div><div data-cl style="font-size:14px;line-height:1.55"></div>
           <button class="pb sm" data-cmore style="width:100%;margin-top:6px">再看更早的</button>`;
@@ -2909,7 +2917,7 @@ const CORE_VERSION = '4.0.3';
           L.sort((a, b) => (fav.includes(b.T[1]) ? 1 : 0) - (fav.includes(a.T[1]) ? 1 : 0));
           const hl = s => { const e = esc(s); return tQ ? e.split(esc(tQ)).join(`<mark style="background:#ffd85a;color:#000">${esc(tQ)}</mark>`) : e; };
           const who = T => Array.from({ length: SLOTS }, (_, k) => k + 1).filter(i => tipHit(T, i)).map(i => esc(shortN3(i))).join('、');
-          tw.innerHTML = `
+          mh(tw).innerHTML = `
                         
             ${tAdd ? `<div style="border:1px solid #26334a;padding:8px;margin-bottom:8px"><input class="v3-in" data-ntt placeholder="標題，例如：龍 4 要帶銀箭" style="width:100%;box-sizing:border-box;margin-bottom:6px"><textarea class="v3-in" data-ntb placeholder="內容" style="width:100%;box-sizing:border-box;min-height:80px;margin-bottom:6px;font-family:inherit"></textarea><button class="pb pri" data-nts style="width:100%;min-height:44px">儲存筆記</button></div>` : ''}
             <div class="fl"><input class="v3-in" data-tq placeholder="找技巧，例如 沙哈、夢島" value="${esc(tQ)}"><button class="pb ${tAdd ? 'pri' : ''}" data-tadd>${tAdd ? '收起' : '寫筆記'}</button></div>
@@ -2931,7 +2939,7 @@ const CORE_VERSION = '4.0.3';
         { const DIG = 'https://raw.githubusercontent.com/xsos32-design/pipi-script/main/line-digest.json';
           const lw = document.createElement('div'); lw.className = 'pc-sec'; lw.id = 'v3Line'; lw.style.marginBottom = '12px'; pMore.insertBefore(lw, tw.nextSibling); keepHTML(lw);
           let lC = '全部', lQ = '', lS = 'cat', lOpen = -1, LD = null; try { lC = localStorage.getItem('pipiLineC') || '全部'; lS = localStorage.getItem('pipiLineS') || 'cat'; } catch (e) {}
-          const paintLine = () => { const D = LD; if (!D || !D.trade) { lw.innerHTML = '<div style="font-weight:700;color:#ffd85a">💬 LINE 交易群行情</div><div style="color:#8fa0b8;font-size:12px;margin-top:4px">讀取中…（每天早上排程整理後更新）</div>'; return; }
+          const paintLine = () => { const D = LD; if (!D || !D.trade) { mh(lw).innerHTML = '<div style="font-weight:700;color:#ffd85a">💬 LINE 交易群行情</div><div style="color:#8fa0b8;font-size:12px;margin-top:4px">讀取中…（每天早上排程整理後更新）</div>'; return; }
             const foc = lw.contains(document.activeElement) && document.activeElement.hasAttribute('data-lq');
             const G = D.trade.groups || []; const CATS = ['全部', ...G.map(g => g.name)];
             let L = []; G.forEach(g => (g.items || []).forEach(it => L.push({ g: g.name, it })));
@@ -2940,7 +2948,7 @@ const CORE_VERSION = '4.0.3';
             if (lS === 'name') L.sort((a, b) => String(a.it[0]).localeCompare(String(b.it[0]), 'zh-Hant'));
             const hl = x => { const e = esc(x || ''); return lQ ? e.split(esc(lQ)).join(`<mark style="background:#ffd85a;color:#000">${esc(lQ)}</mark>`) : e; };
             _fp.v3Line = () => paintLine();
-            lw.innerHTML = `${D.trade.rate ? `<details class="pc-more"><summary>天幣換台幣行情</summary><div class="lr-d"><p>${esc(D.trade.rate)}</p></div></details>` : ''}
+            mh(lw).innerHTML = `${D.trade.rate ? `<details class="pc-more"><summary>天幣換台幣行情</summary><div class="lr-d"><p>${esc(D.trade.rate)}</p></div></details>` : ''}
               <div class="v3-seg">${CATS.map(c => `<button class="pb sm ${c === lC ? 'pri' : ''}" data-lc="${esc(c)}">${esc(c)}</button>`).join('')}</div>
               <div class="fl"><input class="v3-in" data-lq placeholder="找物品，例如 天使弓" value="${esc(lQ)}"><select class="v3-in" data-ls><option value="cat" ${lS === 'cat' ? 'selected' : ''}>依分類</option><option value="name" ${lS === 'name' ? 'selected' : ''}>依名稱</option></select></div>
               ${L.slice(0, lim('v3Line', [lC, lQ, lS].join('|'))).map((o, n) => `<div class="lr${lOpen === n && o.it[3] ? ' op' : ''}" data-lo="${n}"><div class="lr-h top"><div class="m"><b>${hl(o.it[0])}</b><small>${esc(o.g)}${o.it[3] ? '・點開看說明' : ''}</small></div></div><div class="px">${o.it[1] ? `<div><i style="color:#ff5f82">賣</i>${hl(o.it[1])}</div>` : ''}${o.it[2] ? `<div><i style="color:#3fe39a">收</i>${hl(o.it[2])}</div>` : ''}</div>${lOpen === n && o.it[3] ? `<div class="lr-d"><p>${hl(o.it[3])}</p></div>` : ''}</div>`).join('') || '<div class="none">沒有符合的項目</div>'}
@@ -2968,7 +2976,7 @@ const CORE_VERSION = '4.0.3';
         if (c.done === 'ok' && age < 90000) return `<div class="v3-pend" style="background:#06281c;color:#3fe39a">✅ 完成：${esc(CMDN(c))}</div>`;
         if (c.done === 'fail' && age < 10 * 60000) return `<div class="v3-pend" style="background:#2a0812;color:#ff5f82">⚠ 沒成功：${esc(CMDN(c))}（再按一次或看紀錄）</div>`; return ''; };
       let paintOv = () => { if (!ov.isConnected) return; const now = Date.now();
-        ov.innerHTML = Array.from({ length: SLOTS }, (_, k) => { const i = k + 1, st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < 60000, ok = on && /✅/.test(st.state || ''), home = GM_getValue('home' + i, ''), ac = GM_getValue('ac' + i, null), need = ZONE_AC[st.zone], gh = ghOf(i), lv = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [];
+        mh(ov).innerHTML = Array.from({ length: SLOTS }, (_, k) => { const i = k + 1, st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < 60000, ok = on && /✅/.test(st.state || ''), home = GM_getValue('home' + i, ''), ac = GM_getValue('ac' + i, null), need = ZONE_AC[st.zone], gh = ghOf(i), lv = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [];
           const stc = !on ? '#ff5f82' : ok ? '#3fe39a' : '#ffd85a', stt = !on ? '視窗沒在回報' : String(st.state || '').replace(/^[✅⚠⏳\s]+/, '');
           const rate = gh, A = GM_getValue('abil' + i, null);
           const acBad = ac != null && need != null && ac > need, hpT = String(st.hp || '').replace(/^HP\s*/, '') || '—', mpT = String(st.mp || '').replace(/^MP\s*/, '') || '—', expT = String(st.exp || '').replace(/^EXP\s*/, '') || '—';
@@ -3003,7 +3011,7 @@ const CORE_VERSION = '4.0.3';
         if (s === 'map') { const d = c.querySelector('details.pc-sch'); if (d) d.open = true; paintMapList(true); }
         if (s === 'st') { const d = c.querySelector('details.pc-feed'); if (d) d.open = true; } };
       sheet.querySelectorAll('.sh-tabs button').forEach(b => b.onclick = () => setSub(b.dataset.sub));
-      const paintSheetHd = () => { if (!shI) return; const st = GM_getValue('st' + shI, null) || {}; sheet.querySelector('[data-pt]').src = IMG + clsOf(shI) + '.webp'; sheet.querySelector('[data-nm]').textContent = `${shortN3(shI)}（${accN(shI)}）`; sheet.querySelector('[data-sb]').innerHTML = `<span>${esc(st.lv || '')}</span><span>📍 ${esc(st.zone || '—')}</span><span>💰 ${esc(st.gold || '')} 天幣</span>${pendOf(shI)}`; };
+      const paintSheetHd = () => { if (!shI) return; const st = GM_getValue('st' + shI, null) || {}; { const p = sheet.querySelector('[data-pt]'), n = clsOf(shI), u = IM(n); p.dataset.im = n; if (p.getAttribute('src') !== u) p.src = u; } sheet.querySelector('[data-nm]').textContent = `${shortN3(shI)}（${accN(shI)}）`; sheet.querySelector('[data-sb]').innerHTML = `<span>${esc(st.lv || '')}</span><span>📍 ${esc(st.zone || '—')}</span><span>💰 ${esc(st.gold || '')} 天幣</span>${pendOf(shI)}`; };
       const opsHTML = () => [['wh', '存倉庫', 'i_wh'], ['town', '回村停住', 'i_town'], ['rl', '重新整理', 'i_reload']].map(([k, t, ic]) => `<button class="pb" data-op="${k}">${IC(ic)}${t}</button>`).join('');
       shOps.innerHTML = opsHTML();
       shOps.onclick = e => { const b = e.target.closest('[data-op]'); if (!b) return; const c = sel[shI], k = b.dataset.op; if (k === 'map') return setSub('map'); const q = { wh: '[data-wh]', town: '[data-town]', rl: '[data-rl]', bag: '[data-bag]', rui: '[data-rui]' }[k]; const t = c && c.querySelector(q); if (t) t.click(); };
@@ -3014,21 +3022,21 @@ const CORE_VERSION = '4.0.3';
 
       // ── 地圖清單（建議／自選，一頁搞定：傳送＋固定、只固定、排程） ──
       let mlQ = '', mlSort = 'ac', mlT = 0;
-      const paintMapList = force => { if (!shI || shSub !== 'map' || (!force && Date.now() - mlT < 4000)) return; if (shMl.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; mlT = Date.now();
+      const paintMapList = force => { if (!shI || shSub !== 'map' || (!force && Date.now() - mlT < 4000)) return; if (!force && shMl.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; mlT = Date.now();
         const i = shI, c = sel[i], mode = (() => { try { return localStorage.getItem('pipiMapMode' + i) === 'all' ? 'all' : 'sug'; } catch (e) { return 'sug'; } })(), ac = GM_getValue('ac' + i, null), st = GM_getValue('st' + i, null) || {}, home = GM_getValue('home' + i, '');
         let L = MAPS.filter(n => mode === 'all' || ac == null || ac <= ZONE_AC[n]); if (mlQ) L = L.filter(n => n.includes(mlQ));
         const S = { ac: (a, b) => ZONE_AC[b] - ZONE_AC[a] || ZONE_LV[a] - ZONE_LV[b], lv: (a, b) => ZONE_LV[a] - ZONE_LV[b], name: (a, b) => a.localeCompare(b, 'zh-Hant') }; L.sort(S[mlSort] || S.ac);
         const top = [home, st.zone].filter((n, k, a) => n && a.indexOf(n) === k && ZONE_AC[n] != null);
         const row = n => { const bad = ac != null && ac > ZONE_AC[n]; return `<div class="v3-mrow"><img data-im="${'m_' + MFAM(n)}" src="${IM('m_' + MFAM(n))}" alt=""><div style="min-width:0"><div class="nm">${esc(n)} ${n === st.zone ? '<span class="v3-tag" style="color:#3fe39a">目前在這</span>' : ''}${n === home ? '<span class="v3-tag" style="color:#ffd85a">📌 固定</span>' : ''}</div><div style="font-size:12px;color:${bad ? '#ff5f82' : '#b8c5d6'}">建議防禦 ${ZONE_AC[n]}・推薦 Lv.${ZONE_LV[n]}${bad ? '・你的防禦不夠' : ''}</div>
           <div class="bt"><button class="pb pri" data-mgo="${esc(n)}">🚀 去這裡＋固定</button>${n !== home ? `<button class="pb" data-mfix="${esc(n)}">📌 只設固定</button>` : `<button class="pb" data-munfix>✕ 取消固定</button>`}<button class="pb v3-sch" data-msel="${esc(n)}">⏰ 用這張設排程／升級換圖 ›</button></div></div></div>`; };
-        shMl.innerHTML = `          <div style="font-size:13px;margin-bottom:6px">${home ? `📌 固定地圖：<b style="color:#ffd85a">${esc(home)}</b>（被送回村會自動回這裡）` : '目前沒有固定地圖：回村後依等級自動挑（降兩階）'}</div>
+        mh(shMl).innerHTML = `          <div style="font-size:13px;margin-bottom:6px">${home ? `📌 固定地圖：<b style="color:#ffd85a">${esc(home)}</b>（被送回村會自動回這裡）` : '目前沒有固定地圖：回村後依等級自動挑（降兩階）'}</div>
           <div class="v3-seg"><button class="pb ${mode === 'sug' ? 'pri' : ''}" data-mm="sug">💡 建議（防禦打得動）</button><button class="pb ${mode === 'all' ? 'pri' : ''}" data-mm="all">📌 自選（全部 ${MAPS.length} 張）</button></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px"><input class="v3-in" data-mq placeholder="找地圖，例如 眠龍" value="${esc(mlQ)}" style="flex:1;min-width:120px"><select class="v3-in" data-ms>${[['ac', '防禦需求低→高'], ['lv', '推薦等級'], ['name', '名稱']].map(([k, t]) => `<option value="${k}" ${k === mlSort ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
           ${top.length && !mlQ ? `<div style="font-size:12px;color:#8fa0b8;margin-top:6px">目前／固定</div>${top.map(row).join('')}<div style="font-size:12px;color:#8fa0b8;margin-top:10px">${mode === 'all' ? '全部地圖' : '防禦打得動的地圖'}（${L.length} 張）</div>` : ''}
           ${L.filter(n => mlQ || !top.includes(n)).map(row).join('') || '<div style="color:#8fa0b8;padding:8px 0">沒有符合的地圖</div>'}
           <div style="font-size:12px;color:#8fa0b8;margin:10px 0 4px">⏰ 排程・升級換圖・自動找最賺地圖（用「⏰ 排程用」選的地圖）</div>`;
         shMl.querySelectorAll('[data-mm]').forEach(b => b.onclick = () => { try { localStorage.setItem('pipiMapMode' + i, b.dataset.mm); } catch (e) {} if (c && c._fill) c._fill(); paintMapList(true); });
-        const q = shMl.querySelector('[data-mq]'); q.oninput = () => { mlQ = q.value.trim(); clearTimeout(q._t); q._t = _st(() => { const p = q.selectionStart; paintMapList(true); const n = shMl.querySelector('[data-mq]'); n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} }, 350); };
+        const q = shMl.querySelector('[data-mq]'); q.oninput = () => { mlQ = q.value.trim(); clearTimeout(q._t); q._t = _st(() => { const p = q.selectionStart; paintMapList(true); const n = shMl.querySelector('[data-mq]'); if (n !== q) { n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} } }, 350); };
         shMl.querySelector('[data-ms]').onchange = e => { mlSort = e.target.value; paintMapList(true); };
         const pick = n => { const s = c.querySelector('[data-map]'); if (![...s.options].some(o => o.value === n)) { try { localStorage.setItem('pipiMapMode' + i, 'all'); } catch (e) {} c._fill(); } s.value = n; };
         shMl.querySelectorAll('[data-mgo]').forEach(b => b.onclick = () => { pick(b.dataset.mgo); c.querySelector('[data-go]').click(); _st(() => paintMapList(true), 300); });
@@ -3047,7 +3055,7 @@ const CORE_VERSION = '4.0.3';
         const p = PL.filter(x => x !== n); if (s === 'prot') p.push(n); GM_setValue('protect', p);
         if (s === 'put') R[n] = 'put'; else if (s === 'keep' || s === 'prot') R[n] = 'keep'; else delete R[n]; GM_setValue('whRule', R);
         toast({ sell: '🛒 加入販售：', put: '📦 會存倉：', keep: '🎒 留在身上：', prot: '🛡 保護：' }[s] + n); };
-      const paintItems = force => { if (!itBox.isConnected || itBox.offsetParent === null && !force) return; if (!force && Date.now() - itT < 8000) return; if (itBox.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; itT = Date.now();
+      const paintItems = force => { if (!itBox.isConnected || itBox.offsetParent === null && !force) return; if (!force && Date.now() - itT < 8000) return; if (!force && itBox.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; itT = Date.now();
         const SC = GM_getValue('sellAll', null), SL = (SC && SC.list) || [], PL = GM_getValue('protect', []) || [], R = GM_getValue('whRule', {}) || {};
         const A = {}, per = {};
         for (let i = 1; i <= SLOTS; i++) { const b = GM_getValue('bag' + i, null); if (b && b.items && !b.err) for (const n in b.items) { if (n === '天幣') continue; const a = A[n] || (A[n] = { bag: 0, wh: 0, eq: 0 }); if ((b.eq || {})[n]) a.eq = 1; else a.bag += +b.items[n] || 0; (per[n] || (per[n] = [])).push([i, 'bag', +b.items[n] || 0]); }
@@ -3064,7 +3072,7 @@ const CORE_VERSION = '4.0.3';
         const SO = { val: (a, b) => val(b) - val(a) || A[b].bag - A[a].bag, many: (a, b) => (A[b].bag + A[b].wh) - (A[a].bag + A[a].wh), name: (a, b) => a.localeCompare(b, 'zh-Hant') }; names.sort(SO[itSort] || SO.val);
         const CATS = [['have', '身上有'], ['sug', '💡 建議處理'], ['sell', '販售中'], ['put', '存倉'], ['keep', '留身上'], ['prot', '保護'], ['all', '全部']];
         const cap = lim('v3Items', [itCat, itQ, itSort].join('|')), SN = { sell: ['自動賣掉', '#ff5f82'], put: ['存進倉庫', '#45d6f5'], keep: ['留在身上', '#8fa0b8'], prot: ['保護不動', '#3fe39a'] };
-        itBox.innerHTML = `<div class="v3-seg">${CATS.map(([k, t]) => `<button class="pb sm ${k === itCat ? 'pri' : ''}" data-ic="${k}">${t.replace('💡 ', '')} ${cnt[k]}</button>`).join('')}</div>
+        mh(itBox).innerHTML = `<div class="v3-seg">${CATS.map(([k, t]) => `<button class="pb sm ${k === itCat ? 'pri' : ''}" data-ic="${k}">${t.replace('💡 ', '')} ${cnt[k]}</button>`).join('')}</div>
           <div class="fl"><input class="v3-in" data-iq placeholder="找物品名稱" value="${esc(itQ)}"><select class="v3-in" data-is>${[['val', '總值高→低'], ['many', '數量多→少'], ['name', '名稱']].map(([k, t]) => `<option value="${k}" ${k === itSort ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
           <div class="hint">${itCat === 'sug' ? '身上有、還沒決定怎麼處理的東西（藥水、卷軸這類消耗品不列）。' : ''}點一樣東西，選賣掉、存倉、留著或保護，5 隻一起套用。</div>
           ${names.slice(0, cap).map(n => { const s = stateOf(n, SL, PL, R), v = val(n), p = per[n] || [], op = itOpen === n, isB = /^(祝福|受祝福)/.test(n), baseN = n.replace(/^(祝福的|受祝福的?|詛咒的)/, '');
@@ -3077,7 +3085,7 @@ const CORE_VERSION = '4.0.3';
           <button class="pb wide" data-rebag>重新讀 5 隻的背包</button><div class="hint">背包每 30 分鐘自動讀一次。自動賣掉的收不回來；穿著的、強化過的裝備遊戲不會賣。</div>`;
         itBox.querySelector('[data-rebag]').onclick = () => { for (let i = 1; i <= SLOTS; i++) { const c = GM_getValue('cfgq' + i, []) || []; if (!c.some(x => x.bag)) { c.push({ bag: 1 }); GM_setValue('cfgq' + i, c); } } toast('已叫 5 隻重讀背包，約 30 秒後更新'); };
         itBox.querySelectorAll('[data-ic]').forEach(b => b.onclick = () => { itCat = b.dataset.ic; paintItems(true); });
-        const q = itBox.querySelector('[data-iq]'); q.oninput = () => { itQ = q.value.trim(); clearTimeout(q._t); q._t = _st(() => { const p = q.selectionStart; paintItems(true); const nq = itBox.querySelector('[data-iq]'); nq.focus(); try { nq.setSelectionRange(p, p); } catch (e) {} }, 350); };
+        const q = itBox.querySelector('[data-iq]'); q.oninput = () => { itQ = q.value.trim(); clearTimeout(q._t); q._t = _st(() => { const p = q.selectionStart; paintItems(true); const nq = itBox.querySelector('[data-iq]'); if (nq !== q) { nq.focus(); try { nq.setSelectionRange(p, p); } catch (e) {} } }, 350); };
         itBox.querySelector('[data-is]').onchange = e => { itSort = e.target.value; paintItems(true); };
         itBox.querySelectorAll('[data-iopen]').forEach(d => d.onclick = () => { itOpen = itOpen === d.dataset.iopen ? '' : d.dataset.iopen; paintItems(true); });
         itBox.querySelectorAll('[data-ist]').forEach(b => b.onclick = () => { const n = b.dataset.in, s = b.dataset.ist; if (s === stateOf(n, SL, PL, R)) return; if (s === 'sell' && itSure !== n) { itSure = n; paintItems(true); _st(() => { if (itSure === n) { itSure = ''; paintItems(true); } }, 6000); return; } itSure = ''; itOpen = ''; setState(n, s); paintItems(true); }); };
@@ -3091,7 +3099,7 @@ const CORE_VERSION = '4.0.3';
         const T = {}; for (let i = 1; i <= SLOTS; i++) { if (lgW && lgW !== i) continue; ((statsGet(i) || {}).ev || []).forEach(e => { if (e[1] !== 'loot' || e[0] < since || BADLOOT.test(String(e[2]))) return; const t = T[e[2]] || (T[e[2]] = { n: 0, by: {} }); t.n += +e[3] || 0; t.by[i] = (t.by[i] || 0) + (+e[3] || 0); }); }
         const ks = Object.keys(T).sort((a, b) => mkt(b) * T[b].n - mkt(a) * T[a].n || T[b].n - T[a].n), tot = ks.reduce((s, k) => s + mkt(k) * T[k].n, 0);
         const cap = lim('v3Loot', lgR + '|' + lgW, 12);
-        lootBox.innerHTML = `<div class="v3-seg">${[['today', '今天'], ['24h', '24 小時'], ['7d', '7 天']].map(([k, t]) => `<button class="pb sm ${k === lgR ? 'pri' : ''}" data-lr="${k}">${t}</button>`).join('')}</div>
+        mh(lootBox).innerHTML = `<div class="v3-seg">${[['today', '今天'], ['24h', '24 小時'], ['7d', '7 天']].map(([k, t]) => `<button class="pb sm ${k === lgR ? 'pri' : ''}" data-lr="${k}">${t}</button>`).join('')}</div>
           <div class="v3-seg"><button class="pb sm ${!lgW ? 'pri' : ''}" data-lw="0">全部</button>${Array.from({ length: SLOTS }, (_, k) => `<button class="pb sm ${lgW === k + 1 ? 'pri' : ''}" data-lw="${k + 1}">${esc(shortN3(k + 1))}</button>`).join('')}</div>
           <div class="kp two"><div><small>打到幾種</small><b>${ks.length}</b></div><div><small>約值天幣（推估）</small><b style="color:#ffd85a">${fmt(tot)}</b></div></div>
           ${ks.slice(0, cap).map(k => { const v = mkt(k), op = lgOpen === k; return `<div class="lr${op ? ' op' : ''}"><div class="lr-h" data-lo="${esc(k)}">${ico(k)}<div class="m"><b>${esc(k)}</b><small>打到 ${fmt(T[k].n)} 個</small></div><div class="r">${v ? `<b style="color:#ffd85a">${fmt(v * T[k].n)}</b><small>一個 ${fmt(v)}</small>` : '<small>交易所沒價格</small>'}</div></div>${op ? `<div class="lr-d"><dl>${Object.keys(T[k].by).map(i => `<dt>${esc(shortN3(+i))}打到</dt><dd>${fmt(T[k].by[i])}</dd>`).join('')}${(() => { const u = [...new Set(CRAFTS.filter(r => r[5].some(m => m[0] === k)).map(r => r[2]))]; return u.length ? `<dt>可以拿去做</dt><dd>${u.slice(0, 6).map(esc).join('、')}${u.length > 6 ? '…' : ''}</dd>` : ''; })()}</dl></div>` : ''}</div>`; }).join('') || '<div class="none">這段時間還沒有掉落紀錄</div>'}
@@ -3130,7 +3138,7 @@ const CORE_VERSION = '4.0.3';
           for (let i = 1; i <= SLOTS; i++) { const e = earnBy(i, since); let ms = 0, g = 0, x = 0; for (const z in e) { ms += e[z].ms; g += e[z].gold; x += e[z].exp; } const dth = ((statsGet(i) || {}).ev || []).filter(v => v[0] >= since && v[1] === 'death').reduce((a, v) => a + (+v[3] || 1), 0); const st = GM_getValue('st' + i, null) || {}; R.push({ i, h: ms / 3600e3, g: ms >= 900e3 ? g / (ms / 3600e3) : null, x: ms >= 900e3 ? x / (ms / 3600e3) : null, dth, zone: st.zone || '—', b: window.__bestFor ? window.__bestFor(i, 0.15) : bestFor(i, 0.15) }); }
           const sorted = R.slice().sort((a, b) => (b.g == null ? -1e15 : b.g) - (a.g == null ? -1e15 : a.g)), MED = ['🥇', '🥈', '🥉', '4', '5'];
           const P = mapPool();
-          rk.innerHTML = `<div class="v3-seg">${[[1, '1 小時'], [3, '3 小時'], [24, '24 小時'], [168, '7 天']].map(([k, t]) => `<button class="pb sm ${k === rkR ? 'pri' : ''}" data-rr="${k}">${t}</button>`).join('')}</div>
+          mh(rk).innerHTML = `<div class="v3-seg">${[[1, '1 小時'], [3, '3 小時'], [24, '24 小時'], [168, '7 天']].map(([k, t]) => `<button class="pb sm ${k === rkR ? 'pri' : ''}" data-rr="${k}">${t}</button>`).join('')}</div>
             ${sorted.map((o, k) => { const zs = Object.entries(earnBy(o.i, since)).filter(([, e]) => e.ms >= 6e5).sort((a, b) => b[1].ms - a[1].ms); return `<div class="lr"><div class="lr-h"><div class="no">${k + 1}</div><div class="m"><b>${esc(shortN3(o.i))}</b><small>${esc(o.zone)}${o.dth ? `・<span style="color:#ff5f82">死亡 ${o.dth} 次</span>` : ''}</small></div><div class="r">${o.g == null ? '<small>掛不到 15 分鐘</small>' : `<b style="color:${o.g >= 0 ? '#3fe39a' : '#ff5f82'}">${sg(o.g)}</b><small>經驗 ${fmt(o.x)}</small>`}</div></div>
               ${zs.length > 1 ? `<div class="lr-d"><dl>${zs.map(([z, e]) => `<dt>${esc(z)}（${(e.ms / 3600e3).toFixed(1)} 小時）</dt><dd>${sg(e.gold / (e.ms / 3600e3))}</dd>`).join('')}</dl></div>` : ''}
               ${o.b && o.b.ok ? `<div class="sug"><b>推薦換到 ${esc(o.b.top[0])}</b><p>每小時約 ${fmt(o.b.cur.g)} → <b style="color:#3fe39a">${fmt(o.b.top[1].g)}</b>（多 ${Math.round(o.b.gain * 100)}%）。依同職業最近 7 天、共 ${o.b.top[1].h.toFixed(1)} 小時的實測推估，建議防禦 ${ZONE_AC[o.b.top[0]]}。</p><div class="two"><button class="pb pri" data-rgo="${o.i}" data-rz="${esc(o.b.top[0])}">同意，換過去</button><button class="pb" data-rno="${o.i}" data-rz="${esc(o.b.top[0])}">先不要</button></div></div>` : ''}</div>`; }).join('')}
@@ -3156,7 +3164,7 @@ const CORE_VERSION = '4.0.3';
         let who = 0, open = '';
         const paintDl = () => { if (dl.offsetParent === null) return; const A = []; for (let i = 1; i <= SLOTS; i++) (GM_getValue('deathLog' + i, []) || []).forEach(o => A.push(Object.assign({ i }, o))); A.sort((a, b) => b.t - a.t);
           const day0 = new Date(); day0.setHours(0, 0, 0, 0); const td = A.filter(o => o.t >= day0.getTime()).length, L = who ? A.filter(o => o.i === who) : A;
-          dl.innerHTML = `<div class="kp two"><div><small>今天死亡</small><b style="color:${td ? '#ff5f82' : '#3fe39a'}">${td} 次</b></div><div><small>一共記到</small><b>${A.length} 次</b></div></div>
+          mh(dl).innerHTML = `<div class="kp two"><div><small>今天死亡</small><b style="color:${td ? '#ff5f82' : '#3fe39a'}">${td} 次</b></div><div><small>一共記到</small><b>${A.length} 次</b></div></div>
             <div class="v3-seg"><button class="pb sm ${!who ? 'pri' : ''}" data-dw="0">全部 ${A.length}</button>${Array.from({ length: SLOTS }, (_, k) => k + 1).map(i => `<button class="pb sm ${who === i ? 'pri' : ''}" data-dw="${i}">${esc(shortN3(i))} ${A.filter(o => o.i === i).length}</button>`).join('')}</div>
             ${L.slice(0, 40).map(o => { const k = o.i + '|' + o.t, on = open === k; return `<div data-dk="${k}" style="padding:10px 0;border-top:1px solid #26334a;cursor:pointer"><div><b style="color:#fff">${esc(shortN3(o.i))}</b>　<span style="font-size:12.5px;color:#b8c5d6">${new Date(o.t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}・${esc(o.z || '地圖不明')}</span> <span style="color:#8fa0b8">${on ? '▴' : '▾'}</span></div><div style="font-size:13.5px;color:#ff8fa8;margin-top:2px">${esc(o.why)}</div>
               ${on ? `<div style="font-size:13px;line-height:1.7;color:#e8eef6;margin-top:4px">${o.peak ? `${o.secs} 秒內從 ${o.peak} 滴（最大 ${o.mx}）打到 0<br>` : ''}${o.mp != null ? `死前魔力剩 ${o.mp}%<br>` : ''}${o.mobs && o.mobs.length ? `旁邊的怪：${o.mobs.map(esc).join('、')}<br>` : ''}${o.tr && o.tr.length ? `血量變化：${o.tr.join(' → ')}<br>` : ''}${o.lost != null ? `經驗掉了 ${o.lost}%` : ''}</div>` : ''}</div>`; }).join('') || '<div style="color:#3fe39a;padding:8px 0">沒有死亡紀錄</div>'}`;
@@ -3175,7 +3183,7 @@ const CORE_VERSION = '4.0.3';
           R.sort((a, b) => (key(b) ?? -1e15) - (key(a) ?? -1e15));
           const cls = [...new Set(R.map(o => o.cls))], bestIn = (c, f) => { const L = R.filter(o => o.cls === c && f(o) != null); return L.length > 1 ? Math.max(...L.map(f)) : null; };
           const got = R.filter(o => o.A).length;
-          ab.innerHTML = `<div class="v3-seg">${[[3, '3 小時'], [24, '24 小時'], [72, '3 天'], [168, '7 天']].map(([k, t]) => `<button class="pb sm ${k === abR ? 'pri' : ''}" data-abr="${k}">${t}</button>`).join('')}</div>
+          mh(ab).innerHTML = `<div class="v3-seg">${[[3, '3 小時'], [24, '24 小時'], [72, '3 天'], [168, '7 天']].map(([k, t]) => `<button class="pb sm ${k === abR ? 'pri' : ''}" data-abr="${k}">${t}</button>`).join('')}</div>
             <div class="fl"><select class="v3-in" data-abo>${[['g', '每小時天幣高→低'], ['x', '每小時經驗高→低'], ...ABN.map(([k, zh]) => [k, zh + '高→低'])].map(([k, t]) => `<option value="${k}" ${k === abS ? 'selected' : ''}>${t}</option>`).join('')}</select><button class="pb" data-abq>重讀能力值</button></div>
             ${got ? '' : `<div style="color:#ffd85a;font-size:13px;margin:6px 0">${R.some(o => o.fail) ? '⚠ 有的視窗讀不到能力值（遊戲角色面板的格式還沒對上），我會再修' : '⏳ 遊戲視窗正在讀能力值（每隻約 1 分鐘內），讀到後這裡就會出現'}</div>`}
             ${R.map(o => { const bg = bestIn(o.cls, q => q.g), bx = bestIn(o.cls, q => q.x), a = o.A || {}; return `<div class="abc"><div class="lr-h"><div class="m"><b>${esc(shortN3(o.i))}</b><small>Lv.${o.lv} ${esc(o.cls)}・${esc(o.z)}</small></div><div class="r"><b style="color:${o.g != null && o.g === bg ? '#3fe39a' : '#fff'}">${o.g == null ? '—' : sg(o.g)}</b><small style="${o.x != null && o.x === bx ? 'color:#3fe39a' : ''}">經驗 ${o.x == null ? '—' : o.x.toFixed(2) + '%'}</small></div></div>
@@ -3192,7 +3200,7 @@ const CORE_VERSION = '4.0.3';
       // ── 稀有掉落通知設定（收益頁） ──
       { const rr = document.createElement('div'); rr.id = 'v3Rare'; rr.className = 'pc-sec'; rr.style.marginBottom = '12px'; pEarn.insertBefore(rr, box.querySelector('#v3Rank').nextSibling);
         const paintRare = () => { if (rr.contains(document.activeElement)) return; const on = GM_getValue('rareOn', true), min = +GM_getValue('rareMin', 100000) || 100000, W = GM_getValue('rareWatch', []) || [], R = (GM_getValue('rareLog', []) || []).slice(-20).reverse();
-          rr.innerHTML = `<h3>打到貴的東西就通知手機</h3>
+          mh(rr).innerHTML = `<h3>打到貴的東西就通知手機</h3>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pb ${on ? 'pri' : ''}" data-ron>${on ? '通知開著' : '通知關著'}</button><span>一次掉落超過</span><input class="v3-in" data-rmin type="number" step="10000" min="10000" value="${min}" style="width:120px"><span>天幣就推播</span></div>
             <div style="margin-top:6px;font-size:13px">另外這些東西一掉就通知：${W.map(n => `<span class="v3-tag" style="color:#ffd85a">${esc(n)} <b data-rdel="${esc(n)}" style="cursor:pointer;color:#ff5f82">✕</b></span>`).join(' ') || '<span style="color:#8fa0b8">（沒有）</span>'}</div>
             <div style="display:flex;gap:6px;margin-top:6px"><input class="v3-in" data-radd placeholder="輸入物品名稱，例如 魔法寶石" style="flex:1"><button class="pb sm" data-raddb>加入</button></div>
@@ -3207,8 +3215,8 @@ const CORE_VERSION = '4.0.3';
       // ── 交易所行情（物品頁） ──
       { const mk = document.createElement('div'); mk.id = 'v3Mkt'; mk.className = 'pc-sec'; mk.style.margin = '12px 0'; pItems.insertBefore(mk, itBox.nextSibling);
         let mq = '', mc = 'sell', ms = 'low', mT = 0, mo = '';
-        const paintMkt = force => { if (!mk.isConnected || (mk.offsetParent === null && !force) || (!force && Date.now() - mT < 30000)) return; if (mk.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; mT = Date.now();
-          const M = GM_getValue('market', null), H = GM_getValue('mktHist', {}) || {}; if (!M) { mk.innerHTML = '<div class="v3-h">📈 交易所行情</div><div style="color:#8fa0b8">還沒有行情資料（每 3 小時會自動看一次交易所）</div>'; return; }
+        const paintMkt = force => { if (!mk.isConnected || (mk.offsetParent === null && !force) || (!force && Date.now() - mT < 30000)) return; if (!force && mk.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; mT = Date.now();
+          const M = GM_getValue('market', null), H = GM_getValue('mktHist', {}) || {}; if (!M) { mh(mk).innerHTML = '<div class="v3-h">📈 交易所行情</div><div style="color:#8fa0b8">還沒有行情資料（每 3 小時會自動看一次交易所）</div>'; return; }
           const have = {}; for (let i = 1; i <= SLOTS; i++) { const b = GM_getValue('bag' + i, null); if (b && b.items) for (const n in b.items) if (!(b.eq || {})[n]) have[n] = (have[n] || 0) + (+b.items[n] || 0); const w = GM_getValue('whInv' + i, null); if (w && w.items) for (const n in w.items) have[n] = (have[n] || 0) + (+w.items[n] || 0); }
           let N = [...new Set([...Object.keys(M.sell || {}), ...Object.keys(M.buy || {})])];
           const cnt = { sell: N.filter(n => (M.sell || {})[n]).length, have: N.filter(n => have[n]).length, buy: N.filter(n => M.buy[n]).length, all: N.length };
@@ -3220,14 +3228,14 @@ const CORE_VERSION = '4.0.3';
           const SO = { low: (a, b) => pv(a) - pv(b), many: (a, b) => qv(b) - qv(a), gain: (a, b) => gain(b) - gain(a) || unit(b) - unit(a), price: (a, b) => pv(b) - pv(a), name: (a, b) => a.localeCompare(b, 'zh-Hant') }; N.sort(SO[ms]);
           const npc = {}; for (let i = 1; i <= SLOTS; i++) ((statsGet(i) || {}).ev || []).forEach(e => { if (e[1] === 'sell') { const r = npc[e[2]] || (npc[e[2]] = [0, 0]); r[0] += e[4] || 1; r[1] += e[3]; } });
           const cap = lim('v3Mkt', [mc, mq, ms].join('|')), tot = Object.keys(have).reduce((a, n) => a + gain(n), 0);
-          mk.innerHTML = `<div class="kp two"><div>${mc === 'have' ? `<small>我的全部約可賣（推估）</small><b style="color:#ffd85a">${fmt(tot)}</b>` : `<small>${mc === 'sell' ? '別人正在賣' : '有人要收購'}</small><b>${cnt[mc]} 種</b>`}</div><div><small>行情更新時間</small><b>${new Date(M.t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</b></div></div>
+          mh(mk).innerHTML = `<div class="kp two"><div>${mc === 'have' ? `<small>我的全部約可賣（推估）</small><b style="color:#ffd85a">${fmt(tot)}</b>` : `<small>${mc === 'sell' ? '別人正在賣' : '有人要收購'}</small><b>${cnt[mc]} 種</b>`}</div><div><small>行情更新時間</small><b>${new Date(M.t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</b></div></div>
             <div class="v3-seg">${[['sell', '別人在賣'], ['buy', '有人收購'], ['have', '我有的']].map(([k, t]) => `<button class="pb sm ${k === mc ? 'pri' : ''}" data-mc="${k}">${t} ${cnt[k]}</button>`).join('')}</div>
             <div class="fl"><input class="v3-in" data-mq placeholder="找物品名稱" value="${esc(mq)}"><select class="v3-in" data-ms>${SOPT.map(([k, t]) => `<option value="${k}" ${k === ms ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
             ${N.slice(0, cap).map(n => { const sl = M.sell[n], bu = M.buy[n], op = mo === n, u = unit(n), np = npc[n] ? npc[n][1] / npc[n][0] : 0; return `<div class="lr${op ? ' op' : ''}"><div class="lr-h" data-mo="${esc(n)}">${ico(n)}<div class="m"><b>${esc(n)}</b><small>${have[n] ? `${mc === 'have' ? '有' : '我有'} ${fmt(have[n])} 個` : '我沒有'}　${trend(n)}</small></div><div class="r">${mc === 'have' ? `<b${u ? ' style="color:#ffd85a"' : ''}>${u ? fmt(gain(n)) : '—'}</b><small>${u ? '一個 ' + fmt(u) : '沒有可靠價格'}</small>` : `<b style="color:#ffd85a">${fmt(pv(n))}</b><small>${mc === 'sell' ? fmt(qv(n)) + ' 個在賣' : '要收 ' + fmt(qv(n)) + ' 個'}</small>`}</div></div>
               ${op ? `<div class="lr-d"><dl>${M.list && M.list[n] ? M.list[n].map(r => `<dt>有人賣 ${fmt(r[1])} 個</dt><dd>一個 ${fmt(r[0])}</dd>`).join('') : `<dt>別人賣，最低</dt><dd>${sl ? `${fmt(sl[0])}（${fmt(sl[1])} 個在賣）` : '沒人在賣'}</dd>`}<dt>有人收購</dt><dd>${bu ? `${fmt(bu[0])}（要收 ${fmt(bu[1])} 個）` : '沒人收購'}</dd>${np ? `<dt>賣給商店</dt><dd>${fmt(np)}</dd>` : ''}${u || np ? `<dt>哪邊划算</dt><dd>${u > np * 1.2 ? '交易所' : np ? '商店，馬上拿到錢' : '交易所'}</dd>` : ''}${(H[n] || []).slice(-6).map(r => `<dt>${r[0]} 的價格</dt><dd>${r[1] ? '賣 ' + fmt(r[1]) : ''}${r[2] ? '　收 ' + fmt(r[2]) : ''}</dd>`).join('')}</dl></div>` : ''}</div>`; }).join('') || '<div class="none">這一類沒有東西</div>'}
             ${moreB('v3Mkt', N.length)}<button class="pb wide" data-mscan>現在重看交易所</button><div class="hint">${mc === 'sell' ? '右邊是最便宜的賣價，點開看每筆開價。' : mc === 'buy' ? '右邊是最高的收購價，成交要扣 10% 稅。' : '右邊的金額已扣掉交易所 10% 稅，亂開的天價不算。'}每 3 小時自動看一次，只看不買賣。</div>`;
           mk.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => { mc = b.dataset.mc; ms = { sell: 'low', buy: 'price', have: 'gain' }[mc]; mo = ''; paintMkt(true); });
-          const q = mk.querySelector('[data-mq]'); q.oninput = () => { mq = q.value.trim(); clearTimeout(q._t); q._t = _st(() => { const p = q.selectionStart; paintMkt(true); const n = mk.querySelector('[data-mq]'); n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} }, 350); };
+          const q = mk.querySelector('[data-mq]'); q.oninput = () => { mq = q.value.trim(); clearTimeout(q._t); q._t = _st(() => { const p = q.selectionStart; paintMkt(true); const n = mk.querySelector('[data-mq]'); if (n !== q) { n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} } }, 350); };
           mk.querySelector('[data-ms]').onchange = e => { ms = e.target.value; paintMkt(true); };
           mk.querySelector('[data-mscan]').onclick = () => { GM_setValue('mktq', Date.now()); toast('📈 下一個有空的角色會去看交易所（約 1～2 分鐘）'); };
           mk.querySelectorAll('[data-mo]').forEach(d => d.onclick = () => { mo = mo === d.dataset.mo ? '' : d.dataset.mo; paintMkt(true); }); };

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.0.4';
+const CORE_VERSION = '4.0.5';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1432,7 +1432,10 @@ const CORE_VERSION = '4.0.4';
     if (e.classList.contains('bag-tile')) { const n = e.dataset.itemKey || e.title || ''; const al = e.getAttribute('aria-label') || '', tx = cfgTxt(e); const c = (al.match(/數量\s*([\d,]+)/) || tx.match(/([\d,]+)\s*$/) || [])[1]; return n ? n + (c && c !== '1' ? ' ×' + c : '') + (/(^|\s)ON(\s|$)/.test(tx) ? '（穿著）' : '') : (tx || al || '物品'); }
     return (cfgTxt(e) || e.getAttribute('aria-label') || e.title || e.placeholder || ((e.querySelector && e.querySelector('img') || {}).alt) || '（圖示）').slice(0, 60);
   }
+  // 登入頁一律不抄：帳號密碼絕對不能進中繼站
+  const ruiLogin = () => { const s = document.getElementById('selectScreen'); return [...document.querySelectorAll('input[type=password],#username,#password')].some(visible) || visible(s) || /已登出|返回帳號登入/.test([...document.querySelectorAll('dialog[open]')].map(d => d.textContent).join('')); };
   function ruiCtl(e, out) {
+    if (e.type === 'password' || /密碼|password/i.test((e.placeholder || '') + (e.name || '') + (e.id || '') + (e.tagName === 'INPUT' ? e.getAttribute('aria-label') || '' : '')) || /^(username|account)$/i.test(e.id || e.name || '')) return;
     const tg = e.tagName, it = { c: ruiEls.length, label: ruiLabel(e) }; ruiEls.push(e);
     if (e.closest('footer')) it.ft = 1;   // 視窗最下面那排動作鈕（新增→、重置、關閉）：中控固定顯示在底部，不用滑到最下面找
     if (e.disabled) it.dis = 1; if (RUI_BLOCK.test(it.label)) it.lock = 1;
@@ -1458,6 +1461,7 @@ const CORE_VERSION = '4.0.4';
     if (blk && out.length && !out[out.length - 1].br) out.push({ br: 1 });
   }
   function ruiSnap(msg) {
+    if (ruiLogin()) { ruiEls = []; ruiBase = null; GM_setValue('rui' + slot, { t: Date.now(), title: '', items: [], msg: '✗ 這一組已經登出，等它重新登入後再試' }); return; }
     ruiEls = []; const out = []; let title = '主畫面';
     const all = ruiAll(), news = ruiBase ? all.filter(e => !ruiBase.has(e) && !ruiSig.has(ruiSigOf(e)) && !/^靠近 /.test(e.getAttribute('aria-label') || cfgTxt(e)) && !/er-drop-monster-link|er-announcement-monster|monster-card/.test(e.className || '')) : [];
     const modal = [...document.querySelectorAll('dialog[open]')].filter(d => !d.closest(RUI_SKIP) && getComputedStyle(d).display !== 'none' && d.querySelector(RUI_CT)).pop();   // 不看大小：背景視窗裡確認框量不到尺寸

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.1.4';
+const CORE_VERSION = '4.1.5';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -181,16 +181,21 @@ const CORE_VERSION = '4.1.4';
   const ts = d => `${d.getMonth() + 1}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   let slot = '?';
   // ════════ 一組只留一個視窗：同一組開了兩個視窗會互相把對方踢下線、輪流重登。比較晚開的那個接手，早開的停手；接手的視窗關掉後，停手的那個 90 秒內自己重整接回來 ════════
-  { const WIN_ID = Math.random().toString(36).slice(2), WIN_T0 = Date.now();
-    _si(() => {
+  // 心跳另外寫一份在網站自己的儲存（lsOwn）：外掛的共用資料有時候會在某個視窗停住不更新，只看它會誤判別組死掉
+  const WIN_ID = Math.random().toString(36).slice(2), WIN_T0 = Date.now();
+  const lsOwn = i => { try { return JSON.parse(localStorage.getItem('pipiOwn' + i) || 'null'); } catch (e) { return null; } };
+  const ownOf = i => { const a = GM_getValue('own' + i, null), b = lsOwn(i); return !a ? b : !b ? a : (b.hb || 0) >= (a.hb || 0) ? b : a; };
+  let tickAt = Date.now(), wokeAt = Date.now();   // 這個視窗上次停頓（電腦睡著、被凍結）後醒來的時間
+  { _si(() => {
+      { const n = Date.now(); if (n - tickAt > 30000) wokeAt = n; tickAt = n; }
       if (CONSOLE_ONLY || slot === '?') return;
-      const o = GM_getValue('own' + slot, null);
+      const o = ownOf(slot);
       if (!DEAD) {
         if (o && o.id !== WIN_ID && o.t0 > WIN_T0 && Date.now() - o.hb < 30000) {
           DEAD = true; try { log('🪟 這一組已由另一個視窗接手，這個視窗停手'); } catch (e) {}
-          const bn = document.createElement('div'); bn.id = 'pipiDead'; bn.textContent = '這一組已經在另一個視窗掛機，這個視窗先停手（那個視窗關掉後，這裡會自己接回來）'; bn.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#5a1a3a;color:#fff;font:14px "Microsoft JhengHei",sans-serif;padding:8px 12px;text-align:center'; document.documentElement.appendChild(bn);
-        } else GM_setValue('own' + slot, { id: WIN_ID, t0: WIN_T0, hb: Date.now() });
-      } else if (!o || Date.now() - o.hb > 90000) location.reload();
+          const bn = document.createElement('div'); bn.id = 'pipiDead'; bn.textContent = '這一組已經在另一個視窗掛機，這個視窗是多的，可以直接關掉'; bn.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#5a1a3a;color:#fff;font:14px "Microsoft JhengHei",sans-serif;padding:8px 12px;text-align:center'; document.documentElement.appendChild(bn);
+        } else { const me = { id: WIN_ID, t0: WIN_T0, hb: Date.now() }; GM_setValue('own' + slot, me); try { localStorage.setItem('pipiOwn' + slot, JSON.stringify(me)); } catch (e) {} }
+      } else if (Date.now() - wokeAt > 60000 && (!o || Date.now() - o.hb > 90000)) location.reload();
     }, 5000);
   }
   function log(msg) {
@@ -286,6 +291,11 @@ const CORE_VERSION = '4.1.4';
     document.documentElement.appendChild(w);
     return;
   }
+
+  // 自動補開的視窗：先確認這一組是不是其實還活著，活著就不登入、把自己關掉
+  if (!CONSOLE_ONLY && /pipiAuto/.test(location.hash) && !sessionStorage.getItem('pipiAutoOk')) { const o = ownOf(slot);
+    if (o && o.id !== WIN_ID && Date.now() - o.hb < 30000) { DEAD = true; log('🪟 補開前發現這一組還在掛機，多的視窗自己關掉'); document.title = '多的視窗，可以關掉'; try { window.close(); } catch (e) {} return; }
+    try { sessionStorage.setItem('pipiAutoOk', '1'); } catch (e) {} }
 
   // 分頁標題顯示狀態：✅掛機中 ⏳登入中 🏠村莊 ❌卡住
   let stepRef = () => 'login';
@@ -502,7 +512,7 @@ const CORE_VERSION = '4.1.4';
   const kickedOut = () => (step === 'done' || step === 'fail' || step === 'hunt') && visible(document.getElementById('username'));
   // 每 5 秒看一次有沒有被踢回登入畫面，連續兩次都是就重新登入；10 分鐘內被踢超過 4 次就放慢，交給 3 分鐘一次的巡檢
   let kickN = 0;
-  setInterval(() => { if (!kickedOut()) { kickN = 0; return; } if (++kickN < 2) return;
+  setInterval(() => { if (!kickedOut()) { kickN = 0; return; } { const o = ownOf(slot); if (o && o.id !== WIN_ID && o.t0 > WIN_T0 && Date.now() - o.hb < 30000) return; } if (++kickN < 2) return;
     let K = []; try { K = JSON.parse(sessionStorage.getItem('pipiKicks') || '[]'); } catch (e) {} if (K.filter(t => Date.now() - t < 10 * 60000).length >= 4) return;
     relogin('🔌 被踢回登入畫面（10 秒內發現），重新登入', true); }, 5000);
   // 每 3 分鐘記一次狀態（確認掛機有沒有被中斷）
@@ -3524,16 +3534,27 @@ const CORE_VERSION = '4.1.4';
     if (!prev) { GM_setValue('gameVer', { v: cand, t: Date.now() }); log('🆕 遊戲版本：' + cand); return; }
     if (cmp(cand, prev.v) > 0) { GM_setValue('gameVer', { v: cand, t: Date.now(), from: prev.v }); log(`🆕 遊戲改版：${prev.v} → ${cand}`); notify('🆕 皮皮天堂改版了', `${prev.v} → ${cand}。如果之後有哪一組卡住或按鈕按不到，跟這次改版有關的機會很高。`, 3); }
   } catch (e) {} }, 90000);
+  let reSus = {};
   _si(() => { try {   // 視窗不見自動補開（要外掛安裝檔 3.1.0 以上才有 GM_openInTab）
     if (typeof GM_openInTab !== 'function' || !GM_getValue('autoOpen', false) || GM_getValue('paused', false) || DEAD) return;
+    if (Date.now() - wokeAt < 4 * 60000) { reSus = {}; return; }   // 剛開、剛醒：先等別組回報，不急著補開
     const now = Date.now(), inv = {}; for (const k in URL_SLOT) inv[URL_SLOT[k]] = k;
     for (let i = 1; i <= SLOTS; i++) { if (String(i) === String(slot) || !inv[i]) continue;
-      const ow = GM_getValue('own' + i, null), st = GM_getValue('st' + i, null), seen = Math.max(ow ? ow.hb || 0 : 0, st ? st.t || 0 : 0);
-      if (!seen || now - seen < 5 * 60000 || now - seen > 24 * 3600e3 || now - GM_getValue('reopen' + i, 0) < 15 * 60000) continue;
-      GM_setValue('reopen' + i, now);
-      GM_openInTab(`https://pipilineage.com/?clientVersion=3.4.766&reload=${inv[i]}`, { active: false, insert: true });
+      const ow = ownOf(i), st = GM_getValue('st' + i, null), seen = Math.max(ow ? ow.hb || 0 : 0, st ? st.t || 0 : 0);
+      if (!seen || now - seen < 5 * 60000) { reSus[i] = 0; continue; }
+      let lr = 0; try { lr = +localStorage.getItem('pipiReopen' + i) || 0; } catch (e) {}
+      if (now - lr < 15 * 60000 || now - seen > 24 * 3600e3 || now - GM_getValue('reopen' + i, 0) < 15 * 60000) continue;
+      if (!reSus[i]) { reSus[i] = now; continue; }   // 連續兩次都沒心跳才補開
+      GM_setValue('reopen' + i, now); try { localStorage.setItem('pipiReopen' + i, now); } catch (e) {}
+      GM_openInTab(`https://pipilineage.com/?clientVersion=3.4.766&reload=${inv[i]}#pipiAuto`, { active: false, insert: true });
       log(`🪟 第 ${i} 組的視窗 ${Math.round((now - seen) / 60000)} 分鐘沒心跳，自動補開一個新的`);
     } } catch (e) {} }, 60000 + Math.floor(Math.random() * 15000));
+
+  // 外掛共用資料在這個視窗停住了（別組明明有心跳，這裡卻一直讀到舊的）：重整就會恢復，不然會用舊資料蓋掉紀錄、誤判別組
+  let staleAt = 0;
+  setInterval(() => { const now = Date.now(); let bad = false; for (let i = 1; i <= SLOTS; i++) { if (String(i) === String(slot)) continue; const a = GM_getValue('own' + i, null), b = lsOwn(i); if (b && now - b.hb < 15000 && (!a || now - a.hb > 90000)) bad = true; }
+    if (!bad) { staleAt = 0; return; } if (!staleAt) { staleAt = now; return; } if (now - staleAt < 2 * 60000 || step !== 'done') return;
+    if (now - (+sessionStorage.getItem('pipiStaleRl') || 0) < 30 * 60000) return; sessionStorage.setItem('pipiStaleRl', now); relogin('🔧 這個視窗讀不到別組的最新資料，重整恢復'); }, 10000);
 
   // ════════ 組隊：隊長到「社交 → 隊伍設定」按好友名單邀請其他 4 隻；隊員到同一個視窗按「接受邀請」；全部退出＝各自按「離開目前隊伍」 ════════
   let partyBusy = false, ptyN = 0, ptyM = null;

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.1.6';
+const CORE_VERSION = '4.1.7';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1631,9 +1631,10 @@ const CORE_VERSION = '4.1.6';
   const LIVE_MS = isPhone ? 100000 : 45000, LIVE_OV = isPhone ? 100000 : 60000;   // 手機資料要經過中轉站，大資料上傳時實測會晚到 47 秒，門檻放寬才不會誤報
   let lkFrom = Date.now(), lkNet = null, lkAt = 0;
   if (isPhone) document.addEventListener('visibilitychange', () => { if (!document.hidden) lkFrom = Date.now(); });
-  function linkState() { if (!isPhone || PAUSE) return null; const now = Date.now(); let t = +GM_getValue('pcT', 0) || 0; for (let i = 1; i <= SLOTS; i++) t = Math.max(t, (GM_getValue('st' + i, null) || {}).t || 0);
+  let lkTick = Date.now();
+  function linkState() { if (!isPhone) return null; const now = Date.now(); if (now - lkTick > 20000 || PAUSE) lkFrom = now; lkTick = now; if (PAUSE) return null; let t = +GM_getValue('pcT', 0) || 0; for (let i = 1; i <= SLOTS; i++) t = Math.max(t, (GM_getValue('st' + i, null) || {}).t || 0);
     if (now - t < 75000) { lkNet = null; return null; }
-    if (now - lkFrom < 20000) return { k: 'wait', t, s: '讀取中', d: '正在跟電腦拿最新資料，等幾秒。' };
+    if (now - lkFrom < 90000) return { k: 'wait', t, s: '讀取中', d: '手機沒開的時候電腦不會傳資料，現在正在重新拿，通常 10 到 30 秒。' };   // 舊資料的時間不能當成斷線時間：要手機開著等滿 90 秒都沒收到，才算連不到
     if (now - lkAt > 10000) { lkAt = now; const key = (location.hash.match(/[a-f0-9]{32}/) || [])[0] || localStorage.getItem('pipiKey') || ''; fetch(RELAY + '/ph/' + key + '?since=' + (now + 1e9), { cache: 'no-store' }).then(r => { lkNet = r.ok; }).catch(() => { lkNet = false; }); }
     const m = Math.max(1, Math.round((now - t) / 60000)), dt = m < 60 ? m + ' 分鐘' : Math.floor(m / 60) + ' 小時 ' + m % 60 + ' 分';
     return lkNet === false ? { k: 'me', t, m, s: '手機沒連上', d: `手機連不到中控主機，請看一下手機網路。畫面停在 ${dt}前。` }

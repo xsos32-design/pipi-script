@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.1.2';
+const CORE_VERSION = '4.1.3';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -410,7 +410,7 @@ const CORE_VERSION = '4.1.2';
       // 連線中斷超過 2 分鐘 → 重整
       if (leaf(/連線中斷/)) {
         if (!discAt) { discAt = Date.now(); log('📡 連線中斷，等待重新連線'); }
-        else if (Date.now() - discAt > 2 * 60 * 1000) { log('📡 連線中斷超過 2 分鐘，重整'); location.reload(); }
+        else if (Date.now() - discAt > 2 * 60 * 1000) relogin('📡 連線中斷超過 2 分鐘，重整');
         return;
       } else discAt = 0;
       if (step === 'game' && Date.now() - gameAt > 15000 && GM_getValue('hold' + slot, 0) && leaf(/安全區休息中/)) { step = 'done'; log('🏠 照指令停在村莊（中控按「▶ 繼續掛機」才會回去打）'); return; }
@@ -491,14 +491,28 @@ const CORE_VERSION = '4.1.2';
     }
   }, 1500);
 
-  // 每 10 分鐘記一次狀態（確認掛機有沒有被中斷）
+  // 重整前先確認連得到遊戲網站：沒網路時重整會變成瀏覽器的錯誤頁，這一組就回不來了；連不到就每 10 秒再試
+  let relogBusy = false, noNetAt = 0;
+  const relogin = (why, kick) => { if (relogBusy) return; relogBusy = true; const ac = new AbortController(), tm = _st(() => ac.abort(), 8000);
+    fetch('/robots.txt?t=' + Date.now(), { cache: 'no-store', signal: ac.signal }).then(r => { if (!r.ok) throw 0; if (PAUSE || DEAD) { relogBusy = false; return; }
+      if (noNetAt) log(`📶 連得上遊戲了（斷了約 ${Math.max(1, Math.round((Date.now() - noNetAt) / 60000))} 分鐘），重新登入`); noNetAt = 0;
+      if (kick) { const now = Date.now(); let K = []; try { K = JSON.parse(sessionStorage.getItem('pipiKicks') || '[]'); } catch (e) {} sessionStorage.setItem('pipiKicks', JSON.stringify([...K.filter(t => now - t < 10 * 60000), now])); }
+      log(why); sessionStorage.setItem('pipiRetry', '0'); location.reload();
+    }).catch(() => { if (!noNetAt) { noNetAt = Date.now(); log('📶 連不到遊戲網站，等網路恢復再登入'); } _st(() => { relogBusy = false; }, 10000); }).finally(() => clearTimeout(tm)); };
+  const kickedOut = () => (step === 'done' || step === 'fail' || step === 'hunt') && visible(document.getElementById('username'));
+  // 每 5 秒看一次有沒有被踢回登入畫面，連續兩次都是就重新登入；10 分鐘內被踢超過 4 次就放慢，交給 3 分鐘一次的巡檢
+  let kickN = 0;
+  setInterval(() => { if (!kickedOut()) { kickN = 0; return; } if (++kickN < 2) return;
+    let K = []; try { K = JSON.parse(sessionStorage.getItem('pipiKicks') || '[]'); } catch (e) {} if (K.filter(t => Date.now() - t < 10 * 60000).length >= 4) return;
+    relogin('🔌 被踢回登入畫面（10 秒內發現），重新登入', true); }, 5000);
+  // 每 3 分鐘記一次狀態（確認掛機有沒有被中斷）
   setInterval(() => {
-    if ([...document.querySelectorAll('button,a')].some(b => visible(b) && /^返回帳號登入/.test(norm(b)))) { log('💤 巡檢：發現閒置登出，重整重新登入'); sessionStorage.setItem('pipiRetry', '0'); location.reload(); return; }
-    if ((step === 'done' || step === 'fail') && visible(document.getElementById('username'))) { log('🔌 巡檢：被踢回登入畫面（伺服器斷線等），重整重新登入'); sessionStorage.setItem('pipiRetry', '0'); location.reload(); return; }
+    if ([...document.querySelectorAll('button,a')].some(b => visible(b) && /^返回帳號登入/.test(norm(b)))) { relogin('💤 巡檢：發現閒置登出，重整重新登入'); return; }
+    if (kickedOut()) { relogin('🔌 巡檢：被踢回登入畫面（伺服器斷線等），重整重新登入'); return; }
     if (step !== 'done' && step !== 'fail') return;
     const idle = !!leaf(/狩獵待機/) && !atsRunning();
     log(idle ? '⚠ 巡檢：變成「狩獵待機」（掛機中斷了）' : (resting() ? '🟢 巡檢：魔力不足原地休息中（ATS 仍在跑）' : '🟢 巡檢：仍在掛機'));
-    if (idle) { sessionStorage.setItem('pipiRetry', '0'); location.reload(); }
+    if (idle) relogin('🔄 狩獵待機，重新登入恢復掛機');
   }, 3 * 60 * 1000);
 
   // ════════ 掛機統計（每組各存一份，保留 7 天）════════
@@ -1531,7 +1545,16 @@ const CORE_VERSION = '4.1.2';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', LOG_KEY], RS = ['chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'deathLog', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', 'netLog', LOG_KEY], RS = ['chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'deathLog', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    // 斷網紀錄：上次成功回報之後，這個視窗實際醒著多久。醒著＝斷網；沒醒＝電腦睡著或視窗被凍結
+    let awake = 0, awT = Date.now(), awK = 0;
+    _si(() => { const n = Date.now(), k = +GM_getValue('relayOk', 0); if (k !== awK) { awK = k; awake = 0; } awake += Math.min(n - awT, 10000); awT = n; }, 5000);
+    const hm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+    const linkBack = (a, b, aw) => { const m = Math.round((b - a) / 60000), L = GM_getValue(LOG_KEY, []) || [], ok = [];
+      for (let i = 1; i <= SLOTS; i++) if (L.filter(e => String(e[1]) === String(i) && e[0] >= a - 60000 && e[0] <= b && /仍在掛機|原地休息中|✅ 掛機中/.test(e[2])).length >= Math.max(1, Math.floor((b - a) / 180000 * 0.6))) ok.push(i);
+      const net = aw > (b - a) * 0.6 || ok.length > 0;   // 有巡檢紀錄就代表電腦醒著
+      GM_setValue('netLog', [...(GM_getValue('netLog', []) || []).filter(x => b - x[0] < 7 * 864e5), [a, b, net ? 1 : 0, ok]].slice(-60));
+      log(net ? `📶 電腦斷網 ${hm(a)}～${hm(b)}（${m} 分鐘）已恢復，這段時間 ${ok.length === SLOTS ? '5 隻都有在掛機' : `有 ${ok.length} 隻確定在掛機`}` : `😴 電腦睡著或視窗被暫停 ${hm(a)}～${hm(b)}（${m} 分鐘），已恢復`); };
     _si(async () => {
       const key = GM_getValue('relayKey', ''); if (!key || busy) return;
       if (!watch && Date.now() - lastAt < 5000) return;   // 手機沒在看：5 秒問一次（很小的請求），不上傳資料；手機一打開 5 秒內就開始傳
@@ -1540,6 +1563,7 @@ const CORE_VERSION = '4.1.2';
       const set = {};
       { let wid = GM_getValue('wid', ''); if (!wid) { wid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''); GM_setValue('wid', wid); } }   // 手機小工具的只讀編號
       if (!watch) { for (const k of ['wsum', 'wid']) { const v = GM_getValue(k, null), j = JSON.stringify(v); if (v && sent[k] !== j && (k === 'wid' || Date.now() - (sent._wsAt || 0) > 3 * 60000)) { set[k] = v; sent[k] = j; if (k === 'wsum') sent._wsAt = Date.now(); } } }   // 手機小工具用的摘要：沒開中控也 3 分鐘傳一次
+      if (watch && Date.now() - (sent._pcT || 0) > 9000) { set.pcT = sent._pcT = Date.now(); }   // 電腦心跳：手機用來分辨「電腦斷網」和「某一組停掛」
       if (watch) {
         const big = Date.now() - bigAt > (bigAt ? 180000 : 0); if (big) bigAt = Date.now();   // 大資料（統計、紀錄、倉庫）：手機剛打開先傳一次，之後 3 分鐘一次
         const keys = [...RG]; for (let i = 1; i <= SLOTS; i++) RS.forEach(p => keys.push(p + i));
@@ -1552,10 +1576,10 @@ const CORE_VERSION = '4.1.2';
           if (sent[k] !== j) { set[k] = JSON.parse(j); sent[k] = j; } }
       }
       try {
-        const r = await fetch(RELAY + '/pc/' + key, { method: 'POST', body: JSON.stringify({ set }) }).then(r => r.json());
-        watch = !!r.watch; if (!watch) bigAt = 0; GM_setValue('relayOk', Date.now());
+        const ab = new AbortController(), abT = _st(() => ab.abort(), 20000), aw0 = awake; const r = await fetch(RELAY + '/pc/' + key, { method: 'POST', body: JSON.stringify({ set }), signal: ab.signal }).then(r => r.json()).finally(() => clearTimeout(abT));
+        watch = !!r.watch; if (!watch) bigAt = 0; { const pk = +GM_getValue('relayOk', 0), nk = Date.now(); GM_setValue('relayOk', nk); if (pk && nk - pk > 3 * 60000 && nk - pk < 24 * 3600e3) try { linkBack(pk, nk, aw0); } catch (e) {} }
         (r.cmds || []).forEach(c => { if (!RELAY_DENY.test(c.k)) { GM_setValue(c.k, c.v); sent[c.k] = JSON.stringify(c.v); } });
-      } catch (e) { for (const k in set) delete sent[k]; }
+      } catch (e) { for (const k in set) delete sent[k]; sent._pcT = 0; }
       busy = false;
     }, 2000);
   }
@@ -1589,6 +1613,17 @@ const CORE_VERSION = '4.1.2';
   const MAPS = Object.keys(ZONE_AC).filter(n => ZONE_LV[n] != null).sort((a, b) => Math.abs(ZONE_AC[a]) - Math.abs(ZONE_AC[b]) || ZONE_LV[a] - ZONE_LV[b] || a.localeCompare(b, 'zh-Hant'));   // 建議防禦小→大，同防禦再看怪物等級
   const ICP = { home: '<path d="M3 11 12 4l9 7v9H3z"/><path d="M9.5 20v-6h5v6"/>', items: '<path d="M4 8 12 4l8 4v8l-8 4-8-4z"/><path d="m4 8 8 4 8-4M12 12v8"/>', craft: '<path d="m14 7 3-3 3 3-3 3z"/><path d="M15.5 8.5 5 19M4 6l4-2 4 4-2 4z"/>', earn: '<path d="M4 20V4M4 20h16"/><path d="m7 15 4-5 3 3 5-7"/>', more: '<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>', tp: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>', bag: '<path d="M5 9h14l-1 11H6z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/>', screen: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 21h6M12 17v4"/>', wh: '<path d="M3 9 12 4l9 5v11H3z"/><path d="M7 20v-7h10v7M7 16.500h10"/>', town: '<path d="M4 20V10l5-4 5 4v10z"/><path d="M14 12h6v8h-6M8 20v-4h2v4"/>', reload: '<path d="M20 12a8 8 0 1 1-2.400-5.700"/><path d="M20 3v4.500h-4.500"/>', find: '<circle cx="10.500" cy="10.500" r="6"/><path d="m15 15 5 5"/>', stat: '<path d="M4 6h16M4 12h16M4 18h10"/>', help: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.600 2.200c-.8.400-1.100.9-1.100 1.800"/><path d="M12 16.800v.2"/>' };
   const IC = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICP[String(n).replace(/^i_/, '')] || ''}</svg>`;
+  // 手機中控專用：分辨「連不到電腦」和「某一組真的停了」。回傳 null＝正常
+  const isPhone = typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version === 'phone';
+  let lkFrom = Date.now(), lkNet = null, lkAt = 0;
+  if (isPhone) document.addEventListener('visibilitychange', () => { if (!document.hidden) lkFrom = Date.now(); });
+  function linkState() { if (!isPhone || PAUSE) return null; const now = Date.now(); let t = +GM_getValue('pcT', 0) || 0; for (let i = 1; i <= SLOTS; i++) t = Math.max(t, (GM_getValue('st' + i, null) || {}).t || 0);
+    if (now - t < 45000) { lkNet = null; return null; }
+    if (now - lkFrom < 20000) return { k: 'wait', t, s: '讀取中', d: '正在跟電腦拿最新資料，等幾秒。' };
+    if (now - lkAt > 10000) { lkAt = now; const key = (location.hash.match(/[a-f0-9]{32}/) || [])[0] || localStorage.getItem('pipiKey') || ''; fetch(RELAY + '/ph/' + key + '?since=' + (now + 1e9), { cache: 'no-store' }).then(r => { lkNet = r.ok; }).catch(() => { lkNet = false; }); }
+    const m = Math.max(1, Math.round((now - t) / 60000)), dt = m < 60 ? m + ' 分鐘' : Math.floor(m / 60) + ' 小時 ' + m % 60 + ' 分';
+    return lkNet === false ? { k: 'me', t, m, s: '手機沒連上', d: `手機連不到中控主機，請看一下手機網路。畫面停在 ${dt}前。` }
+      : { k: 'pc', t, m, s: '連不到電腦', d: `已經 ${dt}沒收到電腦的消息，可能是電腦斷網、關機或睡著。只是斷網的話，角色通常還在掛機，恢復後會自動補上紀錄。` }; }
   function showConsole() {
     let box = document.getElementById('pipiCon'); if (box) { box.remove(); return; }
     box = document.createElement('div'); box.id = 'pipiCon';
@@ -1927,7 +1962,7 @@ const CORE_VERSION = '4.1.2';
       const now = Date.now(); box.querySelector('#pcClock').textContent = new Date().toLocaleTimeString();
       { let g = 0; for (let i = 1; i <= SLOTS; i++) g += num((GM_getValue('st' + i, {}) || {}).gold); box.querySelector('#pcGold').textContent = '💰 5 隻合計 ' + g.toLocaleString(); }
       {   // 總覽：幾組在掛、今天淨賺、需要你處理的事
-        let ok = 0, net = 0, manual = 0; const todo = [], t0 = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
+        let ok = 0, net = 0, manual = 0; const lk = linkState(), todo = [], t0 = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
         for (let i = 1; i <= SLOTS; i++) {
           const st = GM_getValue('st' + i, null), nm = (st && st.name) || DEFAULTS[i - 1][1], live = st && now - st.t < 45000;
           if (live && /✅/.test(st.state)) ok++;
@@ -1937,7 +1972,7 @@ const CORE_VERSION = '4.1.2';
               if (r && r.fx >= 60 && (r.rs || 0) / r.fx > 0.25) todo.push(`[${i}] ${nm}：今天有 ${Math.round(r.rs / r.fx * 100)}% 的時間在原地回魔。可以把「補血 → 魔力不足時原地休息」的「回到 __% 再打」調低一點，法師可以開冥想術（用「🔧 全部角色一起改一個開關」搜「冥想術」）`); }
             if (i === 1 && GM_getValue('ptyAuto', false)) { const bd = +GM_getValue('ptyBad', 0); if (bd && Date.now() - bd > 10 * 60000) todo.push(`[隊伍] 已經 ${Math.round((Date.now() - bd) / 60000)} 分鐘沒有全員同一隊，自動修正沒成功。按隊伍區的「組隊」再試一次，或看「📜 紀錄」裡 👥 開頭的訊息`); }
             if (gd > 5000 && sp > gd * 0.4) todo.push(`[${i}] ${nm}：最近 6 小時補給／傳送花了 ${sp.toLocaleString()}，是打怪金幣 ${gd.toLocaleString()} 的 ${Math.round(sp / gd * 100)}%，這張圖對它可能太吃藥水`); }
-          if (!live && PAUSE) { /* 停止狀態本來就不回報，不算異常 */ } else if (!live) todo.push(`[${i}] ${nm}：視窗沒在回報（按卡片上的 🔄，或到那個視窗看一下）`);
+          if (!live && (PAUSE || lk)) { /* 停止狀態、或整台電腦連不到：不是這一組的問題 */ } else if (!live) todo.push(`[${i}] ${nm}：視窗沒在回報（按卡片上的 🔄，或到那個視窗看一下）`);
           else {
             if (/待機|卡住/.test(st.state)) todo.push(`[${i}] ${nm}：${st.state}（按 🔄 重整這一組）`);
             if (parseInt(st.weight, 10) >= 45) todo.push(`[${i}] ${nm}：負重 ${st.weight}，要賣東西或存倉庫`);
@@ -1947,15 +1982,18 @@ const CORE_VERSION = '4.1.2';
         }
         box.querySelector('#pcSum').innerHTML = `<span style="color:#8fa0b8;font-size:12px">腳本 v${CORE_VERSION}${manual ? `｜今天你自己花掉 ${manual.toLocaleString()}（不算進淨賺）` : ''}</span>` +
           (PAUSE ? `<div style="margin-top:8px;padding:10px;border:1px solid #ff5f82;background:rgba(255,42,109,.10)"><b style="color:#ff5f82">⏸ 目前是「${PAUSE === 'hunt' ? '停止掛機' : '停止腳本'}」</b>　<span style="color:#b8c5d6">${PAUSE === 'hunt' ? '角色都停手了，你可以進遊戲手動操作。' : '遊戲自己的掛機照跑，腳本不插手。'}</span><button id="pcResume" class="pb pri" style="display:flex;width:100%;margin-top:8px;min-height:46px;font-size:16px">▶ 全部開啟（5 組重新登入、繼續掛機）</button></div>` : '') +
-          (todo.length ? `<div style="margin-top:6px;color:#ffd85a"><b>⚠ 需要你處理：</b>${todo.map(t => { const m = t.match(/^\[(\d)\]/), act = m && /待機|卡住|沒在回報/.test(t) ? `<button class="pb sm" data-fix="rl:${m[1]}" style="margin-left:6px">🔄 重整這一組</button>` : m && /負重/.test(t) ? `<button class="pb sm" data-fix="bag:${m[1]}" style="margin-left:6px">🎒 看背包</button>` : ''; return `<div style="margin-top:3px">・${esc(t)}${act}</div>`; }).join('')}</div>` : '<div style="margin-top:4px;color:#3fe39a">✓ 目前沒有需要你處理的事</div>');
+          (lk ? `<div class="pc-lk"><b>${lk.s}</b><span>${esc(lk.d)}</span></div>` : '') +
+          (() => { const d0 = new Date(new Date().setHours(0, 0, 0, 0)).getTime(), N = (GM_getValue('netLog', []) || []).filter(x => x[1] > d0); if (!N.length) return ''; const h = t => new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }), sm = z => Math.round(N.filter(x => x[2] === z).reduce((a, x) => a + x[1] - Math.max(x[0], d0), 0) / 60000), n1 = N.filter(x => x[2] === 1).length, n0 = N.length - n1;
+            return `<details class="pc-lkh"><summary>今天${n1 ? `斷網 ${n1} 次共 ${sm(1)} 分` : ''}${n1 && n0 ? '，' : ''}${n0 ? `睡著 ${n0} 次共 ${sm(0)} 分` : ''}</summary>${N.slice().reverse().map(x => `<div><b>${h(x[0])}～${h(x[1])}</b><span>${x[2] ? '斷網' : '電腦睡著或視窗暫停'}，${x[3].length === SLOTS ? '5 隻都有在掛機' : x[3].length ? '有在掛機：' + x[3].map(i => esc(DEFAULTS[i - 1][1].replace(/^大嶼山/, ''))).join('、') : '沒有掛機紀錄'}</span></div>`).join('')}</details>`; })() +
+          (todo.length ? `<div style="margin-top:6px;color:#ffd85a"><b>⚠ 需要你處理：</b>${todo.map(t => { const m = t.match(/^\[(\d)\]/), act = m && /待機|卡住|沒在回報/.test(t) ? `<button class="pb sm" data-fix="rl:${m[1]}" style="margin-left:6px">🔄 重整這一組</button>` : m && /負重/.test(t) ? `<button class="pb sm" data-fix="bag:${m[1]}" style="margin-left:6px">🎒 看背包</button>` : ''; return `<div style="margin-top:3px">・${esc(t)}${act}</div>`; }).join('')}</div>` : lk ? '' : '<div style="margin-top:4px;color:#3fe39a">✓ 目前沒有需要你處理的事</div>');
         const rs = box.querySelector('#pcResume'); if (rs) rs.onclick = () => GM_setValue('paused', false);
         box.querySelectorAll('#pcSum [data-fix]').forEach(b => b.onclick = () => { const [k, n] = b.dataset.fix.split(':'); if (k === 'rl') sendCmd(+n, { t: Date.now(), type: 'reload' }); else openBag(+n); });
       }
       for (let i = 1; i <= SLOTS; i++) {
-        const st = GM_getValue('st' + i, null), c = sel[i], age = st ? now - st.t : Infinity, live = age < 45000;
-        const state = !st ? '無資料' : !live ? (PAUSE ? '⏸ 已停止' : `⚫ ${Math.round(age / 60000)} 分鐘沒回報`) : st.state;
+        const st = GM_getValue('st' + i, null), c = sel[i], age = st ? now - st.t : Infinity, live = age < 45000, lk = live ? null : linkState();
+        const state = !st ? '無資料' : !live ? (PAUSE ? '⏸ 已停止' : lk ? lk.s : `⚫ ${Math.round(age / 60000)} 分鐘沒回報`) : st.state;
         const warn = [parseInt(st && st.food, 10) < 20 ? '飽食過低' : '', parseInt(st && st.weight, 10) >= 50 ? '負重過高' : ''].filter(Boolean).join('、');
-        c.style.borderColor = !live || /待機|卡住/.test(state) || warn ? '#ff5f82' : '';
+        c.style.borderColor = (!live && !lk) || /待機|卡住/.test(state) || warn ? '#ff5f82' : '';
         c.style.order = !live ? 0 : /待機|卡住/.test(state) ? 1 : warn || parseInt(st && st.weight, 10) >= 45 ? 2 : /✅/.test(state) ? 9 : 4;
         c.querySelector('[data-top]').innerHTML = `<div class="pc-hd"><span class="pc-no">${i}</span><span class="pc-nm">${esc(st && st.name || DEFAULTS[i - 1][1])}<span style="font-size:.7em;color:var(--mu);font-weight:400">（${esc(DEFAULTS[i - 1][0])}）</span></span><span class="pc-pill ${/✅/.test(state) ? 'ok' : ''}">${esc(state)}</span></div>` +
           `<div class="pc-meta">${esc(st && st.lv || '')}　📍 ${esc(st && st.zone || '？')}　${esc(st && st.exp || '')}</div>` + bar(st && st.hp, 'linear-gradient(90deg,#ff5f82,#ff7a3d)') + bar(st && st.mp, 'linear-gradient(90deg,#0066ff,#45d6f5)') +
@@ -1975,6 +2013,7 @@ const CORE_VERSION = '4.1.2';
         const fd = st && st.feed || [], lastB = fd.filter(f => f[1] === '戰鬥').pop(), lastD = fd.filter(f => f[1] === '掉落').pop();
         let doing = '';
         if ((!st || !live) && PAUSE) doing = '⏸ 你按了停止，這一組現在由你手動操作；按上面的「▶ 全部開啟」恢復';
+        else if (!live && lk) doing = lk.d;
         else if (!st || !live) { const ow = GM_getValue('own' + i, null), hbAge = ow ? Date.now() - ow.hb : 1e12; doing = hbAge < 60000 ? '🟠 視窗還開著、腳本活著，但流程卡住（4 分鐘內會自己重整）' : '⚫ 視窗沒有心跳：被關掉，或被瀏覽器凍結／休眠（要到電腦上點一下那個視窗）'; }
         else if (/回魔/.test(st.state)) doing = '💤 魔力不足，原地休息回魔中（ATS 還在跑，回滿會繼續打）';
         else if (/村莊/.test(st.state)) doing = '🏠 在村莊安全區，等待自動傳送回練功地圖';
@@ -2649,6 +2688,9 @@ const CORE_VERSION = '4.1.2';
 #pipiCon #pcDash .kp{margin-bottom:12px}#pipiCon #pcDash{margin-bottom:14px!important}
 #pipiCon #pcDash .ln{border-top:1px solid var(--ln);padding:9px 0;font-size:13.5px;color:var(--mu);display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px}#pipiCon #pcDash .ln b{color:#fff}#pipiCon #pcDash .ln .v3-bar{flex:1 0 100%}#pipiCon #pcDash .ln.hot{color:#ff5f82}
 #pipiCon #v3Ov{display:grid;grid-template-columns:1fr;gap:12px;margin:0}
+#pipiCon #v3Sub.wait{color:#ffd85a}
+#pipiCon .pc-lk{order:99;margin:0 0 12px;padding:12px 14px;border:1px solid #6b5a1e;background:#1f1a0b;border-radius:12px;display:flex;flex-direction:column;gap:4px}#pipiCon .pc-lk b{color:#ffd85a;font-size:16px}#pipiCon .pc-lk span{color:#d5dce8;font-size:14px;line-height:1.6}
+#pipiCon .pc-lkh{margin:8px 0;color:#b8c5d6;font-size:14px}#pipiCon .pc-lkh summary{min-height:44px;display:flex;align-items:center;cursor:pointer}#pipiCon .pc-lkh summary:after{content:'＋';margin-left:auto;color:#8fa0b8}#pipiCon .pc-lkh[open] summary:after{content:'－'}#pipiCon .pc-lkh>div{padding:8px 0;border-top:1px solid #1c273a;display:flex;flex-direction:column;gap:2px}#pipiCon .pc-lkh>div b{color:#e8eef6}
 #pipiCon .v3-card.v4{background:var(--s1)!important;border:1px solid var(--ln)!important;border-radius:14px!important;padding:13px 14px!important;margin:0!important;clip-path:none!important;box-shadow:none!important}
 .v4 .c-hd .pt{width:46px!important;height:46px!important;border-radius:12px;border:0}
 .v4 .nm{font-size:17px!important}.v4 .c-sub{font-size:13px;color:var(--mu);margin:0}
@@ -2789,7 +2831,7 @@ const CORE_VERSION = '4.1.2';
       bar.insertBefore(hero, bar.firstChild);
       ['#pcPhone', '#pcX'].forEach(q => { const b = row0.querySelector(q); if (b) hero.querySelector('#v3HdB').appendChild(b); });
       row0.style.display = 'none';
-      const paintHero = () => { let on = 0; for (let i = 1; i <= SLOTS; i++) { const st = GM_getValue('st' + i, null) || {}; if (st.t && Date.now() - st.t < 60000 && /✅/.test(st.state || '')) on++; } const e = hero.querySelector('#v3Sub'), t = on === SLOTS ? '5 隻都在掛機' : `${on}／${SLOTS} 隻在掛機`; if (e.textContent !== t) e.textContent = t; e.className = on === SLOTS ? 'ok' : 'bad'; };
+      const paintHero = () => { let on = 0; for (let i = 1; i <= SLOTS; i++) { const st = GM_getValue('st' + i, null) || {}; if (st.t && Date.now() - st.t < 60000 && /✅/.test(st.state || '')) on++; } const e = hero.querySelector('#v3Sub'), lk = linkState(), t = lk ? (lk.k === 'pc' ? `連不到電腦 ${lk.m} 分鐘` : lk.s) : on === SLOTS ? '5 隻都在掛機' : `${on}／${SLOTS} 隻在掛機`; if (e.textContent !== t) e.textContent = t; e.className = lk ? 'wait' : on === SLOTS ? 'ok' : 'bad'; };
 
       // ── 分頁：總覽／物品／製作／收益／更多 ──
       const tabs = box.querySelector('.pc-tabs'), main = box.querySelector('.pc-main');
@@ -2997,9 +3039,9 @@ const CORE_VERSION = '4.1.2';
         if (!c.done && age < 5 * 60000) return `<div class="v3-pend" style="background:#2a2408;color:#ffd85a"><i></i>${c.got ? '遊戲執行中' : '已送出，等遊戲接收'}：${esc(CMDN(c))}${c.got ? '' : '（' + Math.round(age / 1000) + ' 秒）'}</div>`;
         if (c.done === 'ok' && age < 90000) return `<div class="v3-pend" style="background:#06281c;color:#3fe39a">✅ 完成：${esc(CMDN(c))}</div>`;
         if (c.done === 'fail' && age < 10 * 60000) return `<div class="v3-pend" style="background:#2a0812;color:#ff5f82">⚠ 沒成功：${esc(CMDN(c))}（再按一次或看紀錄）</div>`; return ''; };
-      let paintOv = () => { if (!ov.isConnected) return; const now = Date.now();
+      let paintOv = () => { if (!ov.isConnected) return; const now = Date.now(), lk = linkState();
         mh(ov).innerHTML = Array.from({ length: SLOTS }, (_, k) => { const i = k + 1, st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < 60000, ok = on && /✅/.test(st.state || ''), home = GM_getValue('home' + i, ''), ac = GM_getValue('ac' + i, null), need = ZONE_AC[st.zone], gh = ghOf(i), lv = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [];
-          const stc = !on ? '#ff5f82' : ok ? '#3fe39a' : '#ffd85a', stt = !on ? '視窗沒在回報' : String(st.state || '').replace(/^[✅⚠⏳\s]+/, '');
+          const stc = !on ? (lk ? '#8fa0b8' : '#ff5f82') : ok ? '#3fe39a' : '#ffd85a', stt = !on ? (lk ? lk.s : '這隻停住了') : String(st.state || '').replace(/^[✅⚠⏳\s]+/, '');
           const rate = gh, A = GM_getValue('abil' + i, null);
           const acBad = ac != null && need != null && ac > need, hpT = String(st.hp || '').replace(/^HP\s*/, '') || '—', mpT = String(st.mp || '').replace(/^MP\s*/, '') || '—', expT = String(st.exp || '').replace(/^EXP\s*/, '') || '—';
           const eta = (() => { const h = ((statsGet(i) || {}).samples || []).filter(e => e[0] >= now - 3600e3); if (h.length < 5) return ''; const a = h[0], b = h[h.length - 1], hr = (b[0] - a[0]) / 3600e3, g = (b[1] - a[1]) * 100 + b[2] - a[2]; if (hr < .15 || g <= 0) return ''; const L = (100 - b[2]) / (g / hr); return L < 1 ? Math.max(1, Math.round(L * 60)) + ' 分鐘' : L < 48 ? L.toFixed(1) + ' 小時' : Math.round(L / 24) + ' 天'; })();
@@ -3617,7 +3659,7 @@ const CORE_VERSION = '4.1.2';
     const now = Date.now(); if (now < dueAt) return;
     if (GM_getValue('smartRl', true) !== false && now - started < 12 * 3600e3 && step === 'done' && !PAUSE && !DEAD && /✅/.test(stateOf()) && ST.ev.some(e => now - e[0] < 5 * 60000 && /^(gold|loot|exp)$/.test(e[1]))) {
       dueAt = now + 3600e3; postponed++; if (postponed === 1) log('⏰ 重整時間到，但掛機正常，先不重整（之後每小時再看一次，最多撐 12 小時）'); return; }
-    sessionStorage.setItem('pipiRetry', '0'); log(postponed ? `⏰ 延後 ${postponed} 次後重整${now - started >= 12 * 3600e3 ? '（已經連續 12 小時）' : '（掛機看起來不正常）'}` : '⏰ 時間到，定時重整'); location.reload();
+    relogin(postponed ? `⏰ 延後 ${postponed} 次後重整${now - started >= 12 * 3600e3 ? '（已經連續 12 小時）' : '（掛機看起來不正常）'}` : '⏰ 時間到，定時重整');
   };
   setInterval(checkReload, 20000);
   document.addEventListener('visibilitychange', checkReload);

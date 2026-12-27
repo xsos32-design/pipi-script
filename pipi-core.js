@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.1.1';
+const CORE_VERSION = '4.1.2';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1632,7 +1632,13 @@ const CORE_VERSION = '4.1.1';
         else { A.insertBefore(b, a); if (a && nb && !_same(a, nb)) { const x = a; a = a.nextSibling; x.remove(); } }
         b = nb; }
       while (a) { const x = a; a = a.nextSibling; x.remove(); } };
-    const morph = (e, h) => { if (!e.firstChild) return _iset.call(e, h); const t = document.createElement('template'); t.innerHTML = h; _mKids(e, t.content); };
+    // 注音、拼音還在拼字時：不觸發搜尋、不重畫那個搜尋框所在的區塊；選好字才搜尋一次
+    let _cmp = null; const _cmpIn = e => !!(_cmp && _cmp.isConnected && e.contains(_cmp));
+    window.addEventListener('compositionstart', e => { _cmp = e.target; }, true);
+    window.addEventListener('compositionend', e => { const t = e.target; _cmp = null; _st(() => { if (!_cmp && t.isConnected) t.dispatchEvent(new Event('input', { bubbles: true })); }, 0); }, true);
+    window.addEventListener('blur', e => { if (e.target === _cmp) _cmp = null; }, true);
+    window.addEventListener('input', e => { if (e.isComposing || e.inputType === 'insertCompositionText') e.stopImmediatePropagation(); else if (_cmp === e.target) _cmp = null; }, true);
+    const morph = (e, h) => { if (_cmpIn(e)) return; if (!e.firstChild) return _iset.call(e, h); const t = document.createElement('template'); t.innerHTML = h; _mKids(e, t.content); };
     const mh = e => { if (e && !e._kh) { e._kh = 1; Object.defineProperty(e, 'innerHTML', { configurable: true, get() { return Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML').get.call(this); }, set(h) { morph(this, String(h)); } }); } return e; };
     const keepHTML = e => { if (!e || e._kh) return; e._kh = 1; const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'); let last = null;
       Object.defineProperty(e, 'innerHTML', { configurable: true, get() { return d.get.call(this); }, set(h) { h = String(h); if (h === last) return; if (_held() && this.firstChild) return; last = h;
@@ -2013,7 +2019,7 @@ const CORE_VERSION = '4.1.1';
           h += `<details class="lr" ${whQ && ks.length ? 'open' : ''}><summary class="lr-h"><div class="m"><b>${esc(DEFAULTS[i - 1][1].replace(/^大嶼山/, ''))}的倉庫</b><small>${wi ? new Date(wi.t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' 讀的' : '還沒讀過'}</small></div><div class="r"><b>${ks.length}</b><small>種</small></div></summary><div class="lr-d"><dl>${ks.map(k => `<dt data-whi="${esc(k)}">${esc(k)}${MATS.has(k) ? '<span class="v3-tag">製作材料</span>' : ''}</dt><dd>${f(wi.items[k])}</dd>`).join('') || '<dt>沒有符合的東西</dt><dd></dd>'}</dl></div></details>`; }
         el.innerHTML = h + '<button class="pb wide" id="pcWhR">重新讀 5 隻的倉庫</button><div class="hint">每個帳號的倉庫各自獨立，領出每種 30 天幣。點物品名稱可以看能拿去做什麼。</div>';
         el.querySelectorAll('[data-whc]').forEach(b => b.onclick = () => { whC = b.dataset.whc; localStorage.setItem('pipiWhC', whC); paintEarn(); });
-        el.querySelector('#pcWhQ').oninput = e => { whQ = e.target.value.trim(); clearTimeout(el._t); el._t = _st(() => { paintEarn(); }, 500); };
+        el.querySelector('#pcWhQ').oninput = e => { whQ = e.target.value.trim(); clearTimeout(el._t); el._t = _st(() => { if (!_cmpIn(el)) paintEarn(); }, 500); };
         el.querySelector('#pcWhS').onchange = e => { whS = e.target.value; localStorage.setItem('pipiWhS', whS); e.target.blur(); paintEarn(); };
         el.querySelector('#pcWhR').onclick = () => { for (let i = 1; i <= SLOTS; i++) GM_setValue('whReadq' + i, Date.now()); toast('已送出：5 隻會回村讀倉庫（約 1 分鐘）再回去掛機'); };
         el.querySelectorAll('[data-whi]').forEach(d => d.onclick = () => { const n = d.dataset.whi, use = CRAFTS.filter(r => r[5].some(m => m[0] === n)).map(r => `${r[2]}（${r[1]}，每批 ${r[5].find(m => m[0] === n)[1]}）`); toast(use.length ? `${n} 可以拿去做：` + use.slice(0, 8).join('、') + (use.length > 8 ? '…' : '') : `${n}：目前的配方都用不到`); });
@@ -2274,7 +2280,7 @@ const CORE_VERSION = '4.1.1';
         el.querySelectorAll('[data-ccat]').forEach(b => b.onclick = () => { ccat = b.dataset.ccat; localStorage.setItem('pipiCrCat', ccat); paintCraft(); });
         el.querySelector('#pcCrS').onchange = e => { csrt = e.target.value; localStorage.setItem('pipiCrSrt', csrt); e.target.blur(); paintCraft(); };
         el.querySelector('#pcCrWho').onchange = e => { who = Math.min(5, Math.max(1, +e.target.value || 1)); localStorage.setItem('pipiCrWho', who); pickI = -1; paintCraft(); };
-        el.querySelector('#pcCrF').oninput = e => { flt = e.target.value.trim(); clearTimeout(el._ft); el._ft = _st(() => { paintCraft._f = 1; paintCraft(); }, 400); };
+        el.querySelector('#pcCrF').oninput = e => { flt = e.target.value.trim(); clearTimeout(el._ft); el._ft = _st(() => { if (_cmpIn(el)) return; paintCraft._f = 1; paintCraft(); }, 400); };
         el.querySelector('#pcCrBag').onclick = () => { GM_setValue('whReadq' + who, Date.now()); toast('已送出：這一隻會回村讀倉庫和背包（約 1 分鐘），讀完自動回去掛機'); };
         el.querySelector('#pcCrAll').onclick = () => { for (let i = 1; i <= SLOTS; i++) GM_setValue('whReadq' + i, Date.now()); toast('已送出：5 隻都會回村讀倉庫和背包（約 1 分鐘），讀完自動回去掛機'); };
         el.querySelectorAll('[data-cr]').forEach(tr => tr.onclick = () => { pickI = +tr.dataset.cr; qty = 1; sure = 0; paintCraft(); const pk = el.querySelector('#pcCrQ'); if (pk) pk.closest('.pc-card').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
@@ -2339,7 +2345,7 @@ const CORE_VERSION = '4.1.1';
     { // 💎 寶石研究（威頓村 卡立普）
       const el = box.querySelector('#pcGem'); let gf = '';
       let gw = localStorage.getItem('pipiGemLv') || '全部';
-      const draw = () => { const M = GGM(), val = mktNet, LV = ['全部', ...new Set(GEMBAGS.map(b => b[0]))]; if (!LV.includes(gw)) gw = '全部';
+      const draw = () => { if (_cmpIn(el)) return; const M = GGM(), val = mktNet, LV = ['全部', ...new Set(GEMBAGS.map(b => b[0]))]; if (!LV.includes(gw)) gw = '全部';
         const cut = n => { const m = String(n).match(/^(.*?)\s*\[(\d+)\]$/); return m ? [m[1], +m[2]] : [n, 1]; };
         const ev = L => L.reduce((a, d) => { const [n, q] = cut(d[0]); return a + val(n) * q * parseFloat(d[1]) / 100; }, 0);
         const have = {}; for (let i = 1; i <= SLOTS; i++) [GM_getValue('bag' + i, null), GM_getValue('whInv' + i, null)].forEach(b => { if (b && b.items) for (const n in b.items) have[n] = (have[n] || 0) + (+b.items[n] || 0); });

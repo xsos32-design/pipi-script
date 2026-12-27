@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.1.3';
+const CORE_VERSION = '4.1.4';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1615,10 +1615,11 @@ const CORE_VERSION = '4.1.3';
   const IC = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICP[String(n).replace(/^i_/, '')] || ''}</svg>`;
   // 手機中控專用：分辨「連不到電腦」和「某一組真的停了」。回傳 null＝正常
   const isPhone = typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version === 'phone';
+  const LIVE_MS = isPhone ? 100000 : 45000, LIVE_OV = isPhone ? 100000 : 60000;   // 手機資料要經過中轉站，大資料上傳時實測會晚到 47 秒，門檻放寬才不會誤報
   let lkFrom = Date.now(), lkNet = null, lkAt = 0;
   if (isPhone) document.addEventListener('visibilitychange', () => { if (!document.hidden) lkFrom = Date.now(); });
   function linkState() { if (!isPhone || PAUSE) return null; const now = Date.now(); let t = +GM_getValue('pcT', 0) || 0; for (let i = 1; i <= SLOTS; i++) t = Math.max(t, (GM_getValue('st' + i, null) || {}).t || 0);
-    if (now - t < 45000) { lkNet = null; return null; }
+    if (now - t < 75000) { lkNet = null; return null; }
     if (now - lkFrom < 20000) return { k: 'wait', t, s: '讀取中', d: '正在跟電腦拿最新資料，等幾秒。' };
     if (now - lkAt > 10000) { lkAt = now; const key = (location.hash.match(/[a-f0-9]{32}/) || [])[0] || localStorage.getItem('pipiKey') || ''; fetch(RELAY + '/ph/' + key + '?since=' + (now + 1e9), { cache: 'no-store' }).then(r => { lkNet = r.ok; }).catch(() => { lkNet = false; }); }
     const m = Math.max(1, Math.round((now - t) / 60000)), dt = m < 60 ? m + ' 分鐘' : Math.floor(m / 60) + ' 小時 ' + m % 60 + ' 分';
@@ -1964,7 +1965,7 @@ const CORE_VERSION = '4.1.3';
       {   // 總覽：幾組在掛、今天淨賺、需要你處理的事
         let ok = 0, net = 0, manual = 0; const lk = linkState(), todo = [], t0 = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
         for (let i = 1; i <= SLOTS; i++) {
-          const st = GM_getValue('st' + i, null), nm = (st && st.name) || DEFAULTS[i - 1][1], live = st && now - st.t < 45000;
+          const st = GM_getValue('st' + i, null), nm = (st && st.name) || DEFAULTS[i - 1][1], live = st && now - st.t < LIVE_MS;
           if (live && /✅/.test(st.state)) ok++;
           const sm = ((statsC(i) || {}).samples || []).filter(e => e[0] >= t0); for (let k = 1; k < sm.length; k++) { const d = sm[k][3] - sm[k - 1][3]; if (d < -20000) manual += -d; else net += d; }
           { const t6 = now - 6 * 3600000, E = ((statsC(i) || {}).ev || []).filter(e => e[0] >= t6); let sp = 0, gd = 0; E.forEach(e => { if (e[1] === 'spend') sp += e[3]; else if (e[1] === 'gold') gd += e[3]; });
@@ -1990,7 +1991,7 @@ const CORE_VERSION = '4.1.3';
         box.querySelectorAll('#pcSum [data-fix]').forEach(b => b.onclick = () => { const [k, n] = b.dataset.fix.split(':'); if (k === 'rl') sendCmd(+n, { t: Date.now(), type: 'reload' }); else openBag(+n); });
       }
       for (let i = 1; i <= SLOTS; i++) {
-        const st = GM_getValue('st' + i, null), c = sel[i], age = st ? now - st.t : Infinity, live = age < 45000, lk = live ? null : linkState();
+        const st = GM_getValue('st' + i, null), c = sel[i], age = st ? now - st.t : Infinity, live = age < LIVE_MS, lk = live ? null : linkState();
         const state = !st ? '無資料' : !live ? (PAUSE ? '⏸ 已停止' : lk ? lk.s : `⚫ ${Math.round(age / 60000)} 分鐘沒回報`) : st.state;
         const warn = [parseInt(st && st.food, 10) < 20 ? '飽食過低' : '', parseInt(st && st.weight, 10) >= 50 ? '負重過高' : ''].filter(Boolean).join('、');
         c.style.borderColor = (!live && !lk) || /待機|卡住/.test(state) || warn ? '#ff5f82' : '';
@@ -2831,7 +2832,7 @@ const CORE_VERSION = '4.1.3';
       bar.insertBefore(hero, bar.firstChild);
       ['#pcPhone', '#pcX'].forEach(q => { const b = row0.querySelector(q); if (b) hero.querySelector('#v3HdB').appendChild(b); });
       row0.style.display = 'none';
-      const paintHero = () => { let on = 0; for (let i = 1; i <= SLOTS; i++) { const st = GM_getValue('st' + i, null) || {}; if (st.t && Date.now() - st.t < 60000 && /✅/.test(st.state || '')) on++; } const e = hero.querySelector('#v3Sub'), lk = linkState(), t = lk ? (lk.k === 'pc' ? `連不到電腦 ${lk.m} 分鐘` : lk.s) : on === SLOTS ? '5 隻都在掛機' : `${on}／${SLOTS} 隻在掛機`; if (e.textContent !== t) e.textContent = t; e.className = lk ? 'wait' : on === SLOTS ? 'ok' : 'bad'; };
+      const paintHero = () => { let on = 0; for (let i = 1; i <= SLOTS; i++) { const st = GM_getValue('st' + i, null) || {}; if (st.t && Date.now() - st.t < LIVE_OV && /✅/.test(st.state || '')) on++; } const e = hero.querySelector('#v3Sub'), lk = linkState(), t = lk ? (lk.k === 'pc' ? `連不到電腦 ${lk.m} 分鐘` : lk.s) : on === SLOTS ? '5 隻都在掛機' : `${on}／${SLOTS} 隻在掛機`; if (e.textContent !== t) e.textContent = t; e.className = lk ? 'wait' : on === SLOTS ? 'ok' : 'bad'; };
 
       // ── 分頁：總覽／物品／製作／收益／更多 ──
       const tabs = box.querySelector('.pc-tabs'), main = box.querySelector('.pc-main');
@@ -3040,7 +3041,7 @@ const CORE_VERSION = '4.1.3';
         if (c.done === 'ok' && age < 90000) return `<div class="v3-pend" style="background:#06281c;color:#3fe39a">✅ 完成：${esc(CMDN(c))}</div>`;
         if (c.done === 'fail' && age < 10 * 60000) return `<div class="v3-pend" style="background:#2a0812;color:#ff5f82">⚠ 沒成功：${esc(CMDN(c))}（再按一次或看紀錄）</div>`; return ''; };
       let paintOv = () => { if (!ov.isConnected) return; const now = Date.now(), lk = linkState();
-        mh(ov).innerHTML = Array.from({ length: SLOTS }, (_, k) => { const i = k + 1, st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < 60000, ok = on && /✅/.test(st.state || ''), home = GM_getValue('home' + i, ''), ac = GM_getValue('ac' + i, null), need = ZONE_AC[st.zone], gh = ghOf(i), lv = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [];
+        mh(ov).innerHTML = Array.from({ length: SLOTS }, (_, k) => { const i = k + 1, st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < LIVE_OV, ok = on && /✅/.test(st.state || ''), home = GM_getValue('home' + i, ''), ac = GM_getValue('ac' + i, null), need = ZONE_AC[st.zone], gh = ghOf(i), lv = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [];
           const stc = !on ? (lk ? '#8fa0b8' : '#ff5f82') : ok ? '#3fe39a' : '#ffd85a', stt = !on ? (lk ? lk.s : '這隻停住了') : String(st.state || '').replace(/^[✅⚠⏳\s]+/, '');
           const rate = gh, A = GM_getValue('abil' + i, null);
           const acBad = ac != null && need != null && ac > need, hpT = String(st.hp || '').replace(/^HP\s*/, '') || '—', mpT = String(st.mp || '').replace(/^MP\s*/, '') || '—', expT = String(st.exp || '').replace(/^EXP\s*/, '') || '—';

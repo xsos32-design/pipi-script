@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.1.5';
+const CORE_VERSION = '4.1.6';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -185,21 +185,24 @@ const CORE_VERSION = '4.1.5';
   const WIN_ID = Math.random().toString(36).slice(2), WIN_T0 = Date.now();
   const lsOwn = i => { try { return JSON.parse(localStorage.getItem('pipiOwn' + i) || 'null'); } catch (e) { return null; } };
   const ownOf = i => { const a = GM_getValue('own' + i, null), b = lsOwn(i); return !a ? b : !b ? a : (b.hb || 0) >= (a.hb || 0) ? b : a; };
-  let tickAt = Date.now(), wokeAt = Date.now();   // 這個視窗上次停頓（電腦睡著、被凍結）後醒來的時間
+  const deadBar = () => { const bn = document.createElement('div'); bn.id = 'pipiDead'; bn.textContent = '這一組已經在另一個視窗掛機，這個視窗是多的，可以直接關掉'; bn.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#5a1a3a;color:#fff;font:14px "Microsoft JhengHei",sans-serif;padding:8px 12px;text-align:center'; document.documentElement.appendChild(bn); };
+  let reviving = false, tickAt = Date.now(), wokeAt = Date.now();   // 這個視窗上次停頓（電腦睡著、被凍結）後醒來的時間
   { _si(() => {
       { const n = Date.now(); if (n - tickAt > 30000) wokeAt = n; tickAt = n; }
       if (CONSOLE_ONLY || slot === '?') return;
       const o = ownOf(slot);
       if (!DEAD) {
         if (o && o.id !== WIN_ID && o.t0 > WIN_T0 && Date.now() - o.hb < 30000) {
-          DEAD = true; try { log('🪟 這一組已由另一個視窗接手，這個視窗停手'); } catch (e) {}
-          const bn = document.createElement('div'); bn.id = 'pipiDead'; bn.textContent = '這一組已經在另一個視窗掛機，這個視窗是多的，可以直接關掉'; bn.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#5a1a3a;color:#fff;font:14px "Microsoft JhengHei",sans-serif;padding:8px 12px;text-align:center'; document.documentElement.appendChild(bn);
+          DEAD = true; try { sessionStorage.setItem('pipiDead', '1'); } catch (e) {} try { log('🪟 這一組已由另一個視窗接手，這個視窗停手'); } catch (e) {}
+          deadBar();
         } else { const me = { id: WIN_ID, t0: WIN_T0, hb: Date.now() }; GM_setValue('own' + slot, me); try { localStorage.setItem('pipiOwn' + slot, JSON.stringify(me)); } catch (e) {} }
-      } else if (Date.now() - wokeAt > 60000 && (!o || Date.now() - o.hb > 90000)) location.reload();
+      } else if (Date.now() - wokeAt > 60000 && (!o || Date.now() - o.hb > 90000) && !reviving) { reviving = true;   // 接回來前錯開時間再確認一次，免得好幾個多的視窗同時搶登入；沒網路就先不動
+        _st(() => { const q = ownOf(slot); if (q && Date.now() - q.hb < 90000) { reviving = false; return; } fetch('/robots.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; location.reload(); }).catch(() => { reviving = false; }); }, 1000 + Math.random() * 30000); }
     }, 5000);
   }
   function log(msg) {
     try {
+      if (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version === 'phone') return;   // 手機上的紀錄是舊的副本，寫回去會蓋掉電腦的巡檢紀錄
       const now = Date.now();
       const arr = GM_getValue(LOG_KEY, []).filter(e => now - e[0] < 24 * 3600 * 1000);
       arr.push([now, slot, msg]);
@@ -293,9 +296,9 @@ const CORE_VERSION = '4.1.5';
   }
 
   // 自動補開的視窗：先確認這一組是不是其實還活著，活著就不登入、把自己關掉
-  if (!CONSOLE_ONLY && /pipiAuto/.test(location.hash) && !sessionStorage.getItem('pipiAutoOk')) { const o = ownOf(slot);
-    if (o && o.id !== WIN_ID && Date.now() - o.hb < 30000) { DEAD = true; log('🪟 補開前發現這一組還在掛機，多的視窗自己關掉'); document.title = '多的視窗，可以關掉'; try { window.close(); } catch (e) {} return; }
-    try { sessionStorage.setItem('pipiAutoOk', '1'); } catch (e) {} }
+  if (!CONSOLE_ONLY && (sessionStorage.getItem('pipiDead') || (/pipiAuto/.test(location.hash) && !sessionStorage.getItem('pipiAutoOk')))) { const o = ownOf(slot);
+    if (o && o.id !== WIN_ID && Date.now() - o.hb < 30000) { DEAD = true;  document.title = '多的視窗，可以關掉'; deadBar(); try { window.close(); } catch (e) {} return; }
+    try { sessionStorage.setItem('pipiAutoOk', '1'); sessionStorage.removeItem('pipiDead'); } catch (e) {} }
 
   // 分頁標題顯示狀態：✅掛機中 ⏳登入中 🏠村莊 ❌卡住
   let stepRef = () => 'login';
@@ -1588,7 +1591,7 @@ const CORE_VERSION = '4.1.5';
       try {
         const ab = new AbortController(), abT = _st(() => ab.abort(), 20000), aw0 = awake; const r = await fetch(RELAY + '/pc/' + key, { method: 'POST', body: JSON.stringify({ set }), signal: ab.signal }).then(r => r.json()).finally(() => clearTimeout(abT));
         watch = !!r.watch; if (!watch) bigAt = 0; { const pk = +GM_getValue('relayOk', 0), nk = Date.now(); GM_setValue('relayOk', nk); if (pk && nk - pk > 3 * 60000 && nk - pk < 24 * 3600e3) try { linkBack(pk, nk, aw0); } catch (e) {} }
-        (r.cmds || []).forEach(c => { if (!RELAY_DENY.test(c.k)) { GM_setValue(c.k, c.v); sent[c.k] = JSON.stringify(c.v); } });
+        (r.cmds || []).forEach(c => { if (!RELAY_DENY.test(c.k) && !(c.k === LOG_KEY && Array.isArray(c.v) && c.v.length)) { GM_setValue(c.k, c.v); sent[c.k] = JSON.stringify(c.v); } });
       } catch (e) { for (const k in set) delete sent[k]; sent._pcT = 0; }
       busy = false;
     }, 2000);

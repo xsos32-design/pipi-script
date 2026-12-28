@@ -110,7 +110,7 @@ $('tabs').onclick=e=>{const b=e.target.closest('button');if(b){hist=[];q.value='
 q.oninput=()=>{view=null;render();};
 $('back').onclick=()=>{const h=hist.pop();if(h){kind=h.kind;view=h.view;q.value=h.q;for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.k===kind);render();}};
 const wkOf=(k,n)=>WK&&WN[k]&&WN[k][n];
-const wkLink=x=>{const [t,go]=x,i=(go||'').indexOf(':');if(i<0)return esc(t);const k=go.slice(0,i),n=go.slice(i+1),W={mon:'mobs',item:'items',zone:'hunts'}[k];
+const wkLink=x=>{const [t,go]=x,i=(go||'').indexOf(':');if(i<0)return esc(t);const k=go.slice(0,i),n=go.slice(i+1),W={mon:'mobs',item:'items',zone:'hunts',skill:'skills'}[k];
  if(k==='mon'){const j=MON.findIndex(m=>m.name===n);if(j>=0)return L('mon',j,esc(t),'m');}else if(k==='item'&&ITEMS[n])return L('item',n,esc(t));else if(k==='zone'&&ZONES[n])return L('zone',n,esc(t),'z');
  const r=wkOf(W,n);return r?L('wiki',r._i,esc(t),k==='mon'?'m':k==='zone'?'z':''):esc(t);};
 const wkRows=(r,skip)=>r[4].filter(([k])=>k[0]!=='_'&&!(skip&&skip.test(k))).map(([k,v])=>Array.isArray(v)?`<tr><td>${esc(k)}</td><td>${v.map(x=>`<div>${wkLink(x)}${x[2]?`<span class="lv">${esc(x[2])}</span>`:''}</div>`).join('')}</td></tr>`:`<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
@@ -122,8 +122,8 @@ function wikiList(){
  if(WK===false)return '<p class="cnt">官方資料讀不到，請檢查網路後重開這一頁</p>';if(!WK)return '<p class="cnt">讀取官方資料中…</p>';
  const s=q.value.trim(),ts=s.split(/\s+/).filter(Boolean),ck=WS.c>=0?WK.cats[WS.c][0]:'';
  let rs=WK.R.filter(r=>WS.c<0||r[0]===WS.c);const gs={};rs.forEach(r=>r[5].forEach(g=>gs[g]=(gs[g]||0)+1));if(WS.g)rs=rs.filter(r=>r[5].includes(WS.g));
- if(ts.length){const txt=r=>r._t||(r._t=(WK.cats[r[0]][1]+' '+r[1]+' '+r[2]+' '+r[4].map(([k,v])=>k[0]==='_'?'':k+' '+(Array.isArray(v)?v.map(x=>x[0]+' '+x[2]).join(' '):v)).join(' ')));
-  rs=rs.map(r=>{let p=0;for(const t of ts){if(r[1]===t)p+=100;else if(r[1].includes(t))p+=40-Math.min(20,r[1].length-t.length);else if(r[2].includes(t)||WK.cats[r[0]][1].includes(t))p+=8;else if(txt(r).includes(t))p+=2;else return null;}return [p,r];}).filter(Boolean).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);}
+ if(ts.length){const txt=r=>r._t||(r._t=(/黑暗妖精/.test(JSON.stringify(r))?'黑妖 ':'')+(WK.cats[r[0]][1]+' '+r[1]+' '+r[2]+' '+r[4].map(([k,v])=>k[0]==='_'?'':k+' '+(Array.isArray(v)?v.map(x=>x[0]+' '+x[2]).join(' '):v)).join(' ')));
+  rs=rs.map(r=>{let p=0;for(const t of ts){if(r[1]===t)p+=100;else if(/^黑暗妖精（黑妖）/.test(r[1])&&r[1].includes(t))p+=60;else if(r[1].includes(t))p+=40-Math.min(20,r[1].length-t.length);else if(r[2].includes(t)||WK.cats[r[0]][1].includes(t))p+=8;else if(txt(r).includes(t))p+=2;else return null;}return [p,r];}).filter(Boolean).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);}
  const so=(SORT[ck]||[]).find(x=>x[0]===WS.s);if(WS.s==='name')rs=rs.slice().sort((a,b)=>a[1].localeCompare(b[1],'zh-Hant'));else if(so)rs=rs.slice().sort((a,b)=>so[2](a[6],b[6]));else if(ck==='boss'&&!ts.length)rs=rs.slice().sort((a,b)=>(bossNext(a).b??1e9)-(bossNext(b).b??1e9));
  const gl=Object.entries(gs).filter(([g,n])=>n<WK.R.length).sort((a,b)=>b[1]-a[1]);
  return `<div class="wcat"><button data-wc="-1" aria-pressed="${WS.c<0}">全部</button>${WK.cats.map((c,i)=>`<button data-wc="${i}" aria-pressed="${WS.c===i}">${esc(c[1])}</button>`).join('')}</div>
@@ -142,7 +142,8 @@ function listView(){
  const s=q.value.trim();let rows=[];
  if(kind==='zone'){rows=Object.keys(ZONES).filter(z=>!s||z.includes(s)).sort((a,b)=>zoneLv(a)-zoneLv(b)||a.localeCompare(b,'zh-Hant')).map(z=>`<button class="chip" data-go="zone|${esc(z)}">${esc(z)}<small>最高 Lv.${zoneLv(z)}・${ZONES[z].length} 種怪</small></button>`);}
  else if(kind==='mon'){rows=MON.filter(m=>!s||m.name.includes(s)).sort((a,b)=>(a.level||0)-(b.level||0)||a.name.localeCompare(b.name,'zh-Hant')).map(m=>`<button class="chip" data-go="mon|${m._i}">${mname(m)}<small>Lv.${m.level??'?'}・${(m.regions||[]).slice(0,2).map(esc).join('、')||'—'}</small></button>`);}
- else{rows=Object.keys(ITEMS).filter(n=>!s||n.includes(s)).sort().map(n=>`<button class="chip" data-go="item|${esc(n)}">${esc(n)}<small>${ITEMS[n].length} 種怪會掉</small></button>`);}
+ else{rows=Object.keys(ITEMS).filter(n=>!s||n.includes(s)).sort().map(n=>`<button class="chip" data-go="item|${esc(n)}">${esc(n)}<small>${ITEMS[n].length} 種怪會掉</small></button>`);
+  if(s&&WK&&WN.items)rows=rows.concat(Object.keys(WN.items).filter(n=>!ITEMS[n]&&n.includes(s)).map(n=>{const r=WN.items[n];return `<button class="chip" data-go="wiki|${r._i}">${esc(n)}<small>${esc(r[2].slice(0,40))}</small></button>`;}));}
  return `<div class="cnt">共 ${rows.length} 筆${s?'（關鍵字：'+esc(s)+'）':''}，點一下看詳細</div><div class="list">${rows.join('')}</div>`;
 }
 function dropRows(m){return (m.drops||[]).filter(d=>!(hideGold&&(d.name==='金幣'||d.name==='天幣'))).sort((a,b)=>(b.chance||0)-(a.chance||0)).map(d=>`<tr><td>${L('item',d.name,esc(d.name))}</td><td class="qn">${qty(d)}</td><td class="r">${rate(d)}</td></tr>`).join('')||'<tr><td>（無）</td></tr>';}
@@ -157,7 +158,9 @@ function zoneView(z){
 }
 function monView(i){const m=MON[i];return `<div class="det"><h2>👹 ${mname(m)}</h2><div class="sub">Lv.${m.level??'?'}</div>${wkBox('mobs',m.name,/^等級$|^出沒地點|^掉落物品/)}
  <div class="sec"><h3>出沒地點（地圖等級小→大）</h3><table>${(m.regions||[]).slice().sort((a,b)=>(ZONES[a]?zoneLv(a):999)-(ZONES[b]?zoneLv(b):999)).map(z=>`<tr><td>${L('zone',z,esc(z),'z')}</td></tr>`).join('')||'<tr><td>（無資料）</td></tr>'}</table></div>
- ${goldBtn()}<div class="sec"><h3>掉落物品（機率高→低）</h3><table>${dropRows(m)}</table></div></div>`;}
+ ${goldBtn()}<div class="sec"><h3>掉落物品（機率高→低）</h3><table>${dropRows(m)}</table></div>${newDrops(m)}</div>`;}
+// 官方資料有、但掉落機率表還沒收錄的新掉落（例如黑暗精靈水晶）
+function newDrops(m){const w=wkOf('mobs',m.name),r=w&&w[4].find(x=>x[0]==='掉落物品'),L0=(r?r[1]:[]).filter(x=>{const n=x[1].slice(5);return /^黑暗精靈水晶/.test(n)&&!ITEMS[n];});return L0.length?`<div class="sec"><h3>官方新增的掉落（還沒有機率數字）</h3><table>${L0.map(x=>`<tr><td>${wkLink(x)}</td><td class="r">${esc(x[2])}</td></tr>`).join('')}</table></div>`:'';}
 function itemView(n){const rows=(ITEMS[n]||[]).slice().sort((a,b)=>(+MON[a[0]].level||0)-(+MON[b[0]].level||0)||(b[1].chance||0)-(a[1].chance||0));
  const bz=bestZones(n).slice(0,5);
  return `<div class="det"><h2>🎁 ${esc(n)}</h2>${(()=>{const f=eqParse(n);return f?`<div class="gh">🛡 裝備能力</div><div class="cmpw"><table class="cmp">${Object.entries(f).map(([k,v])=>`<tr><td>${esc(k)}</td><td style="text-align:left;white-space:normal">${esc(v)}</td></tr>`).join('')}</table></div>`:'';})()}<div class="sub">${rows.length} 種怪物會掉（怪物等級小→大）</div><div class="fil">${cmpBtn('item',n)}</div>
@@ -169,7 +172,7 @@ function bestZones(n){const best={};(ITEMS[n]||[]).forEach(([i,d])=>(MON[i].regi
 const BR=[[1,10],[11,20],[21,30],[31,40],[41,50],[51,60],[61,99]];
 const isMoney=n=>n==='金幣'||n==='天幣';
 const gold=m=>(m.drops||[]).filter(d=>d.name==='金幣').reduce((s,d)=>s+(d.chance||0)*((d.minimum||0)+(d.maximum||d.minimum||0))/2,0);
-const CAT=[['魔法書',/^魔法書/],['卷軸',/卷軸/],['武器',/劍|刀|斧|弓|矛|杖|匕首|錘|鎚|爪|鞭|戟|雙刀|十字弓/],['防具',/盔|甲|靴|斗篷|盾|手套|帽|頭巾|長袍|皮衣|T恤|腰帶/],['飾品',/戒指|項鍊|耳環|護身符/],['藥水',/藥水|藥|餅乾/],['材料',/塊|皮|骨|牙|鱗|羽|石|礦|木|布|線|粉|汁|角|爪|眼|心臟|血/]];
+const CAT=[['魔法書',/^魔法書/],['卷軸',/卷軸/],['武器',/劍|刀|斧|弓|矛|杖|匕首|錘|鎚|爪|鞭|戟|雙刀|十字弓|鐵手甲/],['防具',/盔|甲|靴|斗篷|盾|手套|帽|頭巾|長袍|皮衣|T恤|腰帶/],['飾品',/戒指|項鍊|耳環|護身符/],['藥水',/藥水|藥|餅乾/],['材料',/塊|皮|骨|牙|鱗|羽|石|礦|木|布|線|粉|汁|角|爪|眼|心臟|血/]];
 const catOf=n=>(CAT.find(c=>c[1].test(n))||['其他'])[0];
 function zonesIn(a,b){return Object.keys(ZONES).filter(OPEN).map(z=>({z,lv:zoneLv(z)})).filter(o=>o.lv>=a&&o.lv<=b).sort((x,y)=>x.lv-y.lv||x.z.localeCompare(y.z,'zh-Hant'));}
 function bracketHTML(a,b){

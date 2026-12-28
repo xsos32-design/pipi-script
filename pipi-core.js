@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.3.1';
+const CORE_VERSION = '4.3.2';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1311,9 +1311,11 @@ const CORE_VERSION = '4.3.1';
   // ════════ 職業標準設定：指定一隻當某職業的標準（存一份快照），同職業的其他隻自動照它改（自動販賣、自動補給不抄） ════════
   const STD_SKIP = /^自動(販賣|販售|補給)/;
   const myCls = () => { const st = GM_getValue('st' + slot, null), m = st && st.lv && String(st.lv).match(/Lv\.?\s*\d+\s*(\S+)/); return (m && m[1]) || ''; };
-  const stdDiff = (A, B) => { const L = []; A.tabs.forEach(ta => { if (STD_SKIP.test(ta.name)) return; const tb = B.tabs.find(x => x.name === ta.name); if (!tb) return;
-    ta.items.forEach(a => { const b = tb.items.find(x => x.i === a.i); if (!b || b.k !== a.k || b.dis || a.dis || (b.label || '') !== (a.label || '') || (b.rl || '') !== (a.rl || '') || String(b.v) === String(a.v)) return; if (a.k === 'S' && !(b.opts || []).includes(a.v)) return;
-      L.push({ tab: ta.name, i: a.i, k: a.k, label: a.label, v: a.v }); }); }); return L; };
+  // 用「區塊＋列名＋名稱＋前後文字＋第幾個」對應，不能只看第幾格：每隻學會的魔法不同，按鈕數量不一樣，位置會錯開
+  const stdKeys = t => { const n = {}, m = new Map(); t.items.forEach(x => { const k = [x.sec || '', x.rl || '', x.label || '', x.k, x.pre || '', x.post || ''].join('|'); n[k] = (n[k] || 0) + 1; m.set(k + '#' + n[k], x); }); return m; };
+  const stdDiff = (A, B) => { const L = []; A.tabs.forEach(ta => { if (STD_SKIP.test(ta.name)) return; const tb = B.tabs.find(x => x.name === ta.name); if (!tb) return; const mb = stdKeys(tb);
+    stdKeys(ta).forEach((a, k) => { const b = mb.get(k); if (!b || b.dis || a.dis || String(b.v) === String(a.v)) return; if (a.k === 'S' && !(b.opts || []).includes(a.v)) return;
+      L.push({ tab: ta.name, i: b.i, k: b.k, label: b.label, v: a.v }); }); }); return L; };
   let stdAsk = 0, stdPhase = '', stdAt = 0;
   setInterval(() => {
     if (!GM_getValue('clsStdSeed1', 0)) { GM_setValue('clsStdSeed1', 1); if (!(GM_getValue('clsStdMeta', {}) || {})['法師']) { const R0 = GM_getValue('clsStdReq', {}) || {}; R0['法師'] = { src: 2, t: Date.now() }; GM_setValue('clsStdReq', R0); } }   // 2026/12/20 Wei 指定：大陸雞現在的設定＝法師標準

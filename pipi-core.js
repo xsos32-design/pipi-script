@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '5.0.0';
+const CORE_VERSION = '5.0.1';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -535,18 +535,30 @@ const CORE_VERSION = '5.0.0';
   let stDirty = false, dayAcc = { mg: 0, sp: 0, sl: 0, of: 0 };
   const num = t => +String(t || '').replace(/[,\s]/g, '').replace('−', '-') || 0;
   const BADLOOT = /種物品|戰利品|^[\s\d]|^共/;
-  // 物品估價（唯一一套，全部頁面共用）：交易所開價常常亂掛，所以要一起比對收購價、賣價、前幾天的價格、商店價
-  //  1. 收購價比賣價還高＝那筆收購多半有特殊條件 → 用較低的  2. 只有人賣、沒人收購 → 至少 10 件才採用
+  // 物品估價（唯一一套，全部頁面共用）。同一個名字在交易所會混著一般的、祝福的、詛咒的，開價也常亂掛，所以：
+  //  1. 有人收購 → 用「收購量過半的那個價」（少數幾件的天價收購不算），再跟最低賣價取低的
+  //  2. 只有人賣、沒人收購 → 至少 10 件在賣才採用最低賣價
   //  3. 比前幾天的中間價高超過 3 倍 → 用中間價  4. 商店買得到的 → 不會高於商店價
+  const mktParse = t => { const re = /\n([^\n]+)\nⓘ 說明\n+委託人：[^\n]*\n+(?:收購條件：[^\n]*\n+)?剩餘\s*([\d,]+)\s*(?:件\s*·\s*單價\s*([\d,]+)\s*天幣|組（共\s*([\d,]+)\s*個）[^\n]*?平均每個\s*([\d,.]+)\s*天幣)/g; const o = {}; let m;
+    while ((m = re.exec(t))) { const n = m[1].trim(), q = m[3] ? num(m[2]) : num(m[4]), pr = Math.round(m[3] ? num(m[3]) : num(m[5])); if (!(q > 0 && pr > 0)) continue; (o[n] || (o[n] = [])).push([pr, q]); } return o; };
+  const mktMid = L => { const a = L.slice().sort((x, y) => x[0] - y[0]), tot = a.reduce((s, r) => s + r[1], 0); let c = 0; for (const r of a) { c += r[1]; if (c * 2 >= tot) return r[0]; } return a.length ? a[a.length - 1][0] : 0; };   // 件數過半的那個價
+  const mktPack = (S, B) => { const sell = {}, buy = {}, list = {}, blist = {};
+    for (const n in S) { const a = S[n].slice().sort((x, y) => x[0] - y[0]); sell[n] = [a[0][0], a.reduce((s, r) => s + r[1], 0)]; list[n] = a.slice(0, 5); }
+    for (const n in B) { const a = B[n].slice().sort((x, y) => y[0] - x[0]); buy[n] = [mktMid(a), a.reduce((s, r) => s + r[1], 0), a[0][0]]; blist[n] = a.slice().sort((x, y) => y[1] - x[1]).slice(0, 5).sort((x, y) => y[0] - x[0]); }
+    return { sell, buy, list, blist }; };
   let _mvC = null, _mvT = 0;
-  function mktGross(n) { try {
+  function mktWhy(n) { try {
     if (!_mvC || Date.now() - _mvT > 10000) { const shop = {}; for (let i = 1; i <= 5; i++) { const it = (GM_getValue('supCfg' + i, null) || {}).items || {}; for (const k in it) { const c = +it[k][2]; if (c > 0) shop[k] = shop[k] ? Math.min(shop[k], c) : c; } } _mvC = { M: GM_getValue('market', null), H: GM_getValue('mktHist', {}) || {}, shop, r: {} }; _mvT = Date.now(); }
-    const C = _mvC, M = C.M; if (n in C.r) return C.r[n]; if (!M) return 0;
-    const mix = (a, b) => a && b ? Math.min(a, b) : a || b || 0, b = M.buy && M.buy[n], sl = M.sell && M.sell[n];
-    let p = b ? mix(b[0], sl && sl[0]) : sl && (+sl[1] || 0) >= 10 ? sl[0] : 0;
-    const h = (C.H[n] || []).map(d => mix(+d[1], +d[2])).filter(x => x > 0).sort((x, y) => x - y); if (p && h.length > 1) { const md = h[Math.floor((h.length - 1) / 2)]; if (p > md * 3) p = md; }
-    if (p && C.shop[n]) p = Math.min(p, C.shop[n]);
-    return (C.r[n] = p); } catch (e) { return 0; } }
+    const C = _mvC, M = C.M; if (n in C.r) return C.r[n]; if (!M) return { p: 0, why: '還沒讀過交易所' };
+    const mix = (a, b) => a && b ? Math.min(a, b) : a || b || 0, b = M.buy && M.buy[n], sl = M.sell && M.sell[n], v2 = M.v >= 2;
+    let p = 0, why = '交易所沒有人賣也沒有人收';
+    if (b) { const s0 = sl ? sl[0] : 0; p = mix(b[0], s0); why = s0 && s0 < b[0] ? '最低賣價比收購價低，用最低賣價' : '用收購價（有人照這個價收，馬上賣得掉）';
+      if (!v2 && s0 && b[0] > s0) { const hb = (C.H[n] || []).map(d => +d[2]).filter(x => x > 0).sort((x, y) => x - y); if (hb.length && hb[0] * 3 < p) { p = hb[0]; why = '今天的收購價混到天價單，先用前幾天最低的收購價'; } } }
+    else if (sl) { if ((+sl[1] || 0) >= 10) { p = sl[0]; why = '沒有人收購，用最低賣價（不一定賣得掉）'; } else why = '沒有人收購，在賣的也不到 10 件，不估價'; }
+    const h = (C.H[n] || []).map(d => mix(+d[1], +d[2])).filter(x => x > 0).sort((x, y) => x - y); if (p && h.length > 1) { const md = h[Math.floor((h.length - 1) / 2)]; if (p > md * 3) { p = md; why = '今天的價格比前幾天高太多，用前幾天的中間價'; } }
+    if (p && C.shop[n] && C.shop[n] < p) { p = C.shop[n]; why = '商店就買得到，不會比商店價高'; }
+    return (C.r[n] = { p, why }); } catch (e) { return { p: 0, why: '' }; } }
+  function mktGross(n) { return mktWhy(n).p; }
   const mktNet = n => mktGross(n) * 0.9;   // 扣掉交易所 10% 稅
   function rareChk(name, n) { try { if (!GM_getValue('rareOn', true)) return; const p = mktNet(name), v = p * (+n || 1), min = +GM_getValue('rareMin', 100000) || 100000, W = GM_getValue('rareWatch', []) || [];
     if (v >= min || W.includes(name)) { const msg = `${acc.c} 打到 ${name} ×${n}${v ? `（交易所約 ${Math.round(v).toLocaleString()} 天幣，推估）` : ''}`; log('💎 稀有掉落：' + msg); notify('💎 稀有掉落', msg, 4); const R = GM_getValue('rareLog', []) || []; R.push([Date.now(), +slot, name, +n || 1, Math.round(v)]); GM_setValue('rareLog', R.slice(-100)); } } catch (e) {} }
@@ -3200,17 +3212,26 @@ const CORE_VERSION = '5.0.0';
       // ── 收益頁最上面：🎁 打到什麼（遊戲官方圖示） ──
       const lootBox = document.createElement('div'); lootBox.id = 'v3Loot'; lootBox.className = 'pc-sec'; lootBox.style.marginBottom = '12px'; pEarn.insertBefore(lootBox, pEarn.firstChild);
       _fp.v3Items = () => paintItems(true); _fp.v3Loot = () => paintLoot(true); _fp.pcEarn = _fp.sold = () => paintEarn(); _fp.pcTrend = () => paintTrend();
-      let lgR = 'today', lgW = 0, lgT = 0, lgOpen = '';
+      let lgR = 'today', lgW = 0, lgT = 0, lgOpen = '', lgSure = '';
       const paintLoot = force => { if (!lootBox.isConnected || (lootBox.offsetParent === null && !force) || (!force && Date.now() - lgT < 20000)) return; lgT = Date.now();
         const d0 = new Date(); d0.setHours(0, 0, 0, 0); const since = lgR === 'today' ? d0.getTime() : lgR === '24h' ? Date.now() - 864e5 : Date.now() - 7 * 864e5;
         const T = {}; for (let i = 1; i <= SLOTS; i++) { if (lgW && lgW !== i) continue; ((statsGet(i) || {}).ev || []).forEach(e => { if (e[1] !== 'loot' || e[0] < since || BADLOOT.test(String(e[2]))) return; const t = T[e[2]] || (T[e[2]] = { n: 0, by: {} }); t.n += +e[3] || 0; t.by[i] = (t.by[i] || 0) + (+e[3] || 0); }); }
         const ks = Object.keys(T).sort((a, b) => mkt(b) * T[b].n - mkt(a) * T[a].n || T[b].n - T[a].n), tot = ks.reduce((s, k) => s + mkt(k) * T[k].n, 0);
         const cap = lim('v3Loot', lgR + '|' + lgW, 12);
+        const SC = GM_getValue('sellAll', null), SL = (SC && SC.list) || [], PL = GM_getValue('protect', []) || [], R = GM_getValue('whRule', {}) || {}, MK = GM_getValue('market', null) || {}, SN = { sell: ['自動賣掉', '#ff5f82'], put: ['存進倉庫', '#45d6f5'], keep: ['留在身上', '#8fa0b8'], prot: ['保護不動', '#3fe39a'] };
+        const hm = t => { const d = new Date(t); return (d.toDateString() === new Date().toDateString() ? '今天 ' : (d.getMonth() + 1) + '/' + d.getDate() + ' ') + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+        const NP = {}; for (let i = 1; i <= SLOTS; i++) ((statsGet(i) || {}).ev || []).forEach(e => { if (e[1] === 'sell') { const r = NP[e[2]] || (NP[e[2]] = [0, 0]); r[0] += e[4] || 1; r[1] += e[3]; } });
+        const mq = +GM_getValue('mktq', 0) || 0, wait = mq && (!MK.t || MK.t < mq) && Date.now() - mq < 15 * 60000;
         mh(lootBox).innerHTML = `<div class="v3-seg">${[['today', '今天'], ['24h', '24 小時'], ['7d', '7 天']].map(([k, t]) => `<button class="pb sm ${k === lgR ? 'pri' : ''}" data-lr="${k}">${t}</button>`).join('')}</div>
           <div class="v3-seg"><button class="pb sm ${!lgW ? 'pri' : ''}" data-lw="0">全部</button>${Array.from({ length: SLOTS }, (_, k) => `<button class="pb sm ${lgW === k + 1 ? 'pri' : ''}" data-lw="${k + 1}">${esc(shortN3(k + 1))}</button>`).join('')}</div>
           <div class="kp two"><div><small>打到幾種</small><b>${ks.length}</b></div><div><small>約值天幣（推估）</small><b style="color:#ffd85a">${fmt(tot)}</b></div></div>
-          ${ks.slice(0, cap).map(k => { const v = mkt(k), op = lgOpen === k; return `<div class="lr${op ? ' op' : ''}"><div class="lr-h" data-lo="${esc(k)}">${ico(k)}<div class="m"><b>${esc(k)}</b><small>打到 ${fmt(T[k].n)} 個</small></div><div class="r">${v ? `<b style="color:#ffd85a">${fmt(v * T[k].n)}</b><small>一個 ${fmt(v)}</small>` : '<small>交易所沒價格</small>'}</div></div>${op ? `<div class="lr-d"><dl>${Object.keys(T[k].by).map(i => `<dt>${esc(shortN3(+i))}打到</dt><dd>${fmt(T[k].by[i])}</dd>`).join('')}${(() => { const u = [...new Set(CRAFTS.filter(r => r[5].some(m => m[0] === k)).map(r => r[2]))]; return u.length ? `<dt>可以拿去做</dt><dd>${u.slice(0, 6).map(esc).join('、')}${u.length > 6 ? '…' : ''}</dd>` : ''; })()}</dl></div>` : ''}</div>`; }).join('') || '<div class="none">這段時間還沒有掉落紀錄</div>'}
+          <div class="v5pr"><div><b>價格是 ${MK.t ? hm(MK.t) : '還沒'}讀交易所的</b><small>每 3 小時自動讀一次。有人收購就用收購價，沒人收購才用最低賣價，都扣 10% 稅。</small></div><button class="pb sm" data-lscan ${wait ? 'disabled' : ''}>${wait ? '讀取中…' : '現在重讀'}</button></div>
+          ${ks.slice(0, cap).map(k => { const v = mkt(k), op = lgOpen === k, st = stateOf(k, SL, PL, R), W = mktWhy(k), sl = (MK.sell || {})[k], bu = (MK.buy || {})[k]; return `<div class="lr${op ? ' op' : ''}"><div class="lr-h" data-lo="${esc(k)}">${ico(k)}<div class="m"><b>${esc(k)}</b><small>打到 ${fmt(T[k].n)} 個・<span style="color:${SN[st][1]}">${SN[st][0]}</span></small></div><div class="r">${v ? `<b style="color:#ffd85a">${fmt(v * T[k].n)}</b><small>一個 ${fmt(v)}</small>` : '<small>交易所沒價格</small>'}</div></div>${op ? `<div class="lr-d"><div class="v5h" style="margin:2px 0 6px">這樣東西以後怎麼處理（5 隻一起套用）</div><div class="st4 v5st">${ST4.map(([s, t]) => `<button class="pb ${st === s ? 'on' : ''} ${lgSure === k && s === 'sell' ? 'dan' : ''}" data-lst="${s}" data-ln="${esc(k)}">${lgSure === k && s === 'sell' ? '再按一次：確定賣' : t.replace(/^\S+\s/, '')}</button>`).join('')}</div>
+            ${st === 'sell' ? '<p>已在販售名單，回村補給時會自動賣給商店。</p>' : '<p>按「自動賣掉」就加入販售名單，回村時賣給商店，賣掉收不回來。</p>'}
+            <dl>${Object.keys(T[k].by).map(i => `<dt>${esc(shortN3(+i))}打到</dt><dd>${fmt(T[k].by[i])}</dd>`).join('')}<dt>交易所有人收購</dt><dd>${bu ? `${fmt(bu[0])}（共要收 ${fmt(bu[1])} 個）` : '沒有人收'}</dd><dt>交易所最低賣價</dt><dd>${sl ? `${fmt(sl[0])}（共 ${fmt(sl[1])} 個在賣）` : '沒有人賣'}</dd><dt>估價怎麼來的</dt><dd>${esc(W.why)}${v ? `，扣稅後 ${fmt(v)}` : ''}</dd>${(() => { const np = NP[k] && NP[k][0] ? Math.round(NP[k][1] / NP[k][0]) : 0; return np ? `<dt>賣給商店（之前賣過）</dt><dd>一個 ${fmt(np)}${v > np * 1.2 ? '，交易所比較划算' : ''}</dd>` : '<dt>賣給商店</dt><dd>還沒賣過，不知道商店收多少</dd>'; })()}${(() => { const u = [...new Set(CRAFTS.filter(r => r[5].some(m => m[0] === k)).map(r => r[2]))]; return u.length ? `<dt>可以拿去做</dt><dd>${u.slice(0, 6).map(esc).join('、')}${u.length > 6 ? '…' : ''}</dd>` : ''; })()}</dl></div>` : ''}</div>`; }).join('') || '<div class="none">這段時間還沒有掉落紀錄</div>'}
           ${moreB('v3Loot', ks.length)}`;
+        { const b = lootBox.querySelector('[data-lscan]'); if (b) b.onclick = () => { GM_setValue('mktq', Date.now()); toast('已送出：1～2 分鐘內會有一隻角色去讀交易所（只看不買賣）'); paintLoot(true); }; }
+        lootBox.querySelectorAll('[data-lst]').forEach(b => b.onclick = e => { e.stopPropagation(); const n = b.dataset.ln, s2 = b.dataset.lst; if (s2 === stateOf(n, SL, PL, R)) return; if (s2 === 'sell' && lgSure !== n) { lgSure = n; paintLoot(true); _st(() => { if (lgSure === n) { lgSure = ''; paintLoot(true); } }, 6000); return; } lgSure = ''; setState(n, s2); paintLoot(true); try { paintItems(true); } catch (x) {} });
         lootBox.querySelectorAll('[data-lr]').forEach(b => b.onclick = () => { lgR = b.dataset.lr; paintLoot(true); });
         lootBox.querySelectorAll('[data-lw]').forEach(b => b.onclick = () => { lgW = +b.dataset.lw; paintLoot(true); });
         lootBox.querySelectorAll('[data-lo]').forEach(b => b.onclick = () => { lgOpen = lgOpen === b.dataset.lo ? '' : b.dataset.lo; paintLoot(true); }); };
@@ -3340,8 +3361,8 @@ const CORE_VERSION = '5.0.0';
             <div class="v3-seg">${[['sell', '別人在賣'], ['buy', '有人收購'], ['have', '我有的']].map(([k, t]) => `<button class="pb sm ${k === mc ? 'pri' : ''}" data-mc="${k}">${t} ${cnt[k]}</button>`).join('')}</div>
             <div class="fl"><input class="v3-in" data-mq placeholder="找物品名稱" value="${esc(mq)}"><select class="v3-in" data-ms>${SOPT.map(([k, t]) => `<option value="${k}" ${k === ms ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
             ${N.slice(0, cap).map(n => { const sl = M.sell[n], bu = M.buy[n], op = mo === n, u = unit(n), np = npc[n] ? npc[n][1] / npc[n][0] : 0; return `<div class="lr${op ? ' op' : ''}"><div class="lr-h" data-mo="${esc(n)}">${ico(n)}<div class="m"><b>${esc(n)}</b><small>${have[n] ? `${mc === 'have' ? '有' : '我有'} ${fmt(have[n])} 個` : '我沒有'}　${trend(n)}</small></div><div class="r">${mc === 'have' ? `<b${u ? ' style="color:#ffd85a"' : ''}>${u ? fmt(gain(n)) : '—'}</b><small>${u ? '一個 ' + fmt(u) : '沒有可靠價格'}</small>` : `<b style="color:#ffd85a">${fmt(pv(n))}</b><small>${mc === 'sell' ? fmt(qv(n)) + ' 個在賣' : '要收 ' + fmt(qv(n)) + ' 個'}</small>`}</div></div>
-              ${op ? `<div class="lr-d"><dl>${M.list && M.list[n] ? M.list[n].map(r => `<dt>有人賣 ${fmt(r[1])} 個</dt><dd>一個 ${fmt(r[0])}</dd>`).join('') : `<dt>別人賣，最低</dt><dd>${sl ? `${fmt(sl[0])}（${fmt(sl[1])} 個在賣）` : '沒人在賣'}</dd>`}<dt>有人收購</dt><dd>${bu ? `${fmt(bu[0])}（要收 ${fmt(bu[1])} 個）` : '沒人收購'}</dd>${np ? `<dt>賣給商店</dt><dd>${fmt(np)}</dd>` : ''}${u || np ? `<dt>哪邊划算</dt><dd>${u > np * 1.2 ? '交易所' : np ? '商店，馬上拿到錢' : '交易所'}</dd>` : ''}${(H[n] || []).slice(-6).map(r => `<dt>${r[0]} 的價格</dt><dd>${r[1] ? '賣 ' + fmt(r[1]) : ''}${r[2] ? '　收 ' + fmt(r[2]) : ''}</dd>`).join('')}</dl></div>` : ''}</div>`; }).join('') || '<div class="none">這一類沒有東西</div>'}
-            ${moreB('v3Mkt', N.length)}<button class="pb wide" data-mscan>現在重看交易所</button><div class="hint">${mc === 'sell' ? '右邊是最便宜的賣價，點開看每筆開價。' : mc === 'buy' ? '右邊是最高的收購價，成交要扣 10% 稅。' : '右邊的金額已扣掉交易所 10% 稅，亂開的天價不算。'}每 3 小時自動看一次，只看不買賣。</div>`;
+              ${op ? `<div class="lr-d"><dl>${M.list && M.list[n] ? M.list[n].map(r => `<dt>有人賣 ${fmt(r[1])} 個</dt><dd>一個 ${fmt(r[0])}</dd>`).join('') : `<dt>別人賣，最低</dt><dd>${sl ? `${fmt(sl[0])}（${fmt(sl[1])} 個在賣）` : '沒人在賣'}</dd>`}${M.blist && M.blist[n] ? M.blist[n].map(r => `<dt>有人收 ${fmt(r[1])} 個</dt><dd>一個 ${fmt(r[0])}</dd>`).join('') : `<dt>有人收購</dt><dd>${bu ? `${fmt(bu[0])}（要收 ${fmt(bu[1])} 個）` : '沒人收購'}</dd>`}<dt>估價怎麼來的</dt><dd>${esc(mktWhy(n).why)}</dd>${np ? `<dt>賣給商店</dt><dd>${fmt(np)}</dd>` : ''}${u || np ? `<dt>哪邊划算</dt><dd>${u > np * 1.2 ? '交易所' : np ? '商店，馬上拿到錢' : '交易所'}</dd>` : ''}${(H[n] || []).slice(-6).map(r => `<dt>${r[0]} 的價格</dt><dd>${r[1] ? '賣 ' + fmt(r[1]) : ''}${r[2] ? '　收 ' + fmt(r[2]) : ''}</dd>`).join('')}</dl></div>` : ''}</div>`; }).join('') || '<div class="none">這一類沒有東西</div>'}
+            ${moreB('v3Mkt', N.length)}<button class="pb wide" data-mscan>現在重看交易所</button><div class="hint">${mc === 'sell' ? '右邊是最便宜的賣價，點開看每筆開價。' : mc === 'buy' ? '右邊是收購量過半的那個價（少數幾件的天價單不算），成交要扣 10% 稅。' : '右邊的金額已扣掉交易所 10% 稅，亂開的天價不算。'}每 3 小時自動看一次，只看不買賣。</div>`;
           mk.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => { mc = b.dataset.mc; ms = { sell: 'low', buy: 'price', have: 'gain' }[mc]; mo = ''; paintMkt(true); });
           const q = mk.querySelector('[data-mq]'); q.oninput = () => { mq = q.value.trim(); clearTimeout(q._t); q._t = _st(() => { const p = q.selectionStart; paintMkt(true); const n = mk.querySelector('[data-mq]'); if (n !== q) { n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} } }, 350); };
           mk.querySelector('[data-ms]').onchange = e => { ms = e.target.value; paintMkt(true); };
@@ -3558,6 +3579,12 @@ const CORE_VERSION = '5.0.0';
         _fp.v5Auto = paintAuto; _fp.v5Act = () => { actSig = ''; paintAct(); };
         _si(() => { if (document.hidden || !box.isConnected) return; paintBell(); paintAct(); if (au.offsetParent && !au.contains(document.activeElement)) paintAuto(); }, 3000);
         const css = document.createElement('style'); css.id = 'pipiV5Css'; css.textContent = `
+        .v5pr{display:flex;align-items:center;gap:10px;margin:10px 0 4px;padding:10px 12px;border:1px solid #223049;background:#0f1728}
+        .v5pr>div{flex:1 1 auto;min-width:0}.v5pr b{display:block;font-size:13.5px;color:#e8eef7}.v5pr small{display:block;font-size:12px;color:#8fa0b8;line-height:1.45;margin-top:2px}
+        .v5pr .pb{flex:0 0 auto;min-height:38px!important;white-space:nowrap}
+        .v5st{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin:0 0 8px}
+        .v5st .pb{min-height:42px!important;font-size:14px!important;opacity:.5;white-space:nowrap}.v5st .pb.on{opacity:1}
+        @media (min-width:700px){.v5st{grid-template-columns:repeat(4,1fr)}}
 #pipiCon .v3-hero{background:linear-gradient(180deg,rgba(10,15,24,.2),rgba(10,15,24,.9)),url(${IMG}banner.webp) center/cover no-repeat!important;padding:26px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))!important;align-items:flex-end!important}
 #pipiCon .pc-bar{background:#0a0f18!important;border-bottom:1px solid #26334a!important}
 #pipiCon .hd-t b{font-size:22px!important;font-weight:900!important;text-shadow:0 0 10px #45d6f5,0 0 2px #000}#pipiCon .hd-t span{font-weight:700;text-shadow:0 0 4px #000}
@@ -3896,18 +3923,16 @@ const CORE_VERSION = '5.0.0';
       const ex = [...document.querySelectorAll('button,a,div,li')].find(b => visible(b) && b.children.length < 3 && (b.innerText || '').trim() === '交易所'); if (!ex) throw new Error('找不到「交易所」');
       ex.click(); await wait(2200);
       const h = [...document.querySelectorAll('*')].find(x => x.children.length === 0 && (x.textContent || '').trim() === '皮皮交易所'); let d = h; while (d && d.tagName !== 'DIALOG') d = d.parentElement; if (!d) throw new Error('交易所沒打開');
-      const parse = t => { const re = /\n([^\n]+)\nⓘ 說明\n+委託人：[^\n]*\n+(?:收購條件：[^\n]*\n+)?剩餘\s*([\d,]+)\s*件\s*·\s*單價\s*([\d,]+)\s*天幣/g; const o = {}; let m;
-        while ((m = re.exec(t))) { const n = m[1].trim(), q = num(m[2]), pr = num(m[3]); o[n] = o[n] ? [o[n][0], o[n][1] + q, o[n][2] + 1, pr, o[n][4].length < 5 ? o[n][4].concat([[pr, q]]) : o[n][4]] : [pr, q, 1, pr, [[pr, q]]]; } return o; };   // [第一個價格, 總件數, 幾筆, 最後一個價格]
+      const parse = mktParse;   // { 名稱: [[單價, 件數], …] }，每一筆委託都留
       const tab = n => [...d.querySelectorAll('button')].find(b => (b.innerText || '').trim() === n);
       const sort = v => { const sl = [...d.querySelectorAll('select')].find(s => [...s.options].some(o => /單價/.test(o.text))); if (sl) { const o = [...sl.options].find(o => o.text.includes(v)); if (o && sl.value !== o.value) { sl.value = o.value; sl.dispatchEvent(new Event('change', { bubbles: true })); } } };
       tab('其他玩家的出售商品') && tab('其他玩家的出售商品').click(); await wait(1500); sort('低到高'); await wait(1200);
       const S = parse(d.innerText);
       tab('其他玩家的收購委託') && tab('其他玩家的收購委託').click(); await wait(1500); sort('高到低'); await wait(1200);
       const B = parse(d.innerText);
-      const sell = {}, buy = {}; for (const n in S) sell[n] = [Math.min(S[n][0], S[n][3]), S[n][1]]; for (const n in B) buy[n] = [Math.max(B[n][0], B[n][3]), B[n][1]];
+      const { sell, buy, list, blist } = mktPack(S, B);
       if (!Object.keys(sell).length && !Object.keys(buy).length) throw new Error('沒讀到任何商品');
-      const list = {}; for (const n in S) list[n] = S[n][4];
-      GM_setValue('market', { t: Date.now(), by: acc.c, sell, buy, list, ns: Object.keys(sell).length, nb: Object.keys(buy).length });
+      GM_setValue('market', { t: Date.now(), by: acc.c, v: 2, sell, buy, list, blist, ns: Object.keys(sell).length, nb: Object.keys(buy).length });
       try { const H = GM_getValue('mktHist', {}) || {}, d = new Date(), dk = (d.getMonth() + 1) + '/' + d.getDate(); new Set([...Object.keys(sell), ...Object.keys(buy)]).forEach(n => { const a = H[n] || (H[n] = []), row = [dk, sell[n] ? sell[n][0] : 0, buy[n] ? buy[n][0] : 0]; if (a.length && a[a.length - 1][0] === dk) a[a.length - 1] = row; else a.push(row); if (a.length > 14) a.splice(0, a.length - 14); }); GM_setValue('mktHist', H); } catch (e) {}
       log(`🏪 交易所行情更新：出售 ${Object.keys(sell).length} 種、收購 ${Object.keys(buy).length} 種`);
       const x = [...d.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '×'); if (x) x.click(); else closePopups();

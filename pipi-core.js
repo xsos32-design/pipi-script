@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.3.2';
+const CORE_VERSION = '4.3.3';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -3419,7 +3419,7 @@ const CORE_VERSION = '4.3.2';
         const ER = (k, n, bl) => { const sf = KIND[k][1]; if (n >= (k === 'j' ? 10 : 12)) return null; if (k === 'j') { const p = EJ[n] || .1; return bl && n < 4 ? [p * 2 / 3, p / 3, 0, 0] : [p, 0, 0, 0]; }
           if (n < sf) { if (!bl) return [1, 0, 0, 0]; if (k === 'w') return n < 4 ? [1 / 3, 1 / 3, 1 / 3, 0] : n === 4 ? [1 / 3, 2 / 3, 0, 0] : [2 / 3, 1 / 3, 0, 0]; if (k === 'e') return n < 4 ? [1 / 3, 1 / 3, 1 / 3, 0] : [.5, .5, 0, 0]; return n < 2 ? [1 / 3, 1 / 3, 1 / 3, 0] : n === 2 ? [1 / 3, 2 / 3, 0, 0] : [.75, .25, 0, 0]; }
           if (k[0] === 'w') return n < 9 ? [.33, 0, 0, 0] : bl ? [.03, 0, 0, .47] : [.018, 0, 0, .412]; if (bl && k === 'a' && n === 4) return [.125, .125, 0, 0]; if (bl && k === 'a' && n === 5) return [.1, .1, 0, 0]; return [EA[n], 0, 0, 0]; };
-        const JEWEL = /戒指|項鍊|耳環|皮帶|腰帶/, WEAP = /劍|刀|弓|魔法杖|魔杖|矛|斧|匕首|槍|戟|錘|木棒|吉薩|法丘|破壞者|亞連|巴迪須|帕提森|弗萊爾|歐西斯匕首/;
+        const JEWEL = /戒指|項鍊|耳環|皮帶|腰帶/, WEAP = /劍|刀|弓|魔法杖|魔杖|矛|斧|匕首|槍|戟|錘|木棒|吉薩|法丘|破壞者|亞連|巴迪須|帕提森|弗萊爾|歐西斯匕首|鋼爪|鐵手甲|暗殺軍王之痕|魔獸軍王之爪|死亡之指/;
         const kindOf = n => /冰涼|象牙塔/.test(n) ? '' : JEWEL.test(n) ? 'j' : /^(潘的角|惡魔魔杖|巴風特魔杖|巴列斯魔杖)$/.test(n) ? 'w0' : /^骷髏(頭盔|盾牌|盔甲)$|^[水地火風]龍鱗盔甲$/.test(n) ? 'a0' : /^(精靈(皮盔|斗篷|盾牌|護胸金屬板|金屬盔甲|鏈甲|敏捷頭盔|體質頭盔|T恤)|艾爾穆的祝福|紅騎士(頭巾|盾牌)|幻象眼魔的心眼)$/.test(n) ? 'e' : WEAP.test(n) && !/水晶球/.test(n) ? 'w' : 'a';
         const shopLo = n => { let b = 0; SHOPS.forEach(S => S[3].forEach(g => { if (g[0] === n) { const u = g[1] / (g[2] || 1); if (!b || u < b) b = u; } })); return b; };
         const buyLo = n => { const M = GM_getValue('market', null) || {}, a = shopLo(n), b = ((M.sell || {})[n] || [0])[0]; return a && b ? Math.min(a, b) : a || b; };

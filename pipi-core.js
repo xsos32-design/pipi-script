@@ -1336,6 +1336,8 @@ const CORE_VERSION = '4.3.1';
     if (!cfg || !(cfg.t > stdAsk)) { if (now - stdAsk > 5 * 60000) stdPhase = ''; return; }
     const L = stdDiff(std, cfg); stdPhase = ''; stdAt = now;
     if (!L.length) { GM_setValue('stdOk' + slot, { t: now, v: std.t, ok: true, n: 0 }); return; }
+    if (ok && ok.v === std.t && (ok.ok || ok.hand)) {   // 之前已經對齊過、現在不一樣＝Wei 自己改的：以他改的為準，不要蓋回舊標準
+      GM_setValue('stdOk' + slot, { t: now, v: std.t, ok: true, hand: 1, n: 0, left: L.length }); if (!ok.hand) log(`📌 這隻有 ${L.length} 項設定跟「${c}」標準不同，是你後來改的，保留不動`); return; }
     if (ok && ok.v === std.t && (ok.tries || 0) >= 3) { GM_setValue('stdOk' + slot, { ...ok, t: now, ok: false, left: L.length }); return; }   // 改了 3 次還對不上的就不再硬改
     GM_setValue('cfgq' + slot, L.map(x => ({ tab: x.tab, i: x.i, k: x.k, label: x.label, v: x.v })).concat([{ scan: 1 }]));
     GM_setValue('stdOk' + slot, { t: now, v: std.t, ok: false, n: L.length, tries: (ok && ok.v === std.t ? ok.tries || 0 : 0) + 1 });

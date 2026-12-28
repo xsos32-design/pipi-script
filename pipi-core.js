@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.3.5';
+const CORE_VERSION = '4.3.6';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -3885,6 +3885,9 @@ const CORE_VERSION = '4.3.5';
     const M = GM_getValue('itemCat', {}) || {}; let add = 0; document.querySelectorAll('button.bag-tile').forEach(t => { const c = C[t.dataset.inventoryId], n = t.dataset.itemKey; if (c && n && M[n] !== c) { M[n] = c; add++; } }); if (add) GM_setValue('itemCat', M);   // 5 隻共用：物品名稱→分類
     return C; }
   const bagList = C => [...document.querySelectorAll('button.bag-tile')].map(t => [t.dataset.inventoryId || '', t.dataset.itemKey || '', (toneOf(t) === 'b' && !/祝福/.test(t.title || t.dataset.itemKey || '') ? (t.title || t.dataset.itemKey || '').replace(/^(\+\d+\s*)?/, '$1祝福的') : t.title || t.dataset.itemKey || ''), num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1, /ON/.test(cfgTxt(t)) ? 1 : 0, (C || {})[t.dataset.inventoryId] || (GM_getValue('itemCat', {}) || {})[t.dataset.itemKey] || '其他']).filter(x => x[1] && x[1] !== '天幣');
+  const bagShown = () => [...document.querySelectorAll('button.bag-tile')].some(visible);
+  const bagOpen = async () => { if (bagShown()) return true; const w = ms => new Promise(r => _st(r, ms)), bb = [...document.querySelectorAll('button,a,div')].find(b => visible(b) && b.children.length < 4 && cfgTxt(b) === '背包'); if (bb) { bb.click(); await w(1400); } for (let k = 0; k < 4 && !bagShown(); k++) await w(500); return bagShown(); };
+  const bagTile = k => { const L = [...document.querySelectorAll('button.bag-tile')].filter(t => t.dataset.itemKey === k); return L.find(visible) || L[0]; };
   // ════════ 背包物品操作（中控）：看詳細、穿／脫、使用 ════════
   let itemBusy = false;
   _si(async () => {
@@ -3892,8 +3895,8 @@ const CORE_VERSION = '4.3.5';
     if (!document.querySelector('button.mobile-ats')) return;
     itemBusy = true; GM_setValue('itemq' + slot, []); const wait = ms => new Promise(r => _st(r, ms));
     try {
-      const tile = (id, key) => [...document.querySelectorAll('button.bag-tile')].find(t => id && t.dataset.inventoryId === String(id)) || [...document.querySelectorAll('button.bag-tile')].find(t => t.dataset.itemKey === key);
-      if (!document.querySelector('button.bag-tile')) { closePopups(); await wait(300); const bb = [...document.querySelectorAll('button,a,div')].find(b => visible(b) && b.children.length < 4 && cfgTxt(b) === '背包'); if (bb) { bb.click(); await wait(1400); } }
+      const tile = (id, key) => { const A = [...document.querySelectorAll('button.bag-tile')], L = A.filter(t => id && t.dataset.inventoryId === String(id)); return L.find(visible) || L[0] || bagTile(key); };
+      if (!bagShown()) { closePopups(); await wait(300); await bagOpen(); }
       try { await bagLoadAll(); } catch (e) {}
       const T = GM_getValue('tips' + slot, {}) || {}, R = GM_getValue('itemRes' + slot, []) || [];
       const readTip = async t => { t.click(); await wait(650); const tp = document.getElementById('er-item-tooltip'); const tx = tp ? (tp.innerText || '').trim() : ''; if (tx) T[t.dataset.inventoryId || t.dataset.itemKey] = { t: Date.now(), tx: tx.slice(0, 800) }; return tx; };
@@ -3988,10 +3991,9 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
     sandBusy = true; itemBusy = true; const wait = ms => new Promise(q => _st(q, ms)); let ate = 0, want = 0;
     try {
       closePopups(); await wait(300);
-      if (!document.querySelector('button.bag-tile')) { const bb = [...document.querySelectorAll('button,a,div')].find(b => visible(b) && b.children.length < 4 && cfgTxt(b) === '背包'); if (bb) { bb.click(); await wait(1400); } }
+      if (!(await bagOpen())) throw new Error('背包打不開');
       await bagLoadAll();
-      if (!document.querySelector('button.bag-tile')) throw new Error('背包打不開');
-      const T = k => [...document.querySelectorAll('button.bag-tile')].find(t => t.dataset.itemKey === k), N = k => { const t = T(k); return t ? num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1 : 0; }, H = '畢克斯的沙漏', X = '畢克斯的沙漏箱';
+      const T = k => bagTile(k), N = k => { const t = T(k); return t ? num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1 : 0; }, H = '畢克斯的沙漏', X = '畢克斯的沙漏箱';
       for (let k = 0; k < need && !PAUSE && !DEAD; k++) {
         if (!N(H)) { const x0 = N(X); if (!x0) { want = Math.ceil((need - k) / 3); if (C.buy) break; if (!r.warn) { r.warn = 1; const bx = Math.ceil((need - k) / 3); log(`⏳ 沙漏用完了，今天還差 ${need - k} 個（要買 ${bx} 箱）`); notify(`⏳ ${acc.c} 沙漏用完了`, `今天還差 ${need - k} 個，要到奇岩村皮賽爾買 ${bx} 箱。`, 3); } break; }
           T(X).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); for (let z = 0; z < 5; z++) { await wait(2000); await bagLoadAll(); if (N(H)) break; } if (!N(H)) throw new Error('沙漏箱打不開'); log(`📦 打開 1 個沙漏箱（剩 ${N(X)} 箱）`); }

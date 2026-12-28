@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '5.0.7';
+const CORE_VERSION = '5.1.0';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -563,7 +563,38 @@ const CORE_VERSION = '5.0.7';
     if (p && C.shop[n] && C.shop[n] < p) { p = C.shop[n]; why = '商店就買得到，不會比商店價高'; }
     return (C.r[n] = { p, why }); } catch (e) { return { p: 0, why: '' }; } }
   function mktGross(n) { return mktWhy(n).p; }
-  const mktNet = n => mktGross(n) * 0.9;   // 扣掉交易所 10% 稅
+  const mktNet = n => mktGross(n) * 0.9;
+  // 到價通知：你選物品和價格；每次讀完交易所比一次，「剛到價」才通知一次，價格離開後再到價會再通知
+  const pxKey = w => w.n + '|' + w.dir + '|' + w.p;
+  const pxCur = (M, w) => { const r = M && (w.dir === 'buyGe' ? (M.buy || {})[w.n] : (M.sell || {})[w.n]); return r ? +r[0] || 0 : 0; };
+  const pxIs = (M, w) => { const c = pxCur(M, w); return !!c && (w.dir === 'buyGe' ? c >= w.p : c <= w.p); };
+  const pxTxt = w => w.dir === 'buyGe' ? `收購價 ${(+w.p).toLocaleString()} 以上` : `最低賣價 ${(+w.p).toLocaleString()} 以下`;
+  function pxCheck(M) { try { const W = GM_getValue('pxWatch', []) || [], H = GM_getValue('pxHit', {}) || {}, N = {}; let ch = 0;
+      W.forEach(w => { const k = pxKey(w), c = pxCur(M, w); if (pxIs(M, w)) { N[k] = H[k] || { t: Date.now(), p: c }; N[k].p = c; if (!H[k]) { ch = 1; log(`🔔 到價：${w.n} 現在${w.dir === 'buyGe' ? '有人用 ' + c.toLocaleString() + ' 收購' : '最低賣 ' + c.toLocaleString()}（你設${pxTxt(w)}）`); notify(`🔔 到價：${w.n}`, `交易所現在${w.dir === 'buyGe' ? '有人用 ' + c.toLocaleString() + ' 收購' : '最低賣價 ' + c.toLocaleString()}，你設的是${pxTxt(w)}。`, 4); } } else if (H[k]) ch = 1; });
+      if (ch || Object.keys(N).length !== Object.keys(H).length) GM_setValue('pxHit', N); } catch (e) {} }
+  // 設定健檢：拿每隻最近一次讀到的掛機設定、補給清單、背包，檢查明顯不合理的地方（只檢查、不改設定）
+  function cfgLint(i) { const c = GM_getValue('cfg' + i, null), out = []; if (!c || !c.tabs || !c.tabs.length) return { t: 0, out: [['warn', '還沒讀過這一隻的掛機設定，按下面「重新讀五隻的設定」']] };
+    try { const sec = (n, sc) => ((c.tabs.find(t => t.name === n) || {}).items || []).filter(x => x.sec === sc);
+      const sup = GM_getValue('supCfg' + i, null) || {}, sIt = sup.items || {}, bg = GM_getValue('bag' + i, null), bag = (bg && bg.items) || {}, has = re => Object.keys(bag).filter(k => re.test(k)).reduce((a, k) => a + (+bag[k] || 0), 0);
+      const rows = []; let cur = []; sec('補血 / 補血', '藥水補血').forEach(x => { if (x.k === 'N') { rows.push({ hp: +x.v || 0, pots: cur }); cur = []; } else if (x.v === true) cur.push(x.label); });
+      const act = rows.filter(r => r.pots.length && r.hp > 0), STR = { '紅色藥水': 1, '橙色藥水': 2, '白色藥水': 3 }, pw = r => Math.max(...r.pots.map(p => STR[p] || 1));
+      if (rows.length && !act.length) out.push(['bad', '藥水補血一格都沒開，血少的時候不會喝藥水']);
+      { let done = 0; act.forEach(a => act.forEach(b => { if (!done && a.hp < b.hp && pw(a) < pw(b)) { done = 1; out.push(['warn', `血越少應該喝越強的藥水：現在 HP 低於 ${a.hp}% 喝${a.pots.join('、')}，HP 低於 ${b.hp}% 卻喝${b.pots.join('、')}，建議對調`]); } })); }
+      const used = [...new Set(act.flatMap(r => r.pots))];
+      if (used.length && sup.on === false) out.push(['bad', '有開藥水補血，但自動補給沒開，喝完不會自己買']);
+      else if (sup.t) used.forEach(pn => { if (!sIt[pn]) out.push(['bad', `有開「${pn}」補血，但自動補給清單沒有${pn}，喝完就沒了${bg ? `（身上剩 ${fmtN(bag[pn] || 0)} 瓶）` : ''}`]); });
+      Object.keys(sIt).forEach(n => { const v = sIt[n]; if (+v[1] < +v[0]) out.push(['warn', `補給「${n}」設成低於 ${v[0]} 補到 ${v[1]}，補到的數量比觸發的數量還小，不會補`]); });
+      const eh = sec('補血 / 補血', '緊急返回').find(x => x.k === 'N' && /HP 低於/.test(x.label)), minPot = act.length ? Math.min(...act.map(r => r.hp)) : 0;
+      if (eh) { const v = +eh.v || 0; if (!v) out.push(['warn', '緊急返回設成 HP 低於 0%，等於沒開']); else { if (minPot && v >= minPot) out.push(['bad', `緊急返回（HP 低於 ${v}%）比最低的藥水補血（HP 低於 ${minPot}%）還早，會還沒喝藥水就回村`]);
+          if (bg && !has(/^(祝福的)?返回卷軸$/) && !sIt['返回卷軸']) out.push(['warn', `緊急返回設 HP 低於 ${v}% 時用返回卷軸，但背包裡沒看到返回卷軸，補給清單也沒有，危急時可能回不了村`]); } }
+      const tp = sec('狩獵設定 / 狩獵設定', '怪物過多自動瞬移').find(x => x.k === 'C' && /怪物過多/.test(x.label));
+      if (tp && tp.v === true && bg) { const n = has(/^(祝福的)?瞬間移動卷軸$/); if (n < 5 && !sIt['瞬間移動卷軸']) out.push(['warn', `怪太多就瞬移有開，但瞬間移動卷軸只剩 ${n} 張，補給清單也沒有`]); }
+      const H = sec('高寵設定 / 連線與補血', '高寵設定：補血'), h1 = H.find(x => /危急搶救/.test(x.label)), h2 = H.find(x => /一般補血/.test(x.label));
+      if (h1 && h2 && +h1.v >= +h2.v) out.push(['warn', `高寵補血：危急搶救（HP ≦ ${h1.v}%）要比一般補血（HP ≦ ${h2.v}%）低才有意義`]);
+    } catch (e) { out.push(['warn', '這一隻的設定格式讀不懂，沒辦法檢查']); }
+    return { t: c.t || 0, out }; }
+  const fmtN = v => (+v || 0).toLocaleString();
+   // 扣掉交易所 10% 稅
   function rareChk(name, n) { try { if (!GM_getValue('rareOn', true)) return; const p = mktNet(name), v = p * (+n || 1), min = +GM_getValue('rareMin', 100000) || 100000, W = GM_getValue('rareWatch', []) || [];
     if (v >= min || W.includes(name)) { const msg = `${acc.c} 打到 ${name} ×${n}${v ? `（交易所約 ${Math.round(v).toLocaleString()} 天幣，推估）` : ''}`; log('💎 稀有掉落：' + msg); notify('💎 稀有掉落', msg, 4); const R = GM_getValue('rareLog', []) || []; R.push([Date.now(), +slot, name, +n || 1, Math.round(v)]); GM_setValue('rareLog', R.slice(-100)); } } catch (e) {} }
   function ev(type, name, n) { if (type === 'loot' && BADLOOT.test(String(name))) return; if (type === 'loot') rareChk(String(name), n);
@@ -1581,7 +1612,7 @@ const CORE_VERSION = '5.0.7';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktDbg', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', 'netLog', 'sandCfg', 'autoCap', LOG_KEY], RS = ['sand', 'chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'deathLog', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'sandAl', 'lootDbg', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktDbg', 'pxWatch', 'pxHit', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', 'netLog', 'sandCfg', 'autoCap', LOG_KEY], RS = ['sand', 'chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'deathLog', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'sandAl', 'lootDbg', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     // 斷網紀錄：上次成功回報之後，這個視窗實際醒著多久。醒著＝斷網；沒醒＝電腦睡著或視窗被凍結
     let awake = 0, awT = Date.now(), awK = 0;
     _si(() => { const n = Date.now(), k = +GM_getValue('relayOk', 0); if (k !== awK) { awK = k; awake = 0; } awake += Math.min(n - awT, 10000); awT = n; }, 5000);
@@ -2000,7 +2031,7 @@ const CORE_VERSION = '5.0.7';
       L0.forEach(t => { const m = t.match(/^\[([^\]]+)\]\s*([^：]*)：([\s\S]*)$/) || [0, '', '', t], who = (m[2] || '').replace(/^大嶼山/, '') || m[1], g = G.find(x => x.msg === m[3]); if (g) { g.who.push(who); g.keys.push(todoKey(t)); } else G.push({ i: /^\d$/.test(m[1]) ? m[1] : '', tag: m[1], who: [who], msg: m[3], keys: [todoKey(t)] }); });
       window.__pipiTodoN = G.length; if (!G.length) return '';
       const card = g => { const i = g.who.length > 1 ? '' : g.i, msg = g.msg, k = esc(g.keys.join('\u0001'));
-        const a = i && /待機|卡住|沒在回報/.test(msg) ? ['rl:' + i, '重整這一組'] : i && /負重/.test(msg) ? ['bag:' + i, '看背包'] : /沙漏/.test(msg) ? ['sand:0', '看沙漏'] : /補給/.test(msg) ? ['cost:0', '看補給'] : /隊/.test(g.tag) ? ['team:0', '看隊伍'] : null;
+        const a = i && /待機|卡住|沒在回報/.test(msg) ? ['rl:' + i, '重整這一組'] : i && /負重/.test(msg) ? ['bag:' + i, '看背包'] : /到價/.test(g.tag) ? ['mkt:0', '看行情'] : /掛機設定要看一下/.test(msg) ? ['set:0', '看設定'] : /沙漏/.test(msg) ? ['sand:0', '看沙漏'] : /補給/.test(msg) ? ['cost:0', '看補給'] : /隊/.test(g.tag) ? ['team:0', '看隊伍'] : null;
         return `<div class="v5t"><div class="m"><b>${esc(g.who.join('、'))}</b><small>${esc(msg)}</small></div>${a ? `<button class="pb pri" data-fix="${a[0]}">${a[1]}</button><button class="pb x" data-fix="off:${k}" aria-label="今天不再提醒這一件">✕</button>` : `<button class="pb" data-fix="off:${k}">知道了</button>`}</div>`; };
       return `<div class="v5tw"><div class="v5th"><b>要你處理　${G.length} 件</b></div>${(window.__pipiTodoAll ? G : G.slice(0, 2)).map(card).join('')}${G.length > 2 ? `<button class="v5tm" data-fix="more:0">${window.__pipiTodoAll ? '收起來' : `還有 ${G.length - 2} 件　›`}</button>` : ''}</div>`; };
     const paint = () => {
@@ -2033,6 +2064,8 @@ const CORE_VERSION = '5.0.7';
             if (sc.on && r.d === tdS && r.err) todo.push(`[${i}] ${nm}：沙漏沒吃成（${r.err}），30 分鐘後會自己再試`);
             if (sc.on && sc.buy !== false && r.stop === tdS) todo.push(`[${i}] ${nm}：今天買沙漏箱出了狀況，先暫停自動買，明天恢復`);
             const g = st && now - st.t < LIVE_MS ? num(st.gold) : null; if (g != null && g < 300000) todo.push(`[${i}] ${nm}：天幣只剩 ${Math.round(g / 10000)} 萬，補藥水還夠，只是暫時買不了沙漏箱`); }
+          { const PH = GM_getValue('pxHit', {}) || {}; (GM_getValue('pxWatch', []) || []).forEach(w => { const h = PH[pxKey(w)]; if (h && now - h.t < 864e5) todo.push(`[到價] ${w.n}：交易所現在${w.dir === 'buyGe' ? '有人用 ' + fmtN(h.p) + ' 收購' : '最低賣 ' + fmtN(h.p)}，你設的是${pxTxt(w)}`); }); }
+          for (let i = 1; i <= SLOTS; i++) { const st = GM_getValue('st' + i, null), nm = (st && st.name) || DEFAULTS[i - 1][1]; cfgLint(i).out.filter(o => o[0] === 'bad').slice(0, 1).forEach(o => todo.push(`[${i}] ${nm}：掛機設定要看一下：${o[1]}`)); }
           (GM_getValue('supBad', []) || []).filter(x => x[3] && now - x[0] < 864e5).slice(0, 2).forEach(x => todo.push(`[${x[1]}] ${DEFAULTS[x[1] - 1][1]}：補給異常，已停掉自動補給。${String(x[2]).split('｜')[1] || ''}`)); }
         box.querySelector('#pcSum').innerHTML = (window.__pipiVer = `腳本 v${CORE_VERSION}${manual ? `｜今天你自己花掉 ${manual.toLocaleString()}（不算進淨賺）` : ''}`, '') +
           (PAUSE ? `<div style="margin-top:8px;padding:10px;border:1px solid #ff5f82;background:rgba(255,42,109,.10)"><b style="color:#ff5f82">⏸ 目前是「${PAUSE === 'hunt' ? '停止掛機' : '停止腳本'}」</b>　<span style="color:#b8c5d6">${PAUSE === 'hunt' ? '角色都停手了，你可以進遊戲手動操作。' : '遊戲自己的掛機照跑，腳本不插手。'}</span><button id="pcResume" class="pb pri" style="display:flex;width:100%;margin-top:8px;min-height:46px;font-size:16px">▶ 全部開啟（5 組重新登入、繼續掛機）</button></div>` : '') +
@@ -2042,7 +2075,7 @@ const CORE_VERSION = '5.0.7';
           todoCards(todo);
         const rs = box.querySelector('#pcResume'); if (rs) rs.onclick = () => GM_setValue('paused', false);
         box.querySelectorAll('#pcSum [data-fix]').forEach(b => b.onclick = () => { const f = b.dataset.fix, k = f.slice(0, f.indexOf(':')), n = f.slice(f.indexOf(':') + 1), go = window.__pipiGo || (() => {});
-          if (k === 'rl') sendCmd(+n, { t: Date.now(), type: 'reload' }); else if (k === 'bag') openBag(+n); else if (k === 'sand') go('auto', 'sand'); else if (k === 'cost') go('earn', 'cost'); else if (k === 'team') go('chars', 'team');
+          if (k === 'rl') sendCmd(+n, { t: Date.now(), type: 'reload' }); else if (k === 'bag') openBag(+n); else if (k === 'sand') go('auto', 'sand'); else if (k === 'cost') go('earn', 'cost'); else if (k === 'mkt') go('log', 'mkt'); else if (k === 'set') go('auto', 'set'); else if (k === 'team') go('chars', 'team');
           else if (k === 'more') { window.__pipiTodoAll = !window.__pipiTodoAll; lastPaint = 0; paint(); }
           else if (k === 'off') { try { const o = todoOff(); n.split('\u0001').forEach(x => o.push(x)); localStorage.setItem('pipiTodoOff', JSON.stringify({ d: new Date().toDateString(), k: o })); } catch (e) {} lastPaint = 0; paint(); } });
       }
@@ -2900,7 +2933,7 @@ const CORE_VERSION = '5.0.7';
       tabs.innerHTML = TABS.map(([k, t, ic]) => `<button class="pc-tab" data-tab="${k}"><img class="v5i" data-im="${ic}" src="${IM(ic)}" alt="">${t}</button>`).join('');
       // 每個分頁最多 4 個子分頁（手機一排放得下，不用橫向滑）；合併的頁面用小標題分段
       const SUBN = { chars: [['card', '角色狀態', '#pcSum,#pcEvt,#pcDash,#v3Ov,#v5Act'], ['team', '隊伍・一起操作', '#pcPty,#pcOps']],
-        auto: [['ov', '全部規則', '#v5Auto'], ['set', '掛機設定', '#v3Tp,#v3Std,#pcMoreSet'], ['sand', '沙漏羽毛', '#v3Sand'], ['auto', '存倉販賣', '#pcAdv']],
+        auto: [['ov', '全部規則', '#v5Auto'], ['set', '掛機設定', '#v5Lint,#v3Tp,#v3Std,#pcMoreSet'], ['sand', '沙漏羽毛', '#v3Sand'], ['auto', '存倉販賣', '#pcAdv']],
         wh: [['mng', '背包物品', '#v3Items'], ['store', '倉庫內容', '#pcWh'], ['make', '製作', '#pcCraft,#v5hGem,#pcGem'], ['ench', '衝裝試算', '#v3Ench']],
         earn: [['day', '每日結算', '#pcEarn,#pcTrend'], ['loot', '掉落物品', '#v3Loot,#v3Rare'], ['cost', '排行和花費', '#v5hRank,#v3Rank,#v5hCost,#pcEarn'], ['abil', '能力和死亡', '#v3Abil,#pcTrend,#v5hDead,#v3Death']],
         log: [['mkt', '行情', '#v5hMkt,#v3Mkt,#v5hLine,#v3Line'], ['shop', '商店福利', '#v5hShop,#v3Shop,#v5hPass,#v3Pass'], ['tips', '技巧公告', '#v5Help,#v3Tips,#v5hNews,#pcNews,#pcOff'], ['ev', '紀錄', '#v5hChat,#v3Chat,#v5hLog,#pcLog']] };
@@ -3364,17 +3397,22 @@ const CORE_VERSION = '5.0.7';
           const SOPT = mc === 'have' ? [['gain', '總值高→低'], ['price', '單價高→低'], ['many', '數量多→少'], ['name', '名稱']] : [['low', '單價低→高'], ['price', '單價高→低'], ['many', '數量多→少'], ['name', '名稱']]; if (!SOPT.some(o => o[0] === ms)) ms = SOPT[0][0];
           const SO = { low: (a, b) => pv(a) - pv(b), many: (a, b) => qv(b) - qv(a), gain: (a, b) => gain(b) - gain(a) || unit(b) - unit(a), price: (a, b) => pv(b) - pv(a), name: (a, b) => a.localeCompare(b, 'zh-Hant') }; N.sort(SO[ms]);
           const npc = {}; for (let i = 1; i <= SLOTS; i++) ((statsGet(i) || {}).ev || []).forEach(e => { if (e[1] === 'sell') { const r = npc[e[2]] || (npc[e[2]] = [0, 0]); r[0] += e[4] || 1; r[1] += e[3]; } });
-          const cap = lim('v3Mkt', [mc, mq, ms].join('|')), tot = Object.keys(have).reduce((a, n) => a + gain(n), 0);
+          const cap = lim('v3Mkt', [mc, mq, ms].join('|')), tot = Object.keys(have).reduce((a, n) => a + gain(n), 0), PW = GM_getValue('pxWatch', []) || [];
           mh(mk).innerHTML = `<div class="kp two"><div>${mc === 'have' ? `<small>我的全部約可賣（推估）</small><b style="color:#ffd85a">${fmt(tot)}</b>` : `<small>${mc === 'sell' ? '別人正在賣' : '有人要收購'}</small><b>${cnt[mc]} 種</b>`}</div><div><small>行情更新時間</small><b>${new Date(M.t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</b></div></div>
+            ${PW.length ? `<div class="v5h" style="margin:10px 0 4px">到價通知　${PW.length} 項</div><div class="v5pwl">${PW.map((w, k) => { const c = pxCur(M, w), hit = pxIs(M, w); return `<div class="v5pwr"><div class="m"><b>${esc(w.n)}</b><small>${pxTxt(w)}就通知　現在 ${c ? fmt(c) : (w.dir === 'buyGe' ? '沒有人收' : '沒有人賣')}</small></div><span class="ch ${hit ? 'ok' : ''}">${hit ? '已到價' : '還沒到'}</span><button class="pb x" data-pwd="${k}" aria-label="刪掉這一項到價通知">✕</button></div>`; }).join('')}</div>` : ''}
             <div class="v3-seg">${[['sell', '別人在賣'], ['buy', '有人收購'], ['have', '我有的']].map(([k, t]) => `<button class="pb sm ${k === mc ? 'pri' : ''}" data-mc="${k}">${t} ${cnt[k]}</button>`).join('')}</div>
             <div class="fl"><input class="v3-in" data-mq placeholder="找物品名稱" value="${esc(mq)}"><select class="v3-in" data-ms>${SOPT.map(([k, t]) => `<option value="${k}" ${k === ms ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
             ${N.slice(0, cap).map(n => { const sl = M.sell[n], bu = M.buy[n], op = mo === n, u = unit(n), np = npc[n] ? npc[n][1] / npc[n][0] : 0; return `<div class="lr${op ? ' op' : ''}"><div class="lr-h" data-mo="${esc(n)}">${ico(n)}<div class="m"><b>${esc(n)}</b><small>${have[n] ? `${mc === 'have' ? '有' : '我有'} ${fmt(have[n])} 個` : '我沒有'}　${trend(n)}</small></div><div class="r">${mc === 'have' ? `<b${u ? ' style="color:#ffd85a"' : ''}>${u ? fmt(gain(n)) : '—'}</b><small>${u ? '一個 ' + fmt(u) : '沒有可靠價格'}</small>` : `<b style="color:#ffd85a">${fmt(pv(n))}</b><small>${mc === 'sell' ? fmt(qv(n)) + ' 個在賣' : '要收 ' + fmt(qv(n)) + ' 個'}</small>`}</div></div>
-              ${op ? `<div class="lr-d"><dl>${M.list && M.list[n] ? M.list[n].map(r => `<dt>有人賣 ${fmt(r[1])} 個</dt><dd>一個 ${fmt(r[0])}</dd>`).join('') : `<dt>別人賣，最低</dt><dd>${sl ? `${fmt(sl[0])}（${fmt(sl[1])} 個在賣）` : '沒人在賣'}</dd>`}${M.blist && M.blist[n] ? M.blist[n].map(r => `<dt>有人收 ${fmt(r[1])} 個</dt><dd>一個 ${fmt(r[0])}</dd>`).join('') : `<dt>有人收購</dt><dd>${bu ? `${fmt(bu[0])}（要收 ${fmt(bu[1])} 個）` : '沒人收購'}</dd>`}<dt>估價怎麼來的</dt><dd>${esc(mktWhy(n).why)}</dd>${np ? `<dt>賣給商店</dt><dd>${fmt(np)}</dd>` : ''}${u || np ? `<dt>哪邊划算</dt><dd>${u > np * 1.2 ? '交易所' : np ? '商店，馬上拿到錢' : '交易所'}</dd>` : ''}${(H[n] || []).slice(-6).map(r => `<dt>${r[0]} 的價格</dt><dd>${r[1] ? '賣 ' + fmt(r[1]) : ''}${r[2] ? '　收 ' + fmt(r[2]) : ''}</dd>`).join('')}</dl></div>` : ''}</div>`; }).join('') || '<div class="none">這一類沒有東西</div>'}
+              ${op ? `<div class="lr-d"><dl>${M.list && M.list[n] ? M.list[n].map(r => `<dt>有人賣 ${fmt(r[1])} 個</dt><dd>一個 ${fmt(r[0])}</dd>`).join('') : `<dt>別人賣，最低</dt><dd>${sl ? `${fmt(sl[0])}（${fmt(sl[1])} 個在賣）` : '沒人在賣'}</dd>`}${M.blist && M.blist[n] ? M.blist[n].map(r => `<dt>有人收 ${fmt(r[1])} 個</dt><dd>一個 ${fmt(r[0])}</dd>`).join('') : `<dt>有人收購</dt><dd>${bu ? `${fmt(bu[0])}（要收 ${fmt(bu[1])} 個）` : '沒人收購'}</dd>`}<dt>估價怎麼來的</dt><dd>${esc(mktWhy(n).why)}</dd>${np ? `<dt>賣給商店</dt><dd>${fmt(np)}</dd>` : ''}${u || np ? `<dt>哪邊划算</dt><dd>${u > np * 1.2 ? '交易所' : np ? '商店，馬上拿到錢' : '交易所'}</dd>` : ''}${(H[n] || []).slice(-6).map(r => `<dt>${r[0]} 的價格</dt><dd>${r[1] ? '賣 ' + fmt(r[1]) : ''}${r[2] ? '　收 ' + fmt(r[2]) : ''}</dd>`).join('')}</dl>
+                <div class="v5pw"><b>到價通知（每 3 小時讀交易所時比一次）</b><div class="r"><span>最低賣價跌到</span><input class="v3-in" inputmode="numeric" data-pwv="sellLe" placeholder="${sl ? fmt(sl[0]) : '輸入價格'}" aria-label="最低賣價跌到多少以下通知"><span>以下</span><button class="pb sm" data-pwa="sellLe" data-pwn="${esc(n)}">通知我</button></div><div class="r"><span>收購價漲到</span><input class="v3-in" inputmode="numeric" data-pwv="buyGe" placeholder="${bu ? fmt(bu[0]) : '輸入價格'}" aria-label="收購價漲到多少以上通知"><span>以上</span><button class="pb sm" data-pwa="buyGe" data-pwn="${esc(n)}">通知我</button></div></div></div>` : ''}</div>`; }).join('') || '<div class="none">這一類沒有東西</div>'}
             ${moreB('v3Mkt', N.length)}<button class="pb wide" data-mscan>現在重看交易所</button><div class="hint">${mc === 'sell' ? '右邊是最便宜的賣價，點開看每筆開價。' : mc === 'buy' ? '右邊是收購量過半的那個價（少數幾件的天價單不算），成交要扣 10% 稅。' : '右邊的金額已扣掉交易所 10% 稅，亂開的天價不算。'}每 3 小時自動看一次，只看不買賣。</div>`;
           mk.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => { mc = b.dataset.mc; ms = { sell: 'low', buy: 'price', have: 'gain' }[mc]; mo = ''; paintMkt(true); });
           const q = mk.querySelector('[data-mq]'); q.oninput = () => { mq = q.value.trim(); clearTimeout(q._t); q._t = _st(() => { const p = q.selectionStart; paintMkt(true); const n = mk.querySelector('[data-mq]'); if (n !== q) { n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} } }, 350); };
           mk.querySelector('[data-ms]').onchange = e => { ms = e.target.value; paintMkt(true); };
           mk.querySelector('[data-mscan]').onclick = () => { GM_setValue('mktq', Date.now()); toast('📈 下一個有空的角色會去看交易所（約 1～2 分鐘）'); };
+          mk.querySelectorAll('[data-pwd]').forEach(b => b.onclick = () => { const W = GM_getValue('pxWatch', []) || []; W.splice(+b.dataset.pwd, 1); GM_setValue('pxWatch', W); toast('已刪掉這一項到價通知'); paintMkt(true); });
+          mk.querySelectorAll('[data-pwa]').forEach(b => { const inp = b.parentElement.querySelector('[data-pwv]'); inp.onclick = e => e.stopPropagation(); b.onclick = e => { e.stopPropagation(); const raw = String(inp.value || '').trim(), v = Math.round((parseFloat(raw.replace(/[,\s]/g, '')) || 0) * (/萬/.test(raw) ? 10000 : 1)); if (!(v > 0)) { toast('先輸入價格（可以打 30000 或 3萬）'); inp.focus(); return; }
+            const W = GM_getValue('pxWatch', []) || [], w = { n: b.dataset.pwn, dir: b.dataset.pwa, p: v, t: Date.now() }; if (W.some(x => pxKey(x) === pxKey(w))) { toast('這一項已經設過了'); return; } if (W.length >= 30) { toast('最多 30 項，先刪掉用不到的'); return; } W.push(w); GM_setValue('pxWatch', W); toast(`已設定：${w.n} ${pxTxt(w)}就通知`); paintMkt(true); }; });
           mk.querySelectorAll('[data-mo]').forEach(d => d.onclick = () => { mo = mo === d.dataset.mo ? '' : d.dataset.mo; paintMkt(true); }); };
         _fp.v3Mkt = () => paintMkt(true); _si(() => { if (!document.hidden) paintMkt(); }, 5000); _st(() => paintMkt(true), 1500); }
 
@@ -3535,7 +3573,16 @@ const CORE_VERSION = '5.0.7';
         window.__pipiGo = goSub;
         // 自動化
         const au = document.createElement('div'); au.id = 'v5Auto'; pAuto.appendChild(au);
+        const lnt = document.createElement('div'); lnt.id = 'v5Lint'; lnt.className = 'pc-sec'; pAuto.appendChild(lnt);
         ['#v3Tp', '#v3Std', '#pcMoreSet', '#v3Sand', '#pcAdv'].forEach(q => mv(q, pAuto));
+        let lintAsk = 0;
+        const paintLint = () => { try { if (!lnt.offsetParent) return; const R = S5.map(i => cfgLint(i)), hm = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }, busy = Date.now() - lintAsk < 90000;
+          mh(lnt).innerHTML = `<div class="v5h">設定健檢</div><div class="hint" style="margin:0 0 8px">照每隻最近一次讀到的掛機設定、補給清單、背包來檢查，只檢查、不會改你的設定。</div>
+            ${S5.map((i, k) => { const r = R[k], st = GM_getValue('st' + i, null), nm = ((st && st.name) || DEFAULTS[i - 1][1]).replace(/^大嶼山/, ''), bad = r.out.filter(o => o[0] === 'bad').length; return `<div class="v5ln"><div class="h"><b>${esc(nm)}</b><span class="ch ${r.out.length ? (bad ? 'bad' : 'wn') : 'ok'}">${r.out.length ? r.out.length + ' 件要看' : '沒有問題'}</span><small>${r.t ? '設定是 ' + hm(r.t) + ' 讀的' : '還沒讀過'}</small></div>${r.out.map(o => `<p class="${o[0]}">${esc(o[1])}</p>`).join('')}</div>`; }).join('')}
+            <button class="pb wide" data-lrd ${busy ? 'disabled' : ''}>${busy ? '讀取中，約 1 分鐘…' : '重新讀五隻的設定'}</button>`;
+          lnt.querySelector('[data-lrd]').onclick = () => { lintAsk = Date.now(); S5.forEach(i => { const q = GM_getValue('cfgq' + i, []) || []; if (!q.some(x => x && x.scan)) { q.push({ scan: 1 }); GM_setValue('cfgq' + i, q); } }); toast('已送出：每隻會打開設定視窗讀一次（不改任何設定），約 1 分鐘'); paintLint(); };
+        } catch (e) { lnt.innerHTML = '<div class="hint">讀取中…</div>'; } };
+        _fp.v5Lint = paintLint; _si(() => { if (!document.hidden && lnt.offsetParent) paintLint(); }, 5000);
         // 物品：製作、寶石研究袋、衝裝試算搬過來
         mv('#pcCraft', pItems); hd('v5hGem', '寶石研究袋', pItems); mv('#pcGem', pItems); mv('#v3Ench', pItems);
         // 收益：合併的頁面加小標題
@@ -3566,12 +3613,14 @@ const CORE_VERSION = '5.0.7';
           const sc = S5.map(i => GM_getValue('supCfg' + i, null)), supOn = sc.filter(x => x && x.on).length, it = Object.entries((sc.find(x => x && x.on && Object.keys(x.items || {}).length) || {}).items || {}).slice(0, 2).map(([n, v]) => `${n}低於 ${v[0]} 補到 ${v[1]}`).join('、');
           const SA = GM_getValue('sellAll', null), sellOn = S5.filter(i => (GM_getValue('sell' + i, null) || {}).on).length, put = Object.values(GM_getValue('whRule', {}) || {}).filter(v => v === 'put').length, whAt = +GM_getValue('whAt', 40);
           const M = GM_getValue('clsStdMeta', {}) || {}, stdT = Object.keys(M).map(c => `${c}照${shortN3(+M[c].src)}`).join('、'), bad = S5.filter(i => { const o = GM_getValue('stdOk' + i, null); return o && o.ok === false; }).length;
+          const lintN = S5.reduce((a, i) => a + cfgLint(i).out.length, 0);
           const tm = Math.max(1, Math.min(30, Math.round(+GM_getValue('tpMob', 6) || 6))), rh = +GM_getValue('reloadH', 0) || (GM_getValue('ptyAuto', false) ? 3 : RELOAD_HOURS);
           const R = [['i_items', '沙漏羽毛', onN ? `自動吃${buyN ? '、額度夠就自己買箱' : ''}，至少存${KEEPT[C.keep] || C.keep + '%'}` : '現在沒有開', stopN ? `${stopN} 隻今天暫停買` : onN ? `${onN} 隻開啟` : '沒有開', !stopN && onN > 0, 'auto', 'sand'],
             ['i_bag', '自動補給', it || '藥水、箭、食物快用完就自己補', supOn === SLOTS ? '5 隻開啟' : `${SLOTS - supOn} 隻沒開`, supOn === SLOTS, 'earn', 'cost'],
             ['i_earn', '自動販賣', `五隻共用一份清單，共 ${((SA && SA.list) || []).length} 樣`, sellOn === SLOTS ? '5 隻開啟' : `${SLOTS - sellOn} 隻沒開`, sellOn === SLOTS, 'auto', 'auto'],
             ['i_wh', '自動存倉庫', whAt ? `負重到 ${whAt}% 就回村，存你勾的 ${put} 樣` : '現在沒有開', whAt ? '開啟' : '沒有開', !!whAt, 'auto', 'auto'],
             ['i_shield', '掛機設定', stdT || '還沒有指定各職業的標準', bad ? `${bad} 隻有差異` : '同職業一致', !bad, 'auto', 'set'],
+            ['i_shield', '設定健檢', lintN ? '補血順序、補給清單、回村卷軸有地方要看' : '補血順序、補給清單、回村卷軸都檢查過', lintN ? `${lintN} 件要看` : '沒有問題', !lintN, 'auto', 'set'],
             ['i_tp', '怪太多就瞬移', `身邊怪物超過 ${tm} 隻就換位置`, '開啟', true, 'auto', 'set'],
             ['i_reload', '自動重整登入', `每 ${rh} 小時重整，被踢下線會自己重新登入`, '開啟', true, 'auto', 'set'],
             ['i_screen', '手機推播', '死亡、卡住、補給異常才通知', '看設定', true, 'auto', 'set']];
@@ -3587,6 +3636,13 @@ const CORE_VERSION = '5.0.7';
         _fp.v5Auto = paintAuto; _fp.v5Act = () => { actSig = ''; paintAct(); };
         _si(() => { if (document.hidden || !box.isConnected) return; paintBell(); paintAct(); if (au.offsetParent && !au.contains(document.activeElement)) paintAuto(); }, 3000);
         const css = document.createElement('style'); css.id = 'pipiV5Css'; css.textContent = `
+        .v5pw{margin:10px 0 2px;padding:10px;border:1px solid #223049;background:#0f1728}.v5pw>b{display:block;font-size:13px;color:#e8eef7;margin-bottom:6px}
+        .v5pw .r{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;color:#b8c5d6}.v5pw .r span{flex:0 0 auto;white-space:nowrap}.v5pw .r input{flex:1 1 60px;min-width:0;width:auto!important;min-height:38px}.v5pw .r .pb{flex:0 0 auto;min-height:38px!important;white-space:nowrap}
+        .v5pwr{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #1b2538}.v5pwr .m{flex:1 1 auto;min-width:0}.v5pwr b{display:block;font-size:14px;color:#e8eef7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.v5pwr small{display:block;font-size:12px;color:#8fa0b8;margin-top:2px}
+        .v5pwr .ch,.v5ln .ch{flex:0 0 auto;font-size:12px;padding:3px 8px;border:1px solid #33415c;color:#8fa0b8;white-space:nowrap}.v5pwr .ch.ok,.v5ln .ch.ok{border-color:#3fe39a;color:#3fe39a}.v5ln .ch.bad{border-color:#ff5f82;color:#ff5f82}.v5ln .ch.wn{border-color:#ffd85a;color:#ffd85a}
+        .v5pwr .pb.x{flex:0 0 auto;width:38px!important;min-width:38px;min-height:38px!important;padding:0!important}
+        .v5ln{padding:10px 0;border-bottom:1px solid #1b2538}.v5ln .h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.v5ln .h b{font-size:15px;color:#e8eef7}.v5ln .h small{font-size:12px;color:#6f7f99;margin-left:auto}
+        .v5ln p{margin:6px 0 0;padding-left:10px;border-left:3px solid #ffd85a;font-size:13px;line-height:1.5;color:#cfd8e6}.v5ln p.bad{border-left-color:#ff5f82}
         .v5pr{display:flex;align-items:center;gap:10px;margin:10px 0 4px;padding:10px 12px;border:1px solid #223049;background:#0f1728}
         .v5pr>div{flex:1 1 auto;min-width:0}.v5pr b{display:block;font-size:13.5px;color:#e8eef7}.v5pr small{display:block;font-size:12px;color:#8fa0b8;line-height:1.45;margin-top:2px}
         .v5pr .pb{flex:0 0 auto;min-height:38px!important;white-space:nowrap}
@@ -3950,6 +4006,7 @@ const CORE_VERSION = '5.0.7';
       const { sell, buy, list, blist } = mktPack(S, B);
       if (!Object.keys(sell).length && !Object.keys(buy).length) throw new Error('沒讀到任何商品');
       GM_setValue('mktDbg', { t: Date.now(), toned });
+      _st(() => pxCheck(GM_getValue('market', null)), 500);
       GM_setValue('market', { t: Date.now(), by: acc.c, v: 2, tone: toned, sell, buy, list, blist, ns: Object.keys(sell).length, nb: Object.keys(buy).length });
       try { const H = GM_getValue('mktHist', {}) || {}, d = new Date(), dk = (d.getMonth() + 1) + '/' + d.getDate(); new Set([...Object.keys(sell), ...Object.keys(buy)]).forEach(n => { const a = H[n] || (H[n] = []), row = [dk, sell[n] ? sell[n][0] : 0, buy[n] ? buy[n][0] : 0], lo = (x, y) => x && y ? Math.min(x, y) : x || y || 0; if (a.length && a[a.length - 1][0] === dk) a[a.length - 1] = [dk, lo(a[a.length - 1][1], row[1]), lo(a[a.length - 1][2], row[2])]; else a.push(row); /* 同一天讀好幾次：留當天最低的 */ if (a.length > 14) a.splice(0, a.length - 14); }); GM_setValue('mktHist', H); } catch (e) {}
       log(`🏪 交易所行情更新：出售 ${Object.keys(sell).length} 種、收購 ${Object.keys(buy).length} 種`);

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '5.0.4';
+const CORE_VERSION = '5.0.5';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -556,7 +556,7 @@ const CORE_VERSION = '5.0.4';
       if (!v2 && s0 && b[0] > s0) { const hb = (C.H[n] || []).map(d => +d[2]).filter(x => x > 0).sort((x, y) => x - y); if (hb.length && hb[0] * 3 < p) { p = hb[0]; why = '今天的收購價混到天價單，先用前幾天最低的收購價'; } } }
     else if (sl) { if ((+sl[1] || 0) >= 10) { p = sl[0]; why = '沒有人收購，用最低賣價（不一定賣得掉）'; } else why = '沒有人收購，在賣的也不到 10 件，不估價'; }
     // 交易所的名字不分一般／祝福／詛咒：便宜的那種（一般的，平常打到的就是這種）當天沒人掛時，最低價會突然跳成貴的那種 → 跟最近幾天的低價比，高出 3 倍就用低價
-    const h = (C.H[n] || []).map(d => mix(+d[1], +d[2])).filter(x => x > 0).sort((x, y) => x - y); if (p && h.length > 1) { const lo = h[Math.floor((h.length - 1) / 4)]; if (p > lo * 3) { p = lo; why = '今天掛的是同名但比較貴的那種（祝福或詛咒的），一般的照前幾天的價格算'; } }
+    const h = (C.H[n] || []).map(d => mix(+d[1], +d[2])).filter(x => x > 0).sort((x, y) => x - y); if (p && h.length > 1) { const lo = h[Math.floor((h.length - 1) / 4)]; if (p > lo * 3) { p = lo; why = '今天的價格比前幾天的低價高太多，照前幾天的價格算'; } }
     if (p && C.shop[n] && C.shop[n] < p) { p = C.shop[n]; why = '商店就買得到，不會比商店價高'; }
     return (C.r[n] = { p, why }); } catch (e) { return { p: 0, why: '' }; } }
   function mktGross(n) { return mktWhy(n).p; }
@@ -1172,7 +1172,8 @@ const CORE_VERSION = '5.0.4';
   const cfgWait = ms => new Promise(r => _st(r, ms));
   const cfgTxt = e => ((e && (e.innerText || e.textContent)) || '').replace(/\s+/g, ' ').trim();
   // 祝福／詛咒的物品：背包格的圖會帶 erBlessed=1（遊戲畫黃色光框）或 em.blessed；名稱補上「祝福的」才不會跟一般的混在一起
-  const toneOf = t => { const im = t.querySelector('img'), u = (im && (im.currentSrc || im.src || '')) || '', a = (t.getAttribute('aria-label') || '') + ' ' + (t.title || ''); if (/erBlessed=1/.test(u) || t.querySelector('em.blessed,.blessed') || /祝福/.test(a)) return 'b'; if (/erCursed=1/.test(u) || t.querySelector('em.cursed,.cursed') || /詛咒/.test(a)) return 'c'; return ''; };
+  const toneOf = t => { const im = t.querySelector('img'), u = (im && (im.currentSrc || im.src || '')) || '', a = (t.getAttribute('aria-label') || '') + ' ' + (t.title || ''), te = t.querySelector('[data-er-icon-tone],[data-er-tone]'), tn = te ? te.getAttribute('data-er-icon-tone') || te.getAttribute('data-er-tone') || '' : '';   // 交易所：圖是 /assets/item-tone/b-467.png、c-467.png，標題帶 data-er-tone="blessed|cursed"
+    if (/erBlessed=1|\/item-tone\/b-/.test(u) || tn === 'blessed' || t.querySelector('em.blessed,.blessed') || /祝福/.test(a)) return 'b'; if (/erCursed=1|\/item-tone\/c-/.test(u) || tn === 'cursed' || t.querySelector('em.cursed,.cursed') || /詛咒/.test(a)) return 'c'; return ''; };
   const tileName = t => { const n = t.dataset.itemKey || t.title || ''; if (!n) return ''; const tn = toneOf(t); if (tn === 'b' && !/祝福/.test(n)) return '祝福的' + n; if (tn === 'c' && !/詛咒/.test(n)) return '詛咒的' + n; return n; };
   const CFG_CT = 'input:not([type=hidden]),select,button[aria-pressed]';
   function cfgItems(R) {
@@ -3230,7 +3231,7 @@ const CORE_VERSION = '5.0.4';
           <div class="v5pr"><div><b>價格是 ${MK.t ? hm(MK.t) : '還沒'}讀交易所的</b><small>每 3 小時自動讀一次。有人收購就用收購價，沒人收購才用最低賣價，都扣 10% 稅；交易所沒有的用賣商店的價。</small></div><button class="pb sm" data-lscan ${wait ? 'disabled' : ''}>${wait ? '讀取中…' : '現在重讀'}</button></div>
           ${ks.slice(0, cap).map(k => { const mv = mkt(k), v = val(k), op = lgOpen === k, st = stateOf(k, SL, PL, R), W = mktWhy(k), sl = (MK.sell || {})[k], bu = (MK.buy || {})[k]; return `<div class="lr${op ? ' op' : ''}"><div class="lr-h" data-lo="${esc(k)}">${ico(k)}<div class="m"><b>${esc(k)}</b><small>打到 ${fmt(T[k].n)} 個・<span style="color:${SN[st][1]}">${SN[st][0]}</span></small></div><div class="r">${v ? `<b style="color:#ffd85a">${fmt(v * T[k].n)}</b><small>${mv ? '一個 ' + fmt(v) : '賣商店一個 ' + fmt(v)}</small>` : '<small>交易所沒價格</small>'}</div></div>${op ? `<div class="lr-d"><div class="v5h" style="margin:2px 0 6px">這樣東西以後怎麼處理（5 隻一起套用）</div><div class="st4 v5st">${ST4.map(([s, t]) => `<button class="pb ${st === s ? 'on' : ''} ${lgSure === k && s === 'sell' ? 'dan' : ''}" data-lst="${s}" data-ln="${esc(k)}">${lgSure === k && s === 'sell' ? '再按一次：確定賣' : t.replace(/^\S+\s/, '')}</button>`).join('')}</div>
             ${st === 'sell' ? '<p>已在販售名單，回村補給時會自動賣給商店。</p>' : '<p>按「自動賣掉」就加入販售名單，回村時賣給商店，賣掉收不回來。</p>'}
-            <dl>${Object.keys(T[k].by).map(i => `<dt>${esc(shortN3(+i))}打到</dt><dd>${fmt(T[k].by[i])}</dd>`).join('')}<dt>交易所有人收購</dt><dd>${bu ? `${fmt(bu[0])}（共要收 ${fmt(bu[1])} 個）` : '沒有人收'}</dd><dt>交易所最低賣價</dt><dd>${sl ? `${fmt(sl[0])}（共 ${fmt(sl[1])} 個在賣）` : '沒有人賣'}</dd><dt>估價怎麼來的</dt><dd>${esc(W.why)}${mv ? `，扣稅後 ${fmt(mv)}` : ''}</dd>${(() => { const np = npc(k); return np ? `<dt>賣給商店（之前賣過）</dt><dd>一個 ${fmt(np)}${mv > np * 1.2 ? '，交易所比較划算' : ''}</dd>` : '<dt>賣給商店</dt><dd>還沒賣過，不知道商店收多少</dd>'; })()}${(() => { const u = [...new Set(CRAFTS.filter(r => r[5].some(m => m[0] === k)).map(r => r[2]))]; return u.length ? `<dt>可以拿去做</dt><dd>${u.slice(0, 6).map(esc).join('、')}${u.length > 6 ? '…' : ''}</dd>` : ''; })()}</dl></div>` : ''}</div>`; }).join('') || '<div class="none">這段時間還沒有掉落紀錄</div>'}
+            <dl>${Object.keys(T[k].by).map(i => `<dt>${esc(shortN3(+i))}打到</dt><dd>${fmt(T[k].by[i])}</dd>`).join('')}<dt>交易所有人收購</dt><dd>${bu ? `${fmt(bu[0])}（共要收 ${fmt(bu[1])} 個）` : '沒有人收'}</dd><dt>交易所最低賣價</dt><dd>${sl ? `${fmt(sl[0])}（共 ${fmt(sl[1])} 個在賣）` : '沒有人賣'}</dd>${['祝福的', '詛咒的'].map(pre => { const x = (MK.sell || {})[pre + k], y = (MK.buy || {})[pre + k]; return x || y ? `<dt>${pre}（另外算）</dt><dd>${x ? `最低賣 ${fmt(x[0])}` : ''}${x && y ? '、' : ''}${y ? `有人收 ${fmt(y[0])}` : ''}</dd>` : ''; }).join('')}<dt>估價怎麼來的</dt><dd>${esc(W.why)}${mv ? `，扣稅後 ${fmt(mv)}` : ''}</dd>${(() => { const np = npc(k); return np ? `<dt>賣給商店（之前賣過）</dt><dd>一個 ${fmt(np)}${mv > np * 1.2 ? '，交易所比較划算' : ''}</dd>` : '<dt>賣給商店</dt><dd>還沒賣過，不知道商店收多少</dd>'; })()}${(() => { const u = [...new Set(CRAFTS.filter(r => r[5].some(m => m[0] === k)).map(r => r[2]))]; return u.length ? `<dt>可以拿去做</dt><dd>${u.slice(0, 6).map(esc).join('、')}${u.length > 6 ? '…' : ''}</dd>` : ''; })()}</dl></div>` : ''}</div>`; }).join('') || '<div class="none">這段時間還沒有掉落紀錄</div>'}
           ${moreB('v3Loot', ks.length)}`;
         { const b = lootBox.querySelector('[data-lscan]'); if (b) b.onclick = () => { GM_setValue('mktq', Date.now()); toast('已送出：1～2 分鐘內會有一隻角色去讀交易所（只看不買賣）'); paintLoot(true); }; }
         lootBox.querySelectorAll('[data-lst]').forEach(b => b.onclick = e => { e.stopPropagation(); const n = b.dataset.ln, s2 = b.dataset.lst; if (s2 === stateOf(n, SL, PL, R)) return; if (s2 === 'sell' && lgSure !== n) { lgSure = n; paintLoot(true); _st(() => { if (lgSure === n) { lgSure = ''; paintLoot(true); } }, 6000); return; } lgSure = ''; setState(n, s2); paintLoot(true); try { paintItems(true); } catch (x) {} });
@@ -3926,17 +3927,14 @@ const CORE_VERSION = '5.0.4';
       ex.click(); await wait(2200);
       const h = [...document.querySelectorAll('*')].find(x => x.children.length === 0 && (x.textContent || '').trim() === '皮皮交易所'); let d = h; while (d && d.tagName !== 'DIALOG') d = d.parentElement; if (!d) throw new Error('交易所沒打開');
       // 交易所的名稱不寫祝福／詛咒，但圖示跟背包一樣會帶記號 → 一筆一筆看圖示，名稱前面補「祝福的／詛咒的」；看不出一筆一筆的框就退回整頁文字（不分種類）
-      const dbg = [], dvar = {}, dhtml = {}; let toned = 0;
+      let toned = 0;
       const parse = t => { const all = mktParse(t), nAll = Object.values(all).reduce((s, a) => s + a.length, 0), o = {}; let got = 0, nb = 0, nc = 0;
         try { d.querySelectorAll('button').forEach(b => { if ((b.innerText || '').trim() !== 'ⓘ 說明') return; let c = b.parentElement, r = null;
             for (let k = 0; k < 6 && c && c !== d; k++, c = c.parentElement) { const x = mktParse('\n' + (c.innerText || '') + '\n'), m = Object.values(x).reduce((s, a) => s + a.length, 0); if (m === 1) { r = x; break; } if (m > 1) break; }
             if (!r) return; for (let k = 0, q = c.parentElement; k < 4 && q && q !== d; k++, q = q.parentElement) { const m = Object.values(mktParse('\n' + (q.innerText || '') + '\n')).reduce((s, a) => s + a.length, 0); if (m === 1) c = q; else break; }   // 往外擴到「還是只有這一筆」的最大框，圖示才會包進來
             const n = Object.keys(r)[0], tn = toneOf(c); if (tn === 'b') nb++; else if (tn === 'c') nc++;
             const nn = (tn === 'b' && !/祝福/.test(n) ? '祝福的' : tn === 'c' && !/詛咒/.test(n) ? '詛咒的' : '') + n; (o[nn] || (o[nn] = [])).push(r[n][0]); got++;
-            try { const im = c.querySelector('img'), src = im ? String(im.currentSrc || im.src || '').replace(/^https?:\/\/[^/]+/, '').slice(-60) : '', nmEl = [...c.querySelectorAll('*')].find(e => e.children.length === 0 && (e.textContent || '').trim() === n), col = nmEl ? getComputedStyle(nmEl).color : '', key = [src, col, String(c.className || ''), im ? String(im.className || '') + '~' + (im.getAttribute('style') || '').slice(0, 60) : ''].join('|'), pr = r[n][0][0];
-              const v = dvar[n] || (dvar[n] = {}); if (!v[key]) v[key] = [pr, pr, 0]; v[key][0] = Math.min(v[key][0], pr); v[key][1] = Math.max(v[key][1], pr); v[key][2]++;
-              if (n === '對盔甲施法的卷軸') { const g = pr < 100000 ? 'lo' : pr < 700000 ? 'mid' : 'hi'; if (!dhtml[g + pr]) { if (Object.keys(dhtml).filter(k => k.startsWith(g)).length < 2) dhtml[g + pr] = c.outerHTML.replace(/\s+/g, ' ').slice(0, 1400); } } } catch (e) {}
-            }); } catch (e) {}
+}); } catch (e) {}
         if (nAll && got >= nAll * 0.9) { toned += nb + nc; return o; } return all; };
       const tab = n => [...d.querySelectorAll('button')].find(b => (b.innerText || '').trim() === n);
       const sort = v => { const sl = [...d.querySelectorAll('select')].find(s => [...s.options].some(o => /單價/.test(o.text))); if (sl) { const o = [...sl.options].find(o => o.text.includes(v)); if (o && sl.value !== o.value) { sl.value = o.value; sl.dispatchEvent(new Event('change', { bubbles: true })); } } };
@@ -3946,7 +3944,7 @@ const CORE_VERSION = '5.0.4';
       const B = parse(d.innerText);
       const { sell, buy, list, blist } = mktPack(S, B);
       if (!Object.keys(sell).length && !Object.keys(buy).length) throw new Error('沒讀到任何商品');
-      { const vv = {}; for (const n in dvar) if (Object.keys(dvar[n]).length > 1) vv[n] = dvar[n]; GM_setValue('mktDbg', { t: Date.now(), toned, nvar: Object.keys(vv).length, v: Object.fromEntries(Object.entries(vv).slice(0, 25)), html: dhtml }); }
+      GM_setValue('mktDbg', { t: Date.now(), toned });
       GM_setValue('market', { t: Date.now(), by: acc.c, v: 2, tone: toned, sell, buy, list, blist, ns: Object.keys(sell).length, nb: Object.keys(buy).length });
       try { const H = GM_getValue('mktHist', {}) || {}, d = new Date(), dk = (d.getMonth() + 1) + '/' + d.getDate(); new Set([...Object.keys(sell), ...Object.keys(buy)]).forEach(n => { const a = H[n] || (H[n] = []), row = [dk, sell[n] ? sell[n][0] : 0, buy[n] ? buy[n][0] : 0], lo = (x, y) => x && y ? Math.min(x, y) : x || y || 0; if (a.length && a[a.length - 1][0] === dk) a[a.length - 1] = [dk, lo(a[a.length - 1][1], row[1]), lo(a[a.length - 1][2], row[2])]; else a.push(row); /* 同一天讀好幾次：留當天最低的 */ if (a.length > 14) a.splice(0, a.length - 14); }); GM_setValue('mktHist', H); } catch (e) {}
       log(`🏪 交易所行情更新：出售 ${Object.keys(sell).length} 種、收購 ${Object.keys(buy).length} 種`);

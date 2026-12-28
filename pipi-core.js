@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.3.7';
+const CORE_VERSION = '5.0.0';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1562,7 +1562,7 @@ const CORE_VERSION = '4.3.7';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', 'netLog', 'sandCfg', LOG_KEY], RS = ['sand', 'chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'deathLog', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'sandAl', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', 'netLog', 'sandCfg', 'autoCap', LOG_KEY], RS = ['sand', 'chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'deathLog', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'sandAl', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     // 斷網紀錄：上次成功回報之後，這個視窗實際醒著多久。醒著＝斷網；沒醒＝電腦睡著或視窗被凍結
     let awake = 0, awT = Date.now(), awK = 0;
     _si(() => { const n = Date.now(), k = +GM_getValue('relayOk', 0); if (k !== awK) { awK = k; awake = 0; } awake += Math.min(n - awT, 10000); awT = n; }, 5000);
@@ -1628,7 +1628,7 @@ const CORE_VERSION = '4.3.7';
   const NPCSVC = [["奇岩村","皮賽爾","網咖商人","羽毛、精髓、沙漏都綁帳號不能交易，帳號最多存 6,000 個。用「畢克斯的沙漏」後，沙漏時間內不管線上、離線或登出都會累積：每 6 分鐘 1 根羽毛（每天最多 108 根）、每 10 分鐘 1 個精髓（每天最多 144 個）。\n【羽毛換，每樣每天限 1 件】守護戒指 210、守護項鍊 270、守護皮帶 320、守護耳環 380、抗魔戒指 320、抗魔項鍊 350、抗魔皮帶 320、抗魔耳環 380、多羅皮帶 160、精神腰帶 160\n【精髓換】矮人的齒輪(1小時) 15（每帳號每天 3 個）、特里亞的回憶 500、說話之島的回憶 300、遺忘之島的回憶 300（各限每帳號 1 個）、體力戒指 480、體力皮帶 550\n【天幣買】畢克斯的沙漏箱 1,300,000，要開通包月才能買"],["奇岩村","外觀商人","外觀珠子","午夜兔、鋼鐵阿頓（拿劍、匕首、魔杖才顯示）、警衛隊長(弓)、警衛隊長(槍)，每顆 1,490,000 天幣，用了維持 7 天。\n只有開通包月的人能買，每個帳號每週限購 1 顆，週一 00:00 重算。只改變樣子，能力不變。"],["奇岩村","推廣商人","推廣幣商店","只收推廣幣：神聖獨角獸之角 20、月光之氣息 20、光明的鱗片 3、鋼鐵原石 2、畢克斯的沙漏箱 10、四種外觀珠子各 40\n推廣幣由推廣活動拿到，綁帳號，不能交易、不能放盟倉。買到的東西照原本規則，可交易的一樣能交易。"],["奇岩村","愛麗莎","萬能藥選擇箱製作","一次要交：純白的萬能藥 35 個，高品質紅、藍、綠寶石、鑽石各 10 顆。\n成功機率 10%，失敗退還純白的萬能藥 30 個（寶石不退）。"],["奇岩村","梅莉","聖誕活動商人（到 1/2）","【只要 100,000 天幣】冰涼之對武器施法的卷軸、冰涼雙手劍、冰涼魔杖、冰涼劍、冰涼弓\n【軟軟的聖誕餅乾 7 個＋10,000 天幣】四種蛋糕，效果都是 15 分鐘：\n草莓蛋糕(龍之護鎧)：傷害減免 +5\n番茄蛋糕(靈魂昇華)：最大體力、魔力各多 2 成\n鮮奶油蛋糕(戰鬥強化)：近、遠距離攻擊和命中 +3，魔攻 +3\n起士蛋糕(鋼鐵防護)：防禦 -10\n【最高級寶石箱子】最高級寶石煉金溶液 1 個＋高品質紅、藍或綠寶石 1 顆（三選一）"],["奇岩村","聖誕老人的孫子","去帕塔拉希（到 1/2 23:59）","費用 4,900 天幣，30 級以上，每天可待 180 分鐘，可以離線掛機（也會扣時間）。"],["奇岩村","神使","網咖地監引導人","要有畢克斯的沙漏效果才能進：說話之島地監 1、2 樓，古魯丁地監 1 到 7 樓，沙漠地監 1 到 4 樓。沙漏時間到就送回奇岩。"],["奇岩村","里歐艾爾","恢復神女","付天幣可以拿回最近 3 次死亡失去的部分經驗，等級越高越貴，每次死亡只能恢復一次。"],["奇岩村","奈里爾","贖罪神女","有殺人紀錄（PK 值）才用得到，朗讀一次 1,000,000 天幣。"],["威頓村","卡立普","寶石研究","拿四種寶石換袋子，內容看「製作」頁的寶石研究袋。"],["說話之島","吉倫","教一般魔法","教一到五階一般魔法，十一姑（39 級妖精）還沒學的，一個 900 到 3,600 天幣。能不能學看職業和等級。"],["妖精森林","艾利溫","精靈屬性選擇","第一次選免費，之後改屬性要 500,000 天幣。已經學會的技能會保留，但只能用目前屬性的精靈魔法。"],["燃柳村","萊拉","收妖魔圖騰","簽契約後收圖騰換天幣：阿吐巴 200、那魯加 100、羅孚 50、都達瑪拉 50、甘地 30，有多少收多少。"],["妖精森林","迷幻森林之母（世界樹）","妖精 30、45 級任務","30 級「達克馬勒的威脅」：給精靈T恤、精靈水晶(召喚屬性精靈)。\n45 級「精靈的訓練」：給保護者手套、精靈水晶(召喚強力屬性精靈)。"],["說話之島","詹姆","法師 15、45 級任務","15 級「詹姆的請求」：給魔法能量之書。\n45 級「魔力恢復研究」：給瑪那斗篷。\n45 級「瑪那魔法杖」：給瑪那魔杖，思克巴女皇在龍之谷地監 5、6 樓。"],["銀騎士村","瑞奇","騎士 15 級任務","給紅騎士頭巾，只有騎士能接。"],["象牙塔3樓","迪泰特","解封古老裝備","一件被遺忘的裝備＋1 張古代的卷軸，換成同名的古老裝備，不用天幣。\n能解封：劍、巨劍、弩槍、金屬盔甲、皮盔甲、長袍。穿著、強化過、壞掉或封印保護的不會被拿去用。"],["象牙塔3樓","塔拉斯","騎士 50 級、法師 30 級任務","騎士 50 級「失蹤的調查員」：找威頓村馬沙接，收三塊破損的調查簿碎片，給勇氣長靴。\n法師 30 級「不死族的叛徒」：找說話之島吉倫接。"],["象牙塔3樓","白魔法師皮爾塔","王族 50 級任務","「王族的信念」：找威頓村馬沙接，打象牙塔 4 樓的靈魂的獵食者。給魔法書(勇敢靈氣)、神意長靴，血盟人數上限變 1.2 倍。"],["全部村莊","旅館","租房間","一次 2,000 天幣，住到自己離開為止。沒在戰鬥時每次自然恢復多 15 HP、10 MP。古魯丁村、海音、奇岩村、說話之島、銀騎士村、歐瑞村莊都有。"]];
   const PASS = {"rows":[[20,"阿羅卡的魔法娃娃袋子",1],[30,"阿羅卡的魔法娃娃袋子",5],[40,"二階娃娃箱",1],[45,"二階娃娃箱",2],[50,"二階娃娃箱",3],[55,"三階娃娃箱",1],[60,"三階娃娃箱",2]],"npc":{"紅色藥水":37,"藍色藥水":660,"精靈餅乾":1350,"阿羅卡的魔法娃娃袋子":135000,"二階娃娃箱":720000},"perk":[["打怪天幣不會被砍到 1/10","12/28 00:00 起，沒包月的帳號打怪天幣只剩 1/10，經驗不變。包月的完全不變（皮皮 12/26 公告）。","o"],["可以交易、用交易所","12/28 起沒包月就不能交易，38 級以上也一樣。交易所、丟地上、盟倉都算（皮皮 12/26 公告）。要賣要轉的東西得在這之前處理。","o"],["包月滿 3 次，送黑暗死亡騎士外觀","同一個帳號累計 3 次送一顆，永久使用，同帳號角色共用。皮皮說最慢週一中午開放，弓的造型是自製的，建議先看別人變再決定。","o"],["離線掛機 16 小時","沒包月只有 3 小時。電腦一直開著掛的話用不到。","o"],["每一級都有獎勵可領","1 到 60 級，已經過的等級開通後可以一次補領。內容看下面。","g"],["續約再領一次","提前續約是直接加 30 天，等級獎勵和魔關羽都能再領一次。","o"],["送一階魔關羽娃娃 1 隻","開通時給。交易群行情約 350萬～450萬。","p"],["15 級就能用帳號倉庫、血盟功能","沒包月，血盟和盟倉要 38 級。","p"]],"buy":[["畢克斯的沙漏箱，1,300,000 天幣","奇岩村皮賽爾賣，寫明「需開通 ATS 通行證才能購買」。\n沙漏用了可以進網咖地監，還會累積羽毛和精髓，去換守護、抗魔飾品、體力戒指、體力皮帶。\n推廣商人也能用 10 個推廣幣換，那邊沒有寫要包月。","g"],["外觀珠子，1,490,000 天幣","奇岩村外觀商人賣，只有開通包月的人能買，每個帳號每週限購 1 顆。\n有午夜兔、鋼鐵阿頓、警衛隊長(弓)、警衛隊長(槍)，用了維持 7 天，只改變樣子、不加能力。\n推廣商人也能用 40 個推廣幣換，那邊沒有寫要包月。","g"]],"note":"12/26 在遊戲的通行證頁面和 NPC 對話讀到的，綠字是遊戲寫的，藍字是官方說的，黃字是群組玩家說的、沒有官方文字可以對。除了這兩樣，沒有看到其他包月才能買的東西。同一帳號的不同角色能不能各領一次獎勵，玩家說法不一樣，開通前先問客服。群友說買 4 送 1，5 個帳號是 1,400 元。"};
   const MAPS = Object.keys(ZONE_AC).filter(n => ZONE_LV[n] != null).sort((a, b) => Math.abs(ZONE_AC[a]) - Math.abs(ZONE_AC[b]) || ZONE_LV[a] - ZONE_LV[b] || a.localeCompare(b, 'zh-Hant'));   // 建議防禦小→大，同防禦再看怪物等級
-  const ICP = { home: '<path d="M3 11 12 4l9 7v9H3z"/><path d="M9.5 20v-6h5v6"/>', items: '<path d="M4 8 12 4l8 4v8l-8 4-8-4z"/><path d="m4 8 8 4 8-4M12 12v8"/>', craft: '<path d="m14 7 3-3 3 3-3 3z"/><path d="M15.5 8.5 5 19M4 6l4-2 4 4-2 4z"/>', earn: '<path d="M4 20V4M4 20h16"/><path d="m7 15 4-5 3 3 5-7"/>', more: '<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>', tp: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>', bag: '<path d="M5 9h14l-1 11H6z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/>', screen: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 21h6M12 17v4"/>', wh: '<path d="M3 9 12 4l9 5v11H3z"/><path d="M7 20v-7h10v7M7 16.500h10"/>', town: '<path d="M4 20V10l5-4 5 4v10z"/><path d="M14 12h6v8h-6M8 20v-4h2v4"/>', reload: '<path d="M20 12a8 8 0 1 1-2.400-5.700"/><path d="M20 3v4.500h-4.500"/>', find: '<circle cx="10.500" cy="10.500" r="6"/><path d="m15 15 5 5"/>', stat: '<path d="M4 6h16M4 12h16M4 18h10"/>', help: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.600 2.200c-.8.400-1.100.9-1.100 1.800"/><path d="M12 16.800v.2"/>' };
+  const ICP = { bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/>', home: '<path d="M3 11 12 4l9 7v9H3z"/><path d="M9.5 20v-6h5v6"/>', items: '<path d="M4 8 12 4l8 4v8l-8 4-8-4z"/><path d="m4 8 8 4 8-4M12 12v8"/>', craft: '<path d="m14 7 3-3 3 3-3 3z"/><path d="M15.5 8.5 5 19M4 6l4-2 4 4-2 4z"/>', earn: '<path d="M4 20V4M4 20h16"/><path d="m7 15 4-5 3 3 5-7"/>', more: '<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>', tp: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>', bag: '<path d="M5 9h14l-1 11H6z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/>', screen: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 21h6M12 17v4"/>', wh: '<path d="M3 9 12 4l9 5v11H3z"/><path d="M7 20v-7h10v7M7 16.500h10"/>', town: '<path d="M4 20V10l5-4 5 4v10z"/><path d="M14 12h6v8h-6M8 20v-4h2v4"/>', reload: '<path d="M20 12a8 8 0 1 1-2.400-5.700"/><path d="M20 3v4.500h-4.500"/>', find: '<circle cx="10.500" cy="10.500" r="6"/><path d="m15 15 5 5"/>', stat: '<path d="M4 6h16M4 12h16M4 18h10"/>', help: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.600 2.200c-.8.400-1.100.9-1.100 1.800"/><path d="M12 16.800v.2"/>' };
   const IC = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICP[String(n).replace(/^i_/, '')] || ''}</svg>`;
   // 手機中控專用：分辨「連不到電腦」和「某一組真的停了」。回傳 null＝正常
   const isPhone = typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version === 'phone';
@@ -1974,6 +1974,16 @@ const CORE_VERSION = '4.3.7';
         if (a === 'back') { const P2 = GM_getValue('evtPrev', null) || {}; for (const i in P2.maps || {}) { if (P2.maps[i]) { sendCmd(+i, { t: Date.now(), map: P2.maps[i] }); GM_setValue('home' + i, P2.maps[i]); } } GM_setValue('evtPrev', null); toast('已送出：換回原本的圖'); }
         if (a === 'keep') GM_setValue('evtPrev', null);
         paintEvt(); }); };
+    // 「要你處理」：一件一張卡，右邊直接有按鈕；按「知道了」今天就不再提醒
+    const todoOff = () => { try { const o = JSON.parse(localStorage.getItem('pipiTodoOff') || '{}'); return o.d === new Date().toDateString() ? o.k || [] : []; } catch (e) { return []; } };
+    const todoKey = t => t.replace(/[\d,.%]+/g, '').slice(0, 24);
+    const todoCards = todo => { const off = todoOff(), L0 = todo.filter(t => !off.includes(todoKey(t))), G = [];
+      L0.forEach(t => { const m = t.match(/^\[([^\]]+)\]\s*([^：]*)：([\s\S]*)$/) || [0, '', '', t], who = (m[2] || '').replace(/^大嶼山/, '') || m[1], g = G.find(x => x.msg === m[3]); if (g) { g.who.push(who); g.keys.push(todoKey(t)); } else G.push({ i: /^\d$/.test(m[1]) ? m[1] : '', tag: m[1], who: [who], msg: m[3], keys: [todoKey(t)] }); });
+      window.__pipiTodoN = G.length; if (!G.length) return '';
+      const card = g => { const i = g.who.length > 1 ? '' : g.i, msg = g.msg, k = esc(g.keys.join('\u0001'));
+        const a = i && /待機|卡住|沒在回報/.test(msg) ? ['rl:' + i, '重整這一組'] : i && /負重/.test(msg) ? ['bag:' + i, '看背包'] : /沙漏/.test(msg) ? ['sand:0', '看沙漏'] : /補給/.test(msg) ? ['cost:0', '看補給'] : /隊/.test(g.tag) ? ['team:0', '看隊伍'] : null;
+        return `<div class="v5t"><div class="m"><b>${esc(g.who.join('、'))}</b><small>${esc(msg)}</small></div>${a ? `<button class="pb pri" data-fix="${a[0]}">${a[1]}</button><button class="pb x" data-fix="off:${k}" aria-label="今天不再提醒這一件">✕</button>` : `<button class="pb" data-fix="off:${k}">知道了</button>`}</div>`; };
+      return `<div class="v5tw"><div class="v5th"><b>要你處理　${G.length} 件</b></div>${(window.__pipiTodoAll ? G : G.slice(0, 2)).map(card).join('')}${G.length > 2 ? `<button class="v5tm" data-fix="more:0">${window.__pipiTodoAll ? '收起來' : `還有 ${G.length - 2} 件　›`}</button>` : ''}</div>`; };
     const paint = () => {
       if (!box.isConnected) { clearInterval(tm); return; }
       if (document.hidden && Date.now() - lastPaint < 30000) return;   // 省電：沒在看就 30 秒才更新一次
@@ -1999,14 +2009,23 @@ const CORE_VERSION = '4.3.7';
             { const pm = (st.pets || '').match(/(\d+)\/(\d+)/); if (pm && +pm[1] < +pm[2]) todo.push(`[${i}] ${nm}：寵物只出戰 ${pm[1]}/${pm[2]}（可能死掉了，腳本會自動補放；放不出來就是沒有可用的寵物）`); }
           }
         }
-        box.querySelector('#pcSum').innerHTML = `<span style="color:#8fa0b8;font-size:12px">腳本 v${CORE_VERSION}${manual ? `｜今天你自己花掉 ${manual.toLocaleString()}（不算進淨賺）` : ''}</span>` +
+        { const tdS = new Date().toDateString(), SCF = GM_getValue('sandCfg', null) || {};   // 沙漏、天幣太少、補給異常也列進「要你處理」
+          for (let i = 1; i <= SLOTS; i++) { const st = GM_getValue('st' + i, null), nm = (st && st.name) || DEFAULTS[i - 1][1], r = GM_getValue('sand' + i, null) || {}, sc = SCF[i] || {};
+            if (sc.on && r.d === tdS && r.err) todo.push(`[${i}] ${nm}：沙漏沒吃成（${r.err}），30 分鐘後會自己再試`);
+            if (sc.on && sc.buy !== false && r.stop === tdS) todo.push(`[${i}] ${nm}：今天買沙漏箱出了狀況，先暫停自動買，明天恢復`);
+            const g = st && now - st.t < LIVE_MS ? num(st.gold) : null; if (g != null && g < 300000) todo.push(`[${i}] ${nm}：天幣只剩 ${Math.round(g / 10000)} 萬，補藥水還夠，只是暫時買不了沙漏箱`); }
+          (GM_getValue('supBad', []) || []).filter(x => x[3] && now - x[0] < 864e5).slice(0, 2).forEach(x => todo.push(`[${x[1]}] ${DEFAULTS[x[1] - 1][1]}：補給異常，已停掉自動補給。${String(x[2]).split('｜')[1] || ''}`)); }
+        box.querySelector('#pcSum').innerHTML = (window.__pipiVer = `腳本 v${CORE_VERSION}${manual ? `｜今天你自己花掉 ${manual.toLocaleString()}（不算進淨賺）` : ''}`, '') +
           (PAUSE ? `<div style="margin-top:8px;padding:10px;border:1px solid #ff5f82;background:rgba(255,42,109,.10)"><b style="color:#ff5f82">⏸ 目前是「${PAUSE === 'hunt' ? '停止掛機' : '停止腳本'}」</b>　<span style="color:#b8c5d6">${PAUSE === 'hunt' ? '角色都停手了，你可以進遊戲手動操作。' : '遊戲自己的掛機照跑，腳本不插手。'}</span><button id="pcResume" class="pb pri" style="display:flex;width:100%;margin-top:8px;min-height:46px;font-size:16px">▶ 全部開啟（5 組重新登入、繼續掛機）</button></div>` : '') +
           (lk ? `<div class="pc-lk"><b>${lk.s}</b><span>${esc(lk.d)}</span></div>` : '') +
           (() => { const d0 = new Date(new Date().setHours(0, 0, 0, 0)).getTime(), N = (GM_getValue('netLog', []) || []).filter(x => x[1] > d0); if (!N.length) return ''; const h = t => new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }), sm = z => Math.round(N.filter(x => x[2] === z).reduce((a, x) => a + x[1] - Math.max(x[0], d0), 0) / 60000), n1 = N.filter(x => x[2] === 1).length, n0 = N.length - n1;
             return `<details class="pc-lkh"><summary>今天${n1 ? `斷網 ${n1} 次共 ${sm(1)} 分` : ''}${n1 && n0 ? '，' : ''}${n0 ? `睡著 ${n0} 次共 ${sm(0)} 分` : ''}</summary>${N.slice().reverse().map(x => `<div><b>${h(x[0])}～${h(x[1])}</b><span>${x[2] ? '斷網' : '電腦睡著或視窗暫停'}，${x[3].length === SLOTS ? '5 隻都有在掛機' : x[3].length ? '有在掛機：' + x[3].map(i => esc(DEFAULTS[i - 1][1].replace(/^大嶼山/, ''))).join('、') : '沒有掛機紀錄'}</span></div>`).join('')}</details>`; })() +
-          (todo.length ? `<div style="margin-top:6px;color:#ffd85a"><b>⚠ 需要你處理：</b>${todo.map(t => { const m = t.match(/^\[(\d)\]/), act = m && /待機|卡住|沒在回報/.test(t) ? `<button class="pb sm" data-fix="rl:${m[1]}" style="margin-left:6px">🔄 重整這一組</button>` : m && /負重/.test(t) ? `<button class="pb sm" data-fix="bag:${m[1]}" style="margin-left:6px">🎒 看背包</button>` : ''; return `<div style="margin-top:3px">・${esc(t)}${act}</div>`; }).join('')}</div>` : lk ? '' : '<div style="margin-top:4px;color:#3fe39a">✓ 目前沒有需要你處理的事</div>');
+          todoCards(todo);
         const rs = box.querySelector('#pcResume'); if (rs) rs.onclick = () => GM_setValue('paused', false);
-        box.querySelectorAll('#pcSum [data-fix]').forEach(b => b.onclick = () => { const [k, n] = b.dataset.fix.split(':'); if (k === 'rl') sendCmd(+n, { t: Date.now(), type: 'reload' }); else openBag(+n); });
+        box.querySelectorAll('#pcSum [data-fix]').forEach(b => b.onclick = () => { const f = b.dataset.fix, k = f.slice(0, f.indexOf(':')), n = f.slice(f.indexOf(':') + 1), go = window.__pipiGo || (() => {});
+          if (k === 'rl') sendCmd(+n, { t: Date.now(), type: 'reload' }); else if (k === 'bag') openBag(+n); else if (k === 'sand') go('auto', 'sand'); else if (k === 'cost') go('earn', 'cost'); else if (k === 'team') go('chars', 'team');
+          else if (k === 'more') { window.__pipiTodoAll = !window.__pipiTodoAll; lastPaint = 0; paint(); }
+          else if (k === 'off') { try { const o = todoOff(); n.split('\u0001').forEach(x => o.push(x)); localStorage.setItem('pipiTodoOff', JSON.stringify({ d: new Date().toDateString(), k: o })); } catch (e) {} lastPaint = 0; paint(); } });
       }
       for (let i = 1; i <= SLOTS; i++) {
         const st = GM_getValue('st' + i, null), c = sel[i], age = st ? now - st.t : Infinity, live = age < LIVE_MS, lk = live ? null : linkState();
@@ -2857,14 +2876,15 @@ const CORE_VERSION = '4.3.7';
       const mkPane = id => { let p = box.querySelector(`[data-pane="${id}"]`); if (!p) { p = document.createElement('div'); p.dataset.pane = id; main.appendChild(p); } return p; };
       const pHome = mkPane('chars');
       ['#pcSum'].forEach(q => { const e = box.querySelector(q); if (e && e.parentElement !== pHome) pHome.insertBefore(e, pHome.firstChild); });
-      const pItems = mkPane('wh'), pCraft = mkPane('craft'), pEarn = mkPane('earn'), pMore = mkPane('log');
-      const TABS = [['chars', '總覽', 'i_home'], ['wh', '物品', 'i_items'], ['craft', '製作', 'i_craft'], ['earn', '收益', 'i_earn'], ['log', '更多', 'i_more']];
-      tabs.innerHTML = TABS.map(([k, t, ic]) => `<button class="pc-tab" data-tab="${k}">${IC(ic)}${t}</button>`).join('');
-      const SUBN = { chars: [['card', '角色狀態', '#pcSum,#pcEvt,#pcDash,#v3Ov'], ['team', '隊伍・一起操作', '#pcPty,#pcOps']],
-        wh: [['mng', '處理方式', '#v3Items'], ['mkt', '交易所', '#v3Mkt'], ['shop', 'NPC 商店', '#v3Shop'], ['pass', '包月福利', '#v3Pass'], ['sand', '沙漏羽毛', '#v3Sand'], ['store', '倉庫內容', '#pcWh'], ['auto', '自動存賣', '#pcAdv']],
-        craft: [['make', '批次製作', '#pcCraft'], ['gem', '寶石研究袋', '#pcGem'], ['ench', '衝裝試算', '#v3Ench']],
-        earn: [['loot', '掉落物品', '#v3Loot,#v3Rare'], ['day', '每日結算', '#pcEarn,#pcTrend'], ['rank', '效率排行', '#v3Rank'], ['cost', '補給花費', '#pcEarn'], ['abil', '能力寵物', '#v3Abil,#pcTrend'], ['dead', '死亡紀錄', '#v3Death']],
-        log: [['tips', '遊戲技巧', '#v3Tips'], ['line', '玩家喊價', '#v3Line'], ['chat', '對話紀錄', '#v3Chat'], ['set', '掛機設定', '#v3Tp,#v3Std,#pcMoreSet'], ['news', '官方公告', '#pcNews,#pcOff'], ['ev', '事件紀錄', '#pcLog']] };
+      const pItems = mkPane('wh'), pCraft = mkPane('craft'), pEarn = mkPane('earn'), pMore = mkPane('log'), pAuto = mkPane('auto');
+      const TABS = [['chars', '首頁', 'i_home'], ['auto', '自動化', 'i_auto'], ['wh', '物品', 'i_items'], ['earn', '收益', 'i_earn'], ['log', '資料', 'i_data']];
+      tabs.innerHTML = TABS.map(([k, t, ic]) => `<button class="pc-tab" data-tab="${k}"><img class="v5i" data-im="${ic}" src="${IM(ic)}" alt="">${t}</button>`).join('');
+      // 每個分頁最多 4 個子分頁（手機一排放得下，不用橫向滑）；合併的頁面用小標題分段
+      const SUBN = { chars: [['card', '角色狀態', '#pcSum,#pcEvt,#pcDash,#v3Ov,#v5Act'], ['team', '隊伍・一起操作', '#pcPty,#pcOps']],
+        auto: [['ov', '全部規則', '#v5Auto'], ['set', '掛機設定', '#v3Tp,#v3Std,#pcMoreSet'], ['sand', '沙漏羽毛', '#v3Sand'], ['auto', '存倉販賣', '#pcAdv']],
+        wh: [['mng', '背包物品', '#v3Items'], ['store', '倉庫內容', '#pcWh'], ['make', '製作', '#pcCraft,#v5hGem,#pcGem'], ['ench', '衝裝試算', '#v3Ench']],
+        earn: [['day', '每日結算', '#pcEarn,#pcTrend'], ['loot', '掉落物品', '#v3Loot,#v3Rare'], ['cost', '排行和花費', '#v5hRank,#v3Rank,#v5hCost,#pcEarn'], ['abil', '能力和死亡', '#v3Abil,#pcTrend,#v5hDead,#v3Death']],
+        log: [['mkt', '行情', '#v5hMkt,#v3Mkt,#v5hLine,#v3Line'], ['shop', '商店福利', '#v5hShop,#v3Shop,#v5hPass,#v3Pass'], ['tips', '技巧公告', '#v5Help,#v3Tips,#v5hNews,#pcNews,#pcOff'], ['ev', '紀錄', '#v5hChat,#v3Chat,#v5hLog,#pcLog']] };
       const subBar = document.createElement('div'); subBar.className = 'sg-bar'; bar.appendChild(subBar); let curT = 'chars', subOf = {}; try { subOf = JSON.parse(localStorage.getItem('pipiSub') || '{}') || {}; } catch (e) {}
       const showSub = (t, k, keep) => { const G = SUBN[t]; if (!G) return; const g = G.find(x => x[0] === k) || G[0]; subOf[t] = g[0]; try { localStorage.setItem('pipiSub', JSON.stringify(subOf)); } catch (e) {}
         const pane = box.querySelector(`[data-pane="${t}"]`), on = [...box.querySelectorAll(g[2])]; [...pane.children].forEach(c => { if (c.tagName !== 'STYLE') c.classList.toggle('sg-off', !on.includes(c)); }); pane.dataset.sub = g[0];
@@ -2873,7 +2893,7 @@ const CORE_VERSION = '4.3.7';
         on.forEach(e => { if (e.tagName === 'DETAILS' && e.id !== 'pcOff') e.open = true; if (_fp[e.id]) try { _fp[e.id](); } catch (x) {} }); };
       box.addEventListener('click', e => { const g = e.target.closest && e.target.closest('[data-gol]'); if (g) { itCat = g.dataset.gol; itQ = ''; goSub('wh', 'mng'); } });
       const goSub = (t, k) => { subOf[t] = k; showTab(t); };
-      const showTab = t => { curT = t; box.querySelectorAll('[data-pane]').forEach(p => p.style.display = p.dataset.pane === t ? '' : 'none'); tabs.querySelectorAll('.pc-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); try { localStorage.setItem('pipiTab3', t); } catch (e) {} box.scrollTop = 0; try { window.scrollTo(0, 0); } catch (e) {} showSub(t, subOf[t]); };
+      const showTab = t => { if (!SUBN[t]) t = 'chars'; curT = t; box.querySelectorAll('[data-pane]').forEach(p => p.style.display = p.dataset.pane === t ? '' : 'none'); tabs.querySelectorAll('.pc-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); try { localStorage.setItem('pipiTab3', t); } catch (e) {} box.scrollTop = 0; try { window.scrollTo(0, 0); } catch (e) {} showSub(t, subOf[t]); };
       tabs.querySelectorAll('.pc-tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
       // 搬區塊：製作＋寶石研究 → 製作頁；倉庫設定 → 物品頁；設定、公告、官方消息 → 更多頁
       const mv = (q, p, before) => { const e = box.querySelector(q); if (e) { if (before) p.insertBefore(e, before); else p.appendChild(e); } return e; };
@@ -3058,21 +3078,25 @@ const CORE_VERSION = '4.3.7';
         if (!c.done && age < 5 * 60000) return `<div class="v3-pend" style="background:#2a2408;color:#ffd85a"><i></i>${c.got ? '遊戲執行中' : '已送出，等遊戲接收'}：${esc(CMDN(c))}${c.got ? '' : '（' + Math.round(age / 1000) + ' 秒）'}</div>`;
         if (c.done === 'ok' && age < 90000) return `<div class="v3-pend" style="background:#06281c;color:#3fe39a">✅ 完成：${esc(CMDN(c))}</div>`;
         if (c.done === 'fail' && age < 10 * 60000) return `<div class="v3-pend" style="background:#2a0812;color:#ff5f82">⚠ 沒成功：${esc(CMDN(c))}（再按一次或看紀錄）</div>`; return ''; };
+      let ovOpen = 0;
       let paintOv = () => { if (!ov.isConnected) return; const now = Date.now(), lk = linkState();
-        mh(ov).innerHTML = Array.from({ length: SLOTS }, (_, k) => { const i = k + 1, st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < LIVE_OV, ok = on && /✅/.test(st.state || ''), home = GM_getValue('home' + i, ''), ac = GM_getValue('ac' + i, null), need = ZONE_AC[st.zone], gh = ghOf(i), lv = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [];
+        const ORD = Array.from({ length: SLOTS }, (_, k) => { const s0 = GM_getValue('st' + (k + 1), null) || {}; return [k + 1, lk || (s0.t && now - s0.t < LIVE_OV && /✅/.test(s0.state || '')) ? 1 : 0]; }).sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(x => x[0]);   // 有問題的排最上面
+        mh(ov).innerHTML = ORD.map(i => { const st = GM_getValue('st' + i, null) || {}, on = st.t && now - st.t < LIVE_OV, ok = on && /✅/.test(st.state || ''), home = GM_getValue('home' + i, ''), ac = GM_getValue('ac' + i, null), need = ZONE_AC[st.zone], gh = ghOf(i), lv = String(st.lv || '').match(/Lv\.?\s*(\d+)\s*(\S*)/) || [];
           const stc = !on ? (lk ? '#8fa0b8' : '#ff5f82') : ok ? '#3fe39a' : '#ffd85a', stt = !on ? (lk ? lk.s : '這隻停住了') : String(st.state || '').replace(/^[✅⚠⏳\s]+/, '');
           const rate = gh, A = GM_getValue('abil' + i, null);
           const acBad = ac != null && need != null && ac > need, hpT = String(st.hp || '').replace(/^HP\s*/, '') || '—', mpT = String(st.mp || '').replace(/^MP\s*/, '') || '—', expT = String(st.exp || '').replace(/^EXP\s*/, '') || '—';
           const eta = (() => { const h = ((statsGet(i) || {}).samples || []).filter(e => e[0] >= now - 3600e3); if (h.length < 5) return ''; const a = h[0], b = h[h.length - 1], hr = (b[0] - a[0]) / 3600e3, g = (b[1] - a[1]) * 100 + b[2] - a[2]; if (hr < .15 || g <= 0) return ''; const L = (100 - b[2]) / (g / hr); return L < 1 ? Math.max(1, Math.round(L * 60)) + ' 分鐘' : L < 48 ? L.toFixed(1) + ' 小時' : Math.round(L / 24) + ' 天'; })();
-          return `<div class="v3-card v4" data-ov="${i}">
-            <div class="c-hd"><img class="pt" data-im="${clsOf(i)}" src="${IM(clsOf(i))}" alt=""><div class="c-id"><div class="nm">${esc(shortN3(i))}</div><div class="c-sub">${lv[1] ? 'Lv.' + lv[1] : ''} ${esc(lv[2] || '')}</div></div><div class="c-state" style="color:${stc}"><i style="background:${stc}"></i>${esc(stt)}</div></div>
-            <div class="kp"><div><small>每小時賺</small><b style="color:${rate == null ? '#fff' : rate >= 0 ? '#3fe39a' : '#ff5f82'}">${rate != null ? sg(rate) : '—'}</b></div><div><small>身上天幣</small><b style="color:#ffd85a">${esc(st.gold || '—')}</b></div><div><small>經驗</small><b style="color:#fff">${esc(expT)}</b></div></div>
-            <div class="c-bars"><div><div class="c-bl"><span>血量</span><span>${esc(hpT)}</span></div><div class="v3-bar"><b style="width:${pct(st.hp)}%;background:#ff5f82"></b></div></div><div><div class="c-bl"><span>魔力</span><span>${esc(mpT)}</span></div><div class="v3-bar"><b style="width:${pct(st.mp)}%;background:#4a9eff"></b></div></div></div>
-            <div class="c-map"><img data-im="${'m_' + MFAM(st.zone)}" src="${IM('m_' + MFAM(st.zone))}" alt=""><div><div class="c-zn">${esc(st.zone || '—')}${home && home === st.zone ? '<span class="v3-tag">固定</span>' : ''}</div><div class="c-hm">${home && home !== st.zone ? '固定地圖是 ' + esc(home) + '・' : !home ? '沒有固定地圖・' : ''}<span${acBad ? ' style="color:#ff5f82"' : ''}>防禦 ${ac != null ? ac : '—'}${need != null ? (acBad ? '，不夠（建議 ' + need + '）' : '，夠') : ''}</span>・負重 ${esc(st.weight || '—')}${eta ? '・約 ' + eta + '後升級' : ''}</div></div></div>
-            ${pendOf(i)}
-            <div class="v4q">${[['map', '換地圖', 'tp'], ['bag', '背包', 'bag'], ['scr', '遊戲畫面', 'screen'], ['all', '全部狀態', 'stat']].map(([k2, t, ic]) => `<button class="pb" data-qk="${k2}" data-qi="${i}">${IC(ic)}${t}</button>`).join('')}</div></div>`; }).join('') + (() => { const C = []; for (let i = 1; i <= SLOTS; i++) tipsFor(i).forEach(T => { if (!C.some(x => x[0] === T)) C.push([T, i]); }); if (!C.length) return ''; const [T, i] = C[Math.floor(now / 1800e3) % C.length]; return `<div class="c-tip" data-tipgo="${PTIPS.indexOf(T)}"><small>遊戲技巧・適合${esc(shortN3(i))}</small><b>${esc(T[1])}</b><i>›</i></div>`; })();
+          const open = ovOpen === i, cl = clsOf(i), cc = /elf/.test(cl) ? '#45d6f5' : /mage/.test(cl) ? '#a98bff' : '#ffd85a';
+          return `<div class="v5c${open ? ' open' : ''}" data-ov="${i}"><div class="v5r"><img class="pt" style="border-color:${cc}" data-im="${cl}" src="${IM(cl)}" alt="">
+            <div class="v5m"><div class="v5n"><b>${esc(shortN3(i))}</b><small>${lv[1] ? lv[1] + ' 級' : ''}${esc(lv[2] || '')}${expT !== '—' ? '・經驗 ' + esc(expT) : ''}</small></div>
+              <div class="v5b"><i><b style="width:${pct(st.hp)}%"></b></i><i class="mp"><b style="width:${pct(st.mp)}%"></b></i></div>
+              <div class="v5s"${ok ? '' : ` style="color:${stc}"`}>${ok ? esc(st.zone || '—') + '・' : ''}${esc(stt)}${ok && eta ? '・約 ' + eta + '後升級' : ''}</div></div>
+            <div class="v5g"><b style="color:${rate == null ? '#fff' : rate >= 0 ? '#3fe39a' : '#ff5f82'}">${rate != null ? sg(rate) : '—'}</b><small>每小時</small></div></div>
+            ${pendOf(i)}${open ? `<div class="v5x"><div class="kp"><div><small>身上天幣</small><b style="color:#ffd85a">${esc(st.gold || '—')}</b></div><div><small>血量</small><b>${esc(hpT)}</b></div><div><small>魔力</small><b>${esc(mpT)}</b></div><div><small>飽食</small><b>${esc(st.food || '—')}</b></div><div><small>負重</small><b>${esc(st.weight || '—')}</b></div><div><small>寵物</small><b>${esc(st.pets || '—')}</b></div></div>
+              <div class="c-map"><img data-im="${'m_' + MFAM(st.zone)}" src="${IM('m_' + MFAM(st.zone))}" alt=""><div><div class="c-zn">${esc(st.zone || '—')}${home && home === st.zone ? '<span class="v3-tag">固定</span>' : ''}</div><div class="c-hm">${home && home !== st.zone ? '固定地圖是 ' + esc(home) + '・' : !home ? '沒有固定地圖・' : ''}<span${acBad ? ' style="color:#ff5f82"' : ''}>防禦 ${ac != null ? ac : '—'}${need != null ? (acBad ? '，不夠（建議 ' + need + '）' : '，夠') : ''}</span></div></div></div>
+              <div class="v4q">${[['map', '換地圖', 'i_tp'], ['bag', '背包', 'i_bag'], ['scr', '遊戲畫面', 'i_screen'], ['all', '全部狀態', 'i_shield']].map(([k2, t, ic]) => `<button class="pb" data-qk="${k2}" data-qi="${i}"><img data-im="${ic}" src="${IM(ic)}" alt="">${t}</button>`).join('')}</div></div>` : ''}</div>`; }).join('') + (() => { const C = []; for (let i = 1; i <= SLOTS; i++) tipsFor(i).forEach(T => { if (!C.some(x => x[0] === T)) C.push([T, i]); }); if (!C.length) return ''; const [T, i] = C[Math.floor(now / 1800e3) % C.length]; return `<div class="c-tip" data-tipgo="${PTIPS.indexOf(T)}"><small>遊戲技巧・適合${esc(shortN3(i))}</small><b>${esc(T[1])}</b><i>›</i></div>`; })();
         ov.querySelectorAll('[data-tipgo]').forEach(b => b.onclick = () => { if (window.__pipiTipGo) window.__pipiTipGo(+b.dataset.tipgo); });
-        ov.querySelectorAll('[data-ov]').forEach(d => d.onclick = e => { const tg = e.target.closest('[data-tipgo]'); if (tg) { e.stopPropagation(); if (window.__pipiTipGo) window.__pipiTipGo(+tg.dataset.tipgo); return; } const q = e.target.closest('[data-qk]'); if (q) { e.stopPropagation(); const i = +q.dataset.qi, k = q.dataset.qk; if (k === 'map') { shSub = 'map'; openSheet(i); } else if (k === 'all') { shSub = 'st'; openSheet(i); } else { const c = sel[i], b = c && c.querySelector(k === 'bag' ? '[data-bag]' : '[data-rui]'); if (b) b.click(); } return; } shSub = 'st'; openSheet(+d.dataset.ov); }); };
+        ov.querySelectorAll('[data-ov]').forEach(d => d.onclick = e => { const tg = e.target.closest('[data-tipgo]'); if (tg) { e.stopPropagation(); if (window.__pipiTipGo) window.__pipiTipGo(+tg.dataset.tipgo); return; } const q = e.target.closest('[data-qk]'); if (q) { e.stopPropagation(); const i = +q.dataset.qi, k = q.dataset.qk; if (k === 'map') { shSub = 'map'; openSheet(i); } else if (k === 'all') { shSub = 'st'; openSheet(i); } else { const c = sel[i], b = c && c.querySelector(k === 'bag' ? '[data-bag]' : '[data-rui]'); if (b) b.click(); } return; } ovOpen = ovOpen === +d.dataset.ov ? 0 : +d.dataset.ov; paintOv(); }); };
 
       // ── 角色詳細頁 ──
       let shI = 0, shSub = 'st';
@@ -3088,7 +3112,7 @@ const CORE_VERSION = '4.3.7';
       Object.values(sel).forEach(c => { const ds = c.querySelectorAll(':scope > details.pc-more'); if (ds[0]) ds[0].classList.add('pc-sch'); if (ds[1]) ds[1].classList.add('pc-feed'); });
       const setSub = s => { const c = sel[shI]; if (!c) return;
         if (s === 'bag') { const b = c.querySelector('[data-bag]'); if (b) b.click(); return; }
-        if (s === 'craft') { const ci = shI; closeSheet(); goSub('craft', 'make'); const w = box.querySelector('#pcCrWho'); if (w) { w.value = String(ci); w.dispatchEvent(new Event('change')); } return; }
+        if (s === 'craft') { const ci = shI; closeSheet(); goSub('wh', 'make'); const w = box.querySelector('#pcCrWho'); if (w) { w.value = String(ci); w.dispatchEvent(new Event('change')); } return; }
         if (s === 'scr') { const b = c.querySelector('[data-rui]'); if (b) b.click(); return; }
         shSub = s; sheet.dataset.sub = s; sheet.querySelectorAll('.sh-tabs button').forEach(b => b.classList.toggle('on', b.dataset.sub === s)); shBd.scrollTop = 0;
         if (s === 'map') { const d = c.querySelector('details.pc-sch'); if (d) d.open = true; paintMapList(true); }
@@ -3199,10 +3223,11 @@ const CORE_VERSION = '4.3.7';
       document.addEventListener('pointerdown', tapFx, true);
       _si(() => { if (document.hidden || !box.isConnected) return; for (let i = 1; i <= SLOTS; i++) { const c = GM_getValue('cmd' + i, null); if (c && c.t && Date.now() - c.t < 90000) { paintOv(); if (shI) paintSheetHd(); break; } } }, 1000);   // 有指令在跑時每秒更新進度
       // ── 快速上手導覽（第一次打開自動出現，頁首「❓ 怎麼用」可以再看） ──
-      const GUIDE = [['i_home', '總覽', '5 隻角色各一張卡：每小時賺多少、在哪張地圖、多久升級。<br>卡片下面四顆按鈕最常用。<br>「隊伍・一起操作」可以組隊、5 隻一起傳送或停止。'],
-        ['i_items', '物品', '<b>處理方式</b>：點一樣東西，選賣掉、存倉、留著或保護，5 隻一起套用。<br><b>交易所</b>：你的東西現在值多少。<br><b>倉庫內容</b>、<b>自動存賣</b>在旁邊。'],
-        ['i_earn', '收益', '上面一排可以切換：掉落物品、每日結算、效率排行、補給花費、能力寵物、死亡紀錄。<br>每一列點開都有明細。'],
-        ['i_more', '更多', '遊戲技巧、玩家喊價、對話紀錄、掛機設定、官方公告、事件紀錄。'],
+      const GUIDE = [['i_home', '首頁', '五隻角色一個畫面看完：每小時賺多少、血量魔力、在哪張地圖。<br>點一隻就展開：換地圖、背包、遊戲畫面、全部狀態。<br>出狀況時最上面會出現「要你處理」。'],
+        ['i_reload', '自動化', '腳本會自己做的事都在這一頁：沙漏羽毛、自動補給、自動販賣、存倉庫、掛機設定。<br>最上面看得到今天自動花了多少，也可以設每天上限。'],
+        ['i_items', '物品', '<b>背包物品</b>：點一樣東西，選賣掉、存倉、留著或保護，5 隻一起套用。<br><b>倉庫內容</b>、<b>製作</b>、<b>衝裝試算</b>在旁邊。'],
+        ['i_earn', '收益', '每日結算、掉落物品、排行和花費、能力和死亡。<br>每一列點開都有明細。'],
+        ['i_screen', '資料', '交易所和玩家喊價的行情、NPC 商店和包月福利、遊戲技巧和公告、對話和事件紀錄。'],
         ['i_find', '查資料', '右上角隨時可以查：哪隻怪掉什麼、哪張地圖有什麼，還有官方大百科。']];
       const showGuide = () => { let k = 0; const g = document.createElement('div'); g.id = 'v3Guide';
         const draw = () => { const [ic, t, d] = GUIDE[k]; g.innerHTML = `<div class="gc">${IC(ic)}<h3>${t}</h3><p>${d}</p><div class="dots">${GUIDE.map((_, x) => `<b class="${x === k ? 'on' : ''}"></b>`).join('')}</div><div class="gb">${k ? '<button class="pb" data-gp>上一步</button>' : '<button class="pb" data-gx>略過</button>'}<button class="pb pri" data-gn>${k === GUIDE.length - 1 ? '開始使用' : '下一步'}</button></div></div>`;
@@ -3238,7 +3263,7 @@ const CORE_VERSION = '4.3.7';
         { const bf = bestFor; window.__bestFor = (i, g) => { const b = bf(i, g); if (b && b.ok) { const N = GM_getValue('bestNo', {}) || {}; if (Date.now() - (N[i + '|' + b.top[0]] || 0) < 864e5) b.ok = false; } return b; }; }
         _fp.v3Rank = () => paintRank(true); _si(() => { if (!document.hidden) paintRank(); }, 5000); _st(() => paintRank(true), 1500);
         // 總覽卡片上也提示有推薦地圖
-        const ovP = paintOv; paintOv = () => { ovP(); try { for (let i = 1; i <= SLOTS; i++) { const card = ov.querySelector(`[data-ov="${i}"]`); if (!card || card.querySelector('.v3-rec')) continue; const b = window.__bestFor(i, 0.15); if (b && b.ok) { const d = document.createElement('div'); d.className = 'v3-rec v3-pend'; d.style.cssText = 'background:#1a1606;color:#ffd85a;grid-column:1/-1;cursor:pointer'; d.textContent = `💡 推薦換到 ${b.top[0]}（多賺約 ${Math.round(b.gain * 100)}%），點這裡看`; d.onclick = e => { e.stopPropagation(); goSub('earn', 'rank'); }; card.appendChild(d); } } } catch (e) {} }; }
+        const ovP = paintOv; paintOv = () => { ovP(); try { for (let i = 1; i <= SLOTS; i++) { const card = ov.querySelector(`[data-ov="${i}"]`); if (!card || card.querySelector('.v3-rec')) continue; const b = window.__bestFor(i, 0.15); if (b && b.ok) { const d = document.createElement('div'); d.className = 'v3-rec v3-pend'; d.style.cssText = 'background:#1a1606;color:#ffd85a;grid-column:1/-1;cursor:pointer'; d.textContent = `💡 推薦換到 ${b.top[0]}（多賺約 ${Math.round(b.gain * 100)}%），點這裡看`; d.onclick = e => { e.stopPropagation(); goSub('earn', 'cost'); }; card.appendChild(d); } } } catch (e) {} }; }
 
 
 
@@ -3475,9 +3500,112 @@ const CORE_VERSION = '4.3.7';
             fr.srcdoc = h; } catch (e) { fr.srcdoc = '<body style="background:#0a0f18;color:#ff5f82;padding:20px">讀不到查詢資料，請稍後再試</body>'; }
           document.documentElement.style.overflow = 'hidden'; };
         { const b = document.createElement('button'); b.className = 'pb sm'; b.id = 'v3Find'; b.innerHTML = IC('find') + '查資料'; b.onclick = openDb; hero.querySelector('#v3HdB').prepend(b); } }
+      // ════ 5.0 大改版：首頁精簡、底部選單＝首頁／自動化／物品／收益／資料、自動規則集中一頁（沿用原本的橫幅、頭像、霓虹圖示） ════
+      { const Q = q => box.querySelector(q), S5 = [1, 2, 3, 4, 5];
+        const hd = (id, t, pane, before) => { const e = document.createElement('div'); e.id = id; e.className = 'v5h'; e.textContent = t; if (before && before.parentElement === pane) pane.insertBefore(e, before); else pane.appendChild(e); return e; };
+        window.__pipiGo = goSub;
+        // 自動化
+        const au = document.createElement('div'); au.id = 'v5Auto'; pAuto.appendChild(au);
+        ['#v3Tp', '#v3Std', '#pcMoreSet', '#v3Sand', '#pcAdv'].forEach(q => mv(q, pAuto));
+        // 物品：製作、寶石研究袋、衝裝試算搬過來
+        mv('#pcCraft', pItems); hd('v5hGem', '寶石研究袋', pItems); mv('#pcGem', pItems); mv('#v3Ench', pItems);
+        // 收益：合併的頁面加小標題
+        hd('v5hRank', '效率排行', pEarn); hd('v5hCost', '補給花費', pEarn); hd('v5hDead', '死亡紀錄', pEarn);
+        // 資料：行情、商店福利搬過來
+        { const ln = Q('#v3Line'); hd('v5hMkt', '交易所', pMore, ln); mv('#v3Mkt', pMore, ln && ln.parentElement === pMore ? ln : null); hd('v5hLine', '玩家喊價', pMore, ln); }
+        hd('v5hShop', 'NPC 商店', pMore); mv('#v3Shop', pMore); hd('v5hPass', '包月福利', pMore); mv('#v3Pass', pMore);
+        { const tp = Q('#v3Tips'), hp = document.createElement('div'); hp.id = 'v5Help'; const hb = Q('#v3Help'); if (hb) { hb.innerHTML = IC('help') + '怎麼用中控（快速導覽）'; hp.appendChild(hb); } if (tp && tp.parentElement === pMore) pMore.insertBefore(hp, tp); else pMore.appendChild(hp);
+          hd('v5hNews', '官方公告', pMore, Q('#pcNews')); hd('v5hChat', '對話紀錄', pMore, Q('#v3Chat')); hd('v5hLog', '事件紀錄', pMore, Q('#pcLog')); }
+        // 頁首：通知鈴鐺（有要處理的事就顯示件數）
+        const bell = document.createElement('button'); bell.className = 'pb sm'; bell.id = 'v5Bell'; bell.innerHTML = IC('bell') + '通知<i></i>'; hero.querySelector('#v3HdB').appendChild(bell);
+        bell.onclick = () => { if (window.__pipiTodoN) { window.__pipiTodoAll = true; goSub('chars', 'card'); try { window.scrollTo(0, 0); box.scrollTop = 0; } catch (e) {} } else goSub('log', 'ev'); };
+        const paintBell = () => { const n = window.__pipiTodoN || 0, i = bell.querySelector('i'); if (i.textContent !== String(n || '')) i.textContent = n || ''; i.style.display = n ? '' : 'none'; };
+        // 首頁最下面：五隻一起操作
+        const act = document.createElement('div'); act.id = 'v5Act'; pHome.appendChild(act); let actSig = '';
+        const paintAct = () => { const P = GM_getValue('paused', false), sig = String(P) + '|' + (window.__pipiVer || ''); if (sig === actSig) return; actSig = sig;
+          act.innerHTML = `<div class="v5ab"><button class="pb" data-a="map"><img data-im="i_tp" src="${IM('i_tp')}" alt="">五隻換地圖</button><button class="pb" data-a="town"><img data-im="i_town" src="${IM('i_town')}" alt="">五隻回村</button><button class="pb ${P ? 'pri' : 'dan'}" data-a="stop">${P ? '全部開啟' : '停止掛機'}</button></div><div class="v5v">${esc(window.__pipiVer || '')}</div>`;
+          const two = (b, t2, f) => { if (!b.dataset.sure) { const t1 = b.innerHTML; b.dataset.sure = 1; b.textContent = t2; _st(() => { if (b.isConnected && b.dataset.sure) { delete b.dataset.sure; b.innerHTML = t1; } }, 5000); return; } delete b.dataset.sure; f(); actSig = ''; paintAct(); };
+          act.querySelector('[data-a=map]').onclick = () => { goSub('chars', 'team'); const o = Q('#pcOps'); if (o) o.open = true; const m = Q('#pcAllMap'); if (m) _st(() => { try { m.scrollIntoView({ block: 'center' }); m.focus(); } catch (e) {} }, 200); };
+          act.querySelector('[data-a=town]').onclick = e => two(e.currentTarget, '再按一次：5 隻都回村', () => { for (let i = 1; i <= SLOTS; i++) sendCmd(i, { t: Date.now(), type: 'town' }); });
+          act.querySelector('[data-a=stop]').onclick = e => P ? (GM_setValue('paused', false), actSig = '', _st(paintAct, 300)) : two(e.currentTarget, '再按一次：5 隻都停手', () => { GM_setValue('paused', 'hunt'); toast('已停止掛機：角色停手，可以進遊戲手動操作'); }); };
+        // 自動化：所有自動規則一頁看完
+        const KEEPT = { 30: '三成', 50: '一半', 70: '七成' };
+        const paintAuto = () => { try { if (!au.offsetParent) return;
+          const C = sandCfg(), td = new Date().toDateString(), t0 = new Date().setHours(0, 0, 0, 0), sd = S5.map(i => GM_getValue('sand' + i, null) || {}); let bx = 0, sup = 0;
+          sd.forEach(r => { if (r.d === td) bx += r.buy || 0; }); S5.forEach(i => ((statsGet(i) || {}).ev || []).forEach(e => { if (e[0] >= t0 && e[1] === 'spend' && e[2] === '自動補給') sup += e[3]; }));
+          const cap = +GM_getValue('autoCap', AUTO_CAP), onN = S5.filter(i => C[i].on).length, buyN = S5.filter(i => C[i].on && C[i].buy).length, stopN = S5.filter(i => C[i].on && C[i].buy && sd[i - 1].stop === td).length;
+          const sc = S5.map(i => GM_getValue('supCfg' + i, null)), supOn = sc.filter(x => x && x.on).length, it = Object.entries((sc.find(x => x && x.on && Object.keys(x.items || {}).length) || {}).items || {}).slice(0, 2).map(([n, v]) => `${n}低於 ${v[0]} 補到 ${v[1]}`).join('、');
+          const SA = GM_getValue('sellAll', null), sellOn = S5.filter(i => (GM_getValue('sell' + i, null) || {}).on).length, put = Object.values(GM_getValue('whRule', {}) || {}).filter(v => v === 'put').length, whAt = +GM_getValue('whAt', 40);
+          const M = GM_getValue('clsStdMeta', {}) || {}, stdT = Object.keys(M).map(c => `${c}照${shortN3(+M[c].src)}`).join('、'), bad = S5.filter(i => { const o = GM_getValue('stdOk' + i, null); return o && o.ok === false; }).length;
+          const tm = Math.max(1, Math.min(30, Math.round(+GM_getValue('tpMob', 6) || 6))), rh = +GM_getValue('reloadH', 0) || (GM_getValue('ptyAuto', false) ? 3 : RELOAD_HOURS);
+          const R = [['i_items', '沙漏羽毛', onN ? `自動吃${buyN ? '、額度夠就自己買箱' : ''}，至少存${KEEPT[C.keep] || C.keep + '%'}` : '現在沒有開', stopN ? `${stopN} 隻今天暫停買` : onN ? `${onN} 隻開啟` : '沒有開', !stopN && onN > 0, 'auto', 'sand'],
+            ['i_bag', '自動補給', it || '藥水、箭、食物快用完就自己補', supOn === SLOTS ? '5 隻開啟' : `${SLOTS - supOn} 隻沒開`, supOn === SLOTS, 'earn', 'cost'],
+            ['i_earn', '自動販賣', `五隻共用一份清單，共 ${((SA && SA.list) || []).length} 樣`, sellOn === SLOTS ? '5 隻開啟' : `${SLOTS - sellOn} 隻沒開`, sellOn === SLOTS, 'auto', 'auto'],
+            ['i_wh', '自動存倉庫', whAt ? `負重到 ${whAt}% 就回村，存你勾的 ${put} 樣` : '現在沒有開', whAt ? '開啟' : '沒有開', !!whAt, 'auto', 'auto'],
+            ['i_shield', '掛機設定', stdT || '還沒有指定各職業的標準', bad ? `${bad} 隻有差異` : '同職業一致', !bad, 'auto', 'set'],
+            ['i_tp', '怪太多就瞬移', `身邊怪物超過 ${tm} 隻就換位置`, '開啟', true, 'auto', 'set'],
+            ['i_reload', '自動重整登入', `每 ${rh} 小時重整，被踢下線會自己重新登入`, '開啟', true, 'auto', 'set'],
+            ['i_screen', '手機推播', '死亡、卡住、補給異常才通知', '看設定', true, 'auto', 'set']];
+          const wan = v => v >= 10000 ? (Math.round(v / 1000) / 10).toLocaleString() + ' 萬' : fmt(v);
+          au.innerHTML = `<div class="v5sp"><div class="t"><div class="m"><small>今天自動花掉</small><b>${wan(bx * SAND_PRICE + sup)}</b><span>沙漏箱 ${bx} 箱${sup ? '、補給 ' + fmt(sup) : ''}</span></div><button class="pb ${buyN ? 'pri' : ''}" data-ab>${buyN ? `自動買箱：${buyN} 隻開著` : '自動買箱：全關'}</button></div>
+            <div class="c"><div class="m">每天最多自動買箱<small>五隻合計，超過就停下來通知你</small></div><button class="pb" data-cp="-1" aria-label="減少上限">−</button><b>${cap ? wan(cap) : '不限制'}</b><button class="pb" data-cp="1" aria-label="增加上限">＋</button></div></div>
+            <div class="v3-h">自動規則　${R.length} 項</div><div class="v5rl">${R.map((r, k) => `<button class="v5ru" data-r="${k}"><img data-im="${r[0]}" src="${IM(r[0])}" alt=""><span class="m"><b>${r[1]}</b><small>${esc(r[2])}</small></span><span class="ch ${r[4] ? 'ok' : 'bad'}">${esc(r[3])}</span><i>›</i></button>`).join('')}</div>
+            <div class="hint">點任何一項進去改。買沙漏箱的錢每隻各算各的，詳細在「沙漏羽毛」。</div>`;
+          au.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const r = R[+b.dataset.r]; goSub(r[5], r[6]); });
+          au.querySelector('[data-ab]').onclick = () => { const c = sandCfg(), v = !buyN; S5.forEach(i => { c[i].buy = v; }); GM_setValue('sandCfg', c); toast(v ? '五隻都打開自動買箱' : '五隻都不自動買箱'); paintAuto(); };
+          au.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => { const d = +b.dataset.cp, c0 = +GM_getValue('autoCap', AUTO_CAP); let v = c0 ? c0 + d * SAND_PRICE : d < 0 ? 10 * SAND_PRICE : 0; if (v < SAND_PRICE) v = SAND_PRICE; if (v > 10 * SAND_PRICE) v = 0; GM_setValue('autoCap', v); paintAuto(); });
+        } catch (e) { au.innerHTML = '<div class="hint">讀取中…</div>'; _st(paintAuto, 800); } };
+        _fp.v5Auto = paintAuto; _fp.v5Act = () => { actSig = ''; paintAct(); };
+        _si(() => { if (document.hidden || !box.isConnected) return; paintBell(); paintAct(); if (au.offsetParent && !au.contains(document.activeElement)) paintAuto(); }, 3000);
+        const css = document.createElement('style'); css.id = 'pipiV5Css'; css.textContent = `
+#pipiCon .v3-hero{background:linear-gradient(180deg,rgba(10,15,24,.2),rgba(10,15,24,.9)),url(${IMG}banner.webp) center/cover no-repeat!important;padding:26px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))!important;align-items:flex-end!important}
+#pipiCon .pc-bar{background:#0a0f18!important;border-bottom:1px solid #26334a!important}
+#pipiCon .hd-t b{font-size:22px!important;font-weight:900!important;text-shadow:0 0 10px #45d6f5,0 0 2px #000}#pipiCon .hd-t span{font-weight:700;text-shadow:0 0 4px #000}
+#pipiCon .hd-b .pb{background:rgba(10,15,24,.78)!important;border:1px solid #45d6f5!important;border-radius:0!important;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);min-height:44px!important}
+#pipiCon #v5Bell{position:relative;overflow:visible}#pipiCon #v5Bell i{font-style:normal;min-width:18px;height:18px;border-radius:9px;background:#ff5f82;color:#0a0f18;font-size:12px;font-weight:700;line-height:18px;text-align:center;margin-left:2px;padding:0 4px;box-sizing:border-box}
+#pipiCon .pc-bnav{background:#090d18!important;border-top:1px solid #26334a!important}
+#pipiCon .pc-tab .v5i{width:30px;height:30px;border-radius:7px;opacity:.6;display:block}#pipiCon .pc-tab.on .v5i{opacity:1}
+#pipiCon .pc-bnav .pc-tab{border-top:2px solid transparent!important;min-height:58px!important}#pipiCon .pc-bnav .pc-tab.on{border-top-color:#45d6f5!important;font-weight:700!important}
+#pipiCon .pc-tabs:not(.pc-bnav) .pc-tab .v5i{width:24px;height:24px}
+#pipiCon .sg-bar button{flex:1 1 0!important;padding-left:4px!important;padding-right:4px!important;font-size:14px}
+#pipiCon #pcSum:empty{display:none}#pipiCon #pcSum{margin:0 0 12px}
+#pipiCon .v5th{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px}#pipiCon .v5th b{color:#ff8fa6;font-size:15px}
+#pipiCon .v5t{display:flex;align-items:center;gap:8px;background:#1c1220;border:1px solid #7a3148;padding:8px 12px;min-height:56px;margin:0 0 8px}
+#pipiCon .v5t .m{flex:1;min-width:0}#pipiCon .v5t .m b{display:block;font-size:14.5px;color:#fff;line-height:1.4}#pipiCon .v5t .m small{display:block;font-size:12.5px;color:#c9b3bd;line-height:1.45}
+#pipiCon .v5t .pb{min-height:44px!important;min-width:64px;border-radius:0!important;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);font-weight:700}
+#pipiCon .v5t .pb.pri{background:#ff5f82!important;border-color:#ff5f82!important;color:#0a0f18!important}#pipiCon .v5t .pb:not(.pri){background:transparent!important;border:1px solid #7a3148!important;color:#ff8fa6!important}#pipiCon .v5t .pb.x{min-width:44px;padding:0!important}
+#pipiCon .v5tm{display:block;width:100%;text-align:left;background:none;border:0;color:#ff8fa6;font-size:13.5px;min-height:36px;padding:0;cursor:pointer}
+#pipiCon #pcDash .kp{gap:8px!important}#pipiCon #pcDash .kp>div{background:#131b2a;border:1px solid #26334a;padding:8px 10px!important;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}
+#pipiCon #v3Ov{gap:0!important;background:#131b2a;border:1px solid #26334a;grid-template-columns:minmax(0,1fr)!important}#pipiCon .v5c{min-width:0}
+#pipiCon .v5c{border-bottom:1px solid #1c273a;cursor:pointer}#pipiCon .v5c:last-of-type{border-bottom:0}#pipiCon .v5c.open{background:#0f1622}
+#pipiCon .v5r{display:flex;align-items:center;gap:10px;padding:0 12px;min-height:70px}
+#pipiCon .v5r .pt{width:46px;height:46px;object-fit:cover;border:1px solid #45d6f5;border-radius:6px;flex:none}
+#pipiCon .v5m{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+#pipiCon .v5n{display:flex;align-items:baseline;gap:6px;white-space:nowrap;overflow:hidden}#pipiCon .v5n b{font-size:16px;color:#fff;line-height:1.3}#pipiCon .v5n small{font-size:12px;color:#8fa0b8;overflow:hidden;text-overflow:ellipsis}
+#pipiCon .v5b{display:flex;gap:4px}#pipiCon .v5b i{flex:1;height:5px;border-radius:3px;background:#2a1620;overflow:hidden}#pipiCon .v5b i b{display:block;height:5px;background:#ff5f82}#pipiCon .v5b i.mp{background:#14233a}#pipiCon .v5b i.mp b{background:#4f9dff}
+#pipiCon .v5s{font-size:12px;color:#8fa0b8;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pipiCon .v5g{text-align:right;flex:none}#pipiCon .v5g b{display:block;font-size:15px;font-weight:700;line-height:1.4;font-variant-numeric:tabular-nums}#pipiCon .v5g small{display:block;font-size:12px;color:#8fa0b8}
+#pipiCon .v5c>.v3-pend{margin:0 12px 8px}
+#pipiCon .v5x{padding:0 12px 12px;cursor:default}#pipiCon .v5x .kp{margin:4px 0 10px}#pipiCon .v5x .kp b{font-size:15px}
+#pipiCon .v5x .c-map{display:flex;align-items:center;gap:10px;margin:0 0 10px}#pipiCon .v5x .c-map img{width:64px;height:42px;object-fit:cover;border-radius:6px;border:1px solid #26334a;flex:none}#pipiCon .v5x .c-zn{font-size:14px;color:#fff}#pipiCon .v5x .c-hm{font-size:12.5px;color:#8fa0b8;line-height:1.5}
+#pipiCon .v5x .v4q{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0!important}#pipiCon .v5x .v4q button{flex-direction:column;gap:2px;min-height:58px;font-size:12.5px;padding:4px 0;border-radius:0;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}#pipiCon .v5x .v4q button img{width:26px;height:26px;border-radius:5px}
+#pipiCon .v5ab{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 6px}#pipiCon .v5ab .pb{min-height:46px;font-size:13px;font-weight:700;gap:6px;padding:0 4px;border-radius:0;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}#pipiCon .v5ab .pb img{width:24px;height:24px;border-radius:5px}
+#pipiCon .v5ab .pb.dan{background:#1c1220!important;border:1px solid #7a3148!important;color:#ff8fa6!important}
+#pipiCon .v5v{font-size:12px;color:#8fa0b8;margin:0 0 8px}
+#pipiCon .v5sp{background:#131b2a;border:1px solid #26334a;padding:12px;margin:0 0 14px}#pipiCon .v5sp .t,#pipiCon .v5sp .c{display:flex;align-items:center;gap:8px}#pipiCon .v5sp .c{border-top:1px solid #1c273a;margin-top:10px;padding-top:10px}
+#pipiCon .v5sp .m{flex:1;min-width:0;font-size:13.5px;line-height:1.4}#pipiCon .v5sp small{display:block;font-size:12px;color:#8fa0b8}#pipiCon .v5sp .t b{font-size:22px;color:#ffd85a;line-height:1.35;margin-right:6px}#pipiCon .v5sp .t span{font-size:13px;color:#8fa0b8}
+#pipiCon .v5sp .c b{min-width:76px;text-align:center;color:#ffd85a;font-size:15px}#pipiCon .v5sp .pb{min-height:44px;min-width:44px;border-radius:0;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);font-weight:700}
+#pipiCon .v5rl{background:#131b2a;border:1px solid #26334a}
+#pipiCon .v5ru{display:flex;align-items:center;gap:10px;width:100%;min-height:62px;padding:0 12px;background:none;border:0;border-bottom:1px solid #1c273a;color:#e8eef6;text-align:left;cursor:pointer;font:inherit}#pipiCon .v5ru:last-child{border-bottom:0}
+#pipiCon .v5ru img{width:38px;height:38px;border-radius:8px;flex:none}#pipiCon .v5ru .m{flex:1;min-width:0}#pipiCon .v5ru .m b{display:block;font-size:15px;line-height:1.4}#pipiCon .v5ru .m small{display:block;font-size:12px;color:#8fa0b8;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pipiCon .v5ru .ch{font-size:12px;font-weight:700;padding:3px 7px;flex:none}#pipiCon .v5ru .ch.ok{color:#3fe39a;background:#10261e;border:1px solid #1d5a41}#pipiCon .v5ru .ch.bad{color:#ff8fa6;background:#1c1220;border:1px solid #7a3148}#pipiCon .v5ru i{font-style:normal;color:#45d6f5;font-size:18px}
+#pipiCon .v5h{font-size:16px;font-weight:800;color:#ffd85a;margin:18px 0 8px}#pipiCon .v5h:first-child,#pipiCon .sg-off+.v5h{margin-top:4px}#pipiCon #v5Help{margin:0 0 12px}#pipiCon #v5Help .pb{width:100%;min-height:46px;justify-content:center;gap:8px}
+#pipiCon [data-pane=earn][data-sub=cost] #v5hRank{order:-4}#pipiCon [data-pane=earn][data-sub=cost] #v3Rank{order:-3}#pipiCon [data-pane=earn][data-sub=cost] #v5hCost{order:-2}#pipiCon [data-pane=earn][data-sub=abil] #v5hDead{order:5}#pipiCon [data-pane=earn][data-sub=abil] #v3Death{order:6}
+@media (min-width:761px){#pipiCon .sg-bar button{flex:0 0 auto!important;padding:0 16px!important}}`; document.documentElement.appendChild(css);
+      }
       window.__pipiState = () => ({ tab: curT, y: window.scrollY || box.scrollTop || 0, sh: shI, sub: shSub, by: shBd.scrollTop });
       let RST = null; try { RST = JSON.parse(sessionStorage.getItem('pipiRestore') || 'null'); sessionStorage.removeItem('pipiRestore'); } catch (e) {}
-      showTab(RST && RST.tab ? RST.tab : /^(chars|wh|craft|earn|log)$/.test(t0) ? t0 : 'chars'); tick();
+      showTab(RST && RST.tab ? RST.tab : /^(chars|auto|wh|earn|log)$/.test(t0) ? t0 : 'chars'); tick();
       if (RST) _st(() => { try { window.scrollTo(0, RST.y || 0); box.scrollTop = RST.y || 0; if (RST.sh) { shSub = RST.sub || 'st'; openSheet(RST.sh); _st(() => { shBd.scrollTop = RST.by || 0; }, 300); } toast('✅ 已自動更新到 v' + CORE_VERSION); } catch (e) {} }, 600);
     }
     const tm = _si(paint, 2000); paint();
@@ -3924,7 +4052,7 @@ const CORE_VERSION = '4.3.7';
   // ════════ 每天自動吃沙漏（中控「物品 → 沙漏羽毛」開關）：只用背包裡現有的沙漏和沙漏箱，不會自己買 ════════
   // 每個沙漏 60 分鐘、每 6 分鐘 1 根羽毛、每天上限 108 根（648 分鐘）、半夜 12 點重算；時間會疊加，跨過半夜的時間算明天的
   // 沙漏設定：keep＝至少存幾成；mode＝even 平均分／focus 集中給羽毛最多的那隻；1～5＝各角色 {on 自動吃, buy 自動買, auto 照收入算, max 固定吃幾個}
-  const SAND_PRICE = 1300000, SAND_LEFT = 200000;   // 買箱子時身上固定留 20 萬，買藥水和箭用
+  const SAND_PRICE = 1300000, SAND_LEFT = 200000, AUTO_CAP = 10400000;   // AUTO_CAP：五隻一天自動買箱最多花多少（中控「自動化」可以改，0＝不限）   // 買箱子時身上固定留 20 萬，買藥水和箭用
   const sandCfg = () => { const c = JSON.parse(JSON.stringify(GM_getValue('sandCfg', null) || { 4: { on: true, auto: 1, max: 10 } })); let k0 = 0; for (let i = 1; i <= SLOTS; i++) { const x = c[i] || {}; k0 = k0 || (x.on && +x.keep) || 0; c[i] = { on: !!x.on, buy: x.buy !== false, auto: x.auto === undefined ? 1 : x.auto ? 1 : 0, max: +x.max >= 11 ? 11 : 10 }; } c.keep = +c.keep || k0 || 50; c.mode = c.mode === 'even' ? 'even' : 'focus'; return c; };
   // 買箱子的額度每隻各算各的（天幣不能在角色之間搬）：每天加上「自己一天淨賺 ×（1 − 要存的比例）」，買一箱扣一箱的錢，沒用完留到隔天（最多留 4 箱的額度）
   // 背包裡已經有的沙漏和沙漏箱照吃，不受額度限制；固定吃 10／11 個的角色不看額度，用自己身上的錢買到夠
@@ -3968,6 +4096,8 @@ const CORE_VERSION = '4.3.7';
 const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 沙漏箱標價 ${pr.toLocaleString()}，購買按鈕${F.b.disabled ? '不能按' : '可以按'}`);
       if (n && pr !== SAND_PRICE) throw new Error(`價錢變成 ${pr.toLocaleString()}，先不買`);
       for (let k = 0; k < n && !PAUSE && !DEAD; k++) {
+        { const capA = +GM_getValue('autoCap', AUTO_CAP), tdA = new Date().toDateString(); let sp = 0; for (let z = 1; z <= SLOTS; z++) { const rz = z === +slot ? r : GM_getValue('sand' + z, null) || {}; if (rz.d === tdA) sp += (rz.buy || 0) * SAND_PRICE; }
+          if (capA && sp + SAND_PRICE > capA) throw new Error(`今天五隻自動買箱已經花 ${sp.toLocaleString()}，再買會超過你設的每天上限 ${capA.toLocaleString()}`); }
         F = find(); if (!F || F.b.disabled) throw new Error('購買按鈕不能按（天幣不夠或沒有包月）'); if (F.inp && num(F.inp.value) !== 1) throw new Error('購買數量不是 1，先不買');
         const g0 = sandGold(), seen = new Set([...document.querySelectorAll('button')].filter(visible)); r.buy = (r.buy || 0) + 1; r.buyAt = Date.now(); GM_setValue('sand' + slot, r); sandBoughtAt = Date.now();
         F.b.click(); await wait(1300);

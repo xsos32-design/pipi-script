@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.1.8';
+const CORE_VERSION = '4.1.9';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -3374,21 +3374,24 @@ const CORE_VERSION = '4.1.8';
       // ── 沙漏羽毛：每天自動吃、存量、離想換的東西還差多少 ──
       { const sv = document.createElement('div'); sv.id = 'v3Sand'; sv.className = 'pc-sec'; sv.style.margin = '12px 0'; pItems.appendChild(sv); let sl = 0, sk = '羽毛', ss = 'low', sq = '';
         const FE = [['守護戒指', 210], ['守護項鍊', 270], ['守護皮帶', 320], ['守護耳環', 380], ['抗魔戒指', 320], ['抗魔項鍊', 350], ['抗魔皮帶', 320], ['抗魔耳環', 380], ['多羅皮帶', 160], ['精神腰帶', 160]], ES = [['矮人的齒輪(1小時)', 15], ['說話之島的回憶', 300], ['遺忘之島的回憶', 300], ['體力戒指', 480], ['特里亞的回憶', 500], ['體力皮帶', 550]];
-        const cfg = () => GM_getValue('sandCfg', null) || { 4: { on: true, max: 10 } }, hm = t => new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
-        const paintSand = () => { const C = cfg(), now = Date.now(), I = i => { const b = (GM_getValue('bag' + i, null) || {}).items || {}, r = GM_getValue('sand' + i, null) || {}, td = r.d === new Date().toDateString(), c = C[i] || {}; return { i, on: !!c.on, max: +c.max || 10, n: td ? r.n || 0 : 0, u: r.until || 0, err: r.err, warn: td && r.warn, h: b['畢克斯的沙漏'] || 0, x: b['畢克斯的沙漏箱'] || 0, f: b['畢克斯的羽毛'] || 0, e: b['畢克斯的精髓'] || 0, bt: (GM_getValue('bag' + i, null) || {}).t }; };
-          const A = [1, 2, 3, 4, 5].map(I); if (!sl) sl = (A.find(a => a.on) || A.slice().sort((a, b) => b.f - a.f)[0]).i; const a = A[sl - 1], stock = a.h + a.x * 3, per = a.max >= 11 ? 108 : a.max * 10, G = (sk === '羽毛' ? FE : ES).filter(x => !sq || x[0].includes(sq)).sort((p, q) => ss === 'low' ? p[1] - q[1] : ss === 'high' ? q[1] - p[1] : p[0].localeCompare(q[0], 'zh-TW')), have = sk === '羽毛' ? a.f : a.e, rate = sk === '羽毛' ? 10 : 6;
+        const cfg = () => GM_getValue('sandCfg', null) || { 4: { on: true, auto: 1, keep: 50, max: 10 } }, hm = t => new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+        const paintSand = () => { const C = cfg(), now = Date.now(), I = i => { const b = (GM_getValue('bag' + i, null) || {}).items || {}, r = GM_getValue('sand' + i, null) || {}, td = r.d === new Date().toDateString(), c = C[i] || {}; return { i, on: !!c.on, auto: c.auto ? 1 : 0, keep: +c.keep || 50, mx: +c.max || 10, max: sandMax(c), n: td ? r.n || 0 : 0, u: r.until || 0, err: r.err, warn: td && r.warn, h: b['畢克斯的沙漏'] || 0, x: b['畢克斯的沙漏箱'] || 0, f: b['畢克斯的羽毛'] || 0, e: b['畢克斯的精髓'] || 0, bt: (GM_getValue('bag' + i, null) || {}).t }; };
+          const A = [1, 2, 3, 4, 5].map(I); if (!sl) sl = (A.find(a => a.on) || A.slice().sort((a, b) => b.f - a.f)[0]).i; const a = A[sl - 1], stock = a.h + a.x * 3, B = sandBudget(a.keep), gd = num((GM_getValue('st' + sl, null) || {}).gold || '0'), dc = a.auto ? B.cost : Math.round(a.max / 3 * 1300000), per = a.max >= 11 ? 108 : a.max * 10, G = (sk === '羽毛' ? FE : ES).filter(x => !sq || x[0].includes(sq)).sort((p, q) => ss === 'low' ? p[1] - q[1] : ss === 'high' ? q[1] - p[1] : p[0].localeCompare(q[0], 'zh-TW')), have = sk === '羽毛' ? a.f : a.e, rate = sk === '羽毛' ? 10 : 6;
           mh(sv).innerHTML = `<div class="v3-seg">${A.map(x => `<button class="pb sm ${x.i === sl ? 'pri' : ''}" data-sl="${x.i}">${esc(shortN(x.i))}</button>`).join('')}</div>
             <div class="kp two"><div><small>身上羽毛</small><b>${fmt(a.f)} 根</b></div><div><small>身上精髓</small><b>${fmt(a.e)} 個</b></div><div><small>今天吃了</small><b>${a.n} 個沙漏</b></div><div><small>還有存貨</small><b>${stock} 個沙漏</b></div></div>
             <div class="lr"><div class="lr-h" style="cursor:default"><div class="m"><b>每天自動吃沙漏</b><small>${a.on ? (a.err ? '⚠ ' + esc(a.err) : a.u > now ? '累積中，到 ' + hm(a.u) + (new Date(a.u).toDateString() !== new Date().toDateString() ? '（明天）' : '') : a.warn ? '沙漏用完了' : '等這一組掛機時就會吃') : '目前關閉'}</small></div><div class="r"><button class="pb sm ${a.on ? 'pri' : ''}" data-on>${a.on ? '已開啟' : '開啟'}</button></div></div></div>
-            <div class="v3-seg"><button class="pb sm ${a.max < 11 ? 'pri' : ''}" data-mx="10">一天 10 個，100 根最省</button><button class="pb sm ${a.max >= 11 ? 'pri' : ''}" data-mx="11">一天 11 個，拿滿 108 根</button></div>
-            <div class="hint">${stock < a.max ? `存貨不夠吃一整天，要再買 ${Math.ceil((a.max - stock) / 3)} 箱（${fmt(Math.ceil((a.max - stock) / 3) * 1300000)} 天幣）。` : `存貨夠再吃 ${Math.floor(stock / a.max)} 天。`}箱子由你自己買，不會自動買。不用進網咖地監，在哪裡掛機都會累積。</div>
+            <div class="v3-h">一天買幾箱</div>
+            <div class="v3-seg"><button class="pb sm ${a.auto ? 'pri' : ''}" data-md="auto">照收入自動算</button><button class="pb sm ${!a.auto && a.mx < 11 ? 'pri' : ''}" data-md="10">固定吃 10 個</button><button class="pb sm ${!a.auto && a.mx >= 11 ? 'pri' : ''}" data-md="11">固定吃 11 個</button></div>
+            ${a.auto ? `<div class="v3-seg">${[[30, '存三成'], [50, '存一半'], [70, '存七成']].map(([k, t]) => `<button class="pb sm ${k === a.keep ? 'pri' : ''}" data-kp="${k}">至少${t}</button>`).join('')}</div>` : ''}
+            <div class="kp two"><div><small>五隻一天賺</small><b>${fmt(B.inc)}</b></div><div><small>買箱子花</small><b>${a.auto ? B.box + ' 箱，' : ''}${fmt(dc)}</b></div><div><small>一天還能存</small><b style="color:${B.inc - dc > 0 ? '#3fe39a' : '#ff8aa0'}">${fmt(B.inc - dc)}</b></div><div><small>一天拿到羽毛</small><b>${per} 根</b></div></div>
+            <div class="hint">${esc(shortN(sl))} 身上 ${fmt(gd)} 天幣，現在買得起 ${Math.floor(gd / 1300000)} 箱；不夠要從別隻面對面交易過來。${a.max && stock < a.max ? `存貨不夠吃一整天，要再買 ${Math.ceil((a.max - stock) / 3)} 箱。` : a.max ? `存貨夠再吃 ${Math.floor(stock / a.max)} 天。` : '現在的收入，照這個存錢比例買不起箱子，先不吃。'}箱子由你自己買。不用進網咖地監，在哪裡掛機都會累積。</div>
             <div class="v3-h">離想換的東西還差多少</div><div class="v3-seg">${['羽毛', '精髓'].map(k => `<button class="pb sm ${k === sk ? 'pri' : ''}" data-sk="${k}">用${k}換</button>`).join('')}</div>
             <div class="fl"><input class="v3-in" data-sq placeholder="找物品名稱" value="${esc(sq)}"><select class="v3-in" data-ss>${[['low', '便宜→貴'], ['high', '貴→便宜'], ['name', '依名稱']].map(([k, t]) => `<option value="${k}" ${k === ss ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-            ${G.map(([n, q]) => { const d = Math.max(0, q - have), day = sk === '羽毛' ? per : Math.min(11, a.max) * 6, sg = Math.ceil(d / rate), bx = Math.max(0, Math.ceil((sg - stock) / 3)); return `<div class="lr"><div class="lr-h" style="cursor:default"><div class="m"><b>${esc(n)}</b><small>要 ${q} ${sk === '羽毛' ? '根' : '個'}${d ? `，約 ${Math.ceil(d / day)} 天` : ''}</small></div><div class="r"><b style="color:${d ? '#ffd85a' : '#3fe39a'}">${d ? '還差 ' + d : '可以換了'}</b><small>${d ? (bx ? `再買 ${bx} 箱` : '現有沙漏就夠') : '奇岩村皮賽爾'}</small></div></div></div>`; }).join('') || '<div class="none">沒有找到</div>'}
+            ${G.map(([n, q]) => { const d = Math.max(0, q - have), day = sk === '羽毛' ? per : Math.min(11, a.max) * 6, sg = Math.ceil(Math.max(0, d - Math.floor(Math.max(0, a.u - now) / (sk === '羽毛' ? 360000 : 600000))) / rate), bx = Math.max(0, Math.ceil((sg - stock) / 3)); return `<div class="lr"><div class="lr-h" style="cursor:default"><div class="m"><b>${esc(n)}</b><small>要 ${q} ${sk === '羽毛' ? '根' : '個'}${d && day ? `，約 ${Math.ceil(d / day)} 天` : ''}</small></div><div class="r"><b style="color:${d ? '#ffd85a' : '#3fe39a'}">${d ? '還差 ' + d : '可以換了'}</b><small>${d ? (bx ? `再買 ${bx} 箱` : '現有沙漏就夠') : '奇岩村皮賽爾'}</small></div></div></div>`; }).join('') || '<div class="none">沒有找到</div>'}
             <div class="hint">背包資料 ${a.bt ? hm(a.bt) + ' 讀的' : '還沒讀到'}，約 30 分鐘更新一次。羽毛換的東西每樣每天限 1 件。</div>`;
-          const set = f => { const c = JSON.parse(JSON.stringify(cfg())); c[sl] = { on: a.on, max: a.max, ...f }; GM_setValue('sandCfg', c); paintSand(); };
+          const set = f => { const c = JSON.parse(JSON.stringify(cfg())); c[sl] = { on: a.on, auto: a.auto, keep: a.keep, max: a.mx, ...f }; GM_setValue('sandCfg', c); paintSand(); };
           sv.querySelectorAll('[data-sl]').forEach(b => b.onclick = () => { sl = +b.dataset.sl; paintSand(); }); sv.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => { sk = b.dataset.sk; paintSand(); });
-          sv.querySelectorAll('[data-mx]').forEach(b => b.onclick = () => set({ max: +b.dataset.mx })); sv.querySelector('[data-on]').onclick = () => set({ on: !a.on });
+          sv.querySelectorAll('[data-md]').forEach(b => b.onclick = () => set(b.dataset.md === 'auto' ? { auto: 1 } : { auto: 0, max: +b.dataset.md })); sv.querySelectorAll('[data-kp]').forEach(b => b.onclick = () => set({ keep: +b.dataset.kp })); sv.querySelector('[data-on]').onclick = () => set({ on: !a.on });
           sv.querySelector('[data-ss]').onchange = e => { ss = e.target.value; paintSand(); };
           const q = sv.querySelector('[data-sq]'); q.oninput = () => { sq = q.value.trim(); clearTimeout(q._t); q._t = _st(paintSand, 350); }; };
         _fp.v3Sand = () => { if (sv.offsetParent) paintSand(); }; }
@@ -3895,6 +3898,11 @@ const CORE_VERSION = '4.1.8';
   }, 2500);
   // ════════ 每天自動吃沙漏（中控「物品 → 沙漏羽毛」開關）：只用背包裡現有的沙漏和沙漏箱，不會自己買 ════════
   // 每個沙漏 60 分鐘、每 6 分鐘 1 根羽毛、每天上限 108 根（648 分鐘）、半夜 12 點重算；時間會疊加，跨過半夜的時間算明天的
+  // 照收入決定一天買幾箱：五隻最近一天實際淨賺（扣掉手動買賣），留下要存的比例，剩的才拿來買箱子；一天最多 3 箱
+  const sandBudget = keep => { let inc = 0; const kd = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    for (let i = 1; i <= SLOTS; i++) { const D = GM_getValue('day' + i, {}) || {}, a = D[kd(Date.now())], b = D[kd(Date.now() - 864e5)], r = a && a.m >= 360 ? a : b && b.m >= 360 ? b : null; if (r) inc += Math.max(0, (r.g1 || 0) - (r.g0 || 0) + (r.man || 0)) / r.m * 1440; }
+    const box = Math.max(0, Math.min(3, Math.floor(inc * (100 - keep) / 100 / 1300000))); return { inc: Math.round(inc), box, cost: box * 1300000, save: Math.round(inc - box * 1300000) }; };
+  const sandMax = C => C.auto ? sandBudget(+C.keep || 50).box * 3 : Math.min(11, Math.max(1, +C.max || 10));
   let sandBusy = false, sandWait = 0;
   const sandLeft = () => { try { const f = x => { const a = x.split(':').map(Number); return a.length === 3 ? a[0] * 60 + a[1] + a[2] / 60 : a[0] + a[1] / 60; };
       for (const e of document.querySelectorAll('span,small,b,i,em,strong,div,p,time')) { if (e.children.length > 3 || !e.textContent || e.textContent.length > 40 || e.closest('#pipiMenu')) continue; const x = e.textContent.replace(/\s+/g, '');
@@ -3904,9 +3912,9 @@ const CORE_VERSION = '4.1.8';
     while (n < max && u < mid - 10 * 60000 && T + Math.min(60, (mid - u) / 60000) <= lim + 0.01) { T += Math.min(60, (mid - u) / 60000); u += 3600e3; n++; k++; } return k; };
   const sandDay = (r, now) => { const d0 = new Date(now).setHours(0, 0, 0, 0), d = new Date(d0).toDateString(); if (r.d !== d) { r.carry = Math.max(0, Math.min((r.until || 0) - d0, 864e5)) / 60000; r.n = 0; r.d = d; r.warn = 0; } return r; };
   setInterval(async () => {
-    const C = (GM_getValue('sandCfg', null) || { 4: { on: true, max: 10 } })[slot]; if (!C || !C.on || sandBusy || Date.now() < sandWait || step !== 'done' || craftBusy || whBusy || supplyBusy || cmdBusy || cfgBusy || itemBusy || petBusy || sellBusy || ruiBusy || leaf(/安全區休息中/)) return;
+    const C = (GM_getValue('sandCfg', null) || { 4: { on: true, auto: 1, keep: 50, max: 10 } })[slot]; if (!C || !C.on || sandBusy || Date.now() < sandWait || step !== 'done' || craftBusy || whBusy || supplyBusy || cmdBusy || cfgBusy || itemBusy || petBusy || sellBusy || ruiBusy || leaf(/安全區休息中/)) return;
     if (!document.querySelector('button.mobile-ats')) return;
-    const max = Math.min(11, Math.max(1, +C.max || 10)), now = Date.now(), r = sandDay(GM_getValue('sand' + slot, null) || {}, now), lf = sandLeft();
+    const max = sandMax(C), now = Date.now(), r = sandDay(GM_getValue('sand' + slot, null) || {}, now), lf = sandLeft();
     if (lf != null) r.until = now + lf * 60000;   // 畫面上看得到剩餘時間就以畫面為準
     { const b = GM_getValue('bag' + slot, null), F = r.fh || []; if (b && b.items && (!F.length || b.t > F[0][0])) { F.unshift([b.t, b.items['畢克斯的羽毛'] || 0, b.items['畢克斯的精髓'] || 0]); r.fh = F.slice(0, 120); } }
     const need = sandPlan(r, now, max); r.t = now; GM_setValue('sand' + slot, r); if (!need) return;

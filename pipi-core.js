@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '5.0.5';
+const CORE_VERSION = '5.0.6';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -371,7 +371,7 @@ const CORE_VERSION = '5.0.5';
     _si(() => { if (CONSOLE_ONLY || PAUSE || DEAD || step === 'done') { notDoneAt = Date.now(); return; }
       if (Date.now() - notDoneAt > 4 * 60000) { notDoneAt = Date.now(); try { const seenTxt = [...document.querySelectorAll('dialog[open], [role=dialog], .modal, button')].filter(visible).map(e => (e.innerText || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 12).join('｜').slice(0, 220); log('🧯 登入流程卡超過 4 分鐘（步驟=' + step + '），自動重整。當時畫面上有：' + seenTxt); } catch (e) {} location.reload(); } }, 15000); }
   stepRef = () => step;
-  const started = Date.now();
+  let started = Date.now();
   const retry = +(sessionStorage.getItem('pipiRetry') || 0);
   log(`🔄 頁面載入（${retry ? '第' + retry + '次重試' : '定時重整'}）`);
 
@@ -410,8 +410,11 @@ const CORE_VERSION = '5.0.5';
     }
   }
 
+  // 腳本自己叫角色去村莊辦事（買沙漏箱、讀倉庫）時會先標「停在村莊」；辦到一半被踢或重整，標記會留著 → 開頁時收掉，不然會一直站在村莊
+  { const ha = GM_getValue('holdAuto' + slot, 0); if (ha) { GM_setValue('hold' + slot, ha.prev ? 1 : 0); GM_setValue('holdAuto' + slot, 0); log('🧹 上次去村莊辦事（買沙漏箱／讀倉庫）途中斷線，已取消「停在村莊」，回去掛機'); } }
   const timer = setInterval(() => {
     try {
+      if (step === 'done' && GM_getValue('hold' + slot, 0)) started = Date.now();   // 你叫它停在村莊的時候不算卡住
       if (Date.now() - started > 15 * 60 * 1000) { giveUp('15 分鐘內沒完成'); return; }
       const sel = document.getElementById('selectScreen');
 
@@ -4120,7 +4123,7 @@ const CORE_VERSION = '5.0.5';
   async function sandBuy(n, r) {
     if (whBusy || craftBusy || PAUSE || DEAD) return 0; craftBusy = true; const wait = ms => new Promise(q => _st(q, ms)), btn = re => [...document.querySelectorAll('button')].find(b => visible(b) && re.test((b.innerText || '').trim())); let got = 0;
     try {
-      GM_setValue('hold' + slot, 1); log(n ? `🛒 去奇岩村買 ${n} 個沙漏箱` : '🛒 試走一趟奇岩村（不買東西）'); closePopups(); await wait(400);
+      GM_setValue('holdAuto' + slot, { t: Date.now(), prev: 0 }); GM_setValue('hold' + slot, 1); log(n ? `🛒 去奇岩村買 ${n} 個沙漏箱` : '🛒 試走一趟奇岩村（不買東西）'); closePopups(); await wait(400);
       if (!leaf(/安全區休息中/)) { const rb = [...document.querySelectorAll('button.mobile-return-town')].find(visible) || btn(/^回村$/); if (rb) { rb.click(); await wait(4500); } const c = btn(/繼續我的冒險/); if (c) { c.click(); await wait(1200); } }
       const pn = document.querySelector('section.zone-panel'), tb = pn && pn.querySelector('[data-zone-tab=village]'); if (tb) { tb.click(); await wait(600); }
       const it = pn && pn.querySelector('.zone-item'); if (!it) throw new Error('打不開傳送清單'); it.click(); await wait(1800);
@@ -4145,11 +4148,12 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
         got++; { const a1 = GM_getValue('sandAl' + slot, null); if (a1 && sandCfg()[slot].auto) GM_setValue('sandAl' + slot, { ...a1, a: a1.a - SAND_PRICE }); const sb = GM_getValue('bag' + slot, null) || { t: 0, items: {} }; sb.items = sb.items || {}; sb.items['畢克斯的沙漏箱'] = (sb.items['畢克斯的沙漏箱'] || 0) + 1; GM_setValue('bag' + slot, sb); } log(`🛒 買到 1 個沙漏箱，花 ${SAND_PRICE.toLocaleString()} 天幣（今天第 ${r.buy} 箱）`);
       }
     } catch (e) { log('⚠ 買沙漏箱：' + e.message); if (n) { r.err = '買箱子：' + e.message; r.stop = new Date().toDateString(); GM_setValue('sand' + slot, r); notify(`⚠ ${acc.c} 買沙漏箱沒成功`, e.message + '。今天不再自動買，請到中控看一下。', 4); } }
-    closePopups(); await wait(500); GM_setValue('hold' + slot, 0); craftBusy = false; if (leaf(/安全區休息中/)) step = 'hunt'; return got;
+    closePopups(); await wait(500); GM_setValue('hold' + slot, 0); GM_setValue('holdAuto' + slot, 0); craftBusy = false; if (leaf(/安全區休息中/)) step = 'hunt'; return got;
   }
   setInterval(() => { if (!GM_getValue('sandTry' + slot, 0) || step !== 'done' || sandBusy || whBusy || craftBusy || supplyBusy || cmdBusy || cfgBusy || itemBusy) return; GM_setValue('sandTry' + slot, 0); sandBusy = true; sandBuy(0, {}).finally(() => { sandBusy = false; }); }, 5000);
   setInterval(async () => {
     const SC = sandCfg(), C = SC[slot]; if (!C.on || sandBusy || Date.now() < sandWait || step !== 'done' || craftBusy || whBusy || supplyBusy || cmdBusy || cfgBusy || itemBusy || petBusy || sellBusy || ruiBusy || leaf(/安全區休息中/)) return;
+    { const d = new Date(), hm = d.getHours() * 60 + d.getMinutes(); if (hm >= 1435 || hm < 8) return; }   // 23:55～00:08 不動：遊戲半夜 12 點會把人踢回登入畫面，這時去買箱子會半路斷掉
     if (!document.querySelector('button.mobile-ats') || performance.now() < 180000) return;   // 剛登入 3 分鐘內不動：遊戲的背包還沒同步完，吃了畫面也不會變
     { const a0 = GM_getValue('sandAl' + slot, null), td = new Date().toDateString(); if (C.auto && (!a0 || a0.d !== td)) GM_setValue('sandAl' + slot, { d: td, a: sandAlOf(slot, SC) }); }
     const BG = sandBudget(SC), max = BG.max[slot] || 0, now = Date.now(), r = sandDay(GM_getValue('sand' + slot, null) || {}, now), lf = sandLeft();
@@ -4187,7 +4191,7 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
   // 只讀倉庫（不存不領）：中控按「讀倉庫」
   async function whRead() {
     const wait = ms => new Promise(r => _st(r, ms)), wasTown = !!leaf(/安全區休息中/), held = GM_getValue('hold' + slot, 0);
-    try { GM_setValue('hold' + slot, 1); closePopups(); await wait(400);
+    try { GM_setValue('holdAuto' + slot, { t: Date.now(), prev: held }); GM_setValue('hold' + slot, 1); closePopups(); await wait(400);
       if (!wasTown) { const rb = [...document.querySelectorAll('button.mobile-return-town')].find(visible) || [...document.querySelectorAll('button')].find(b => visible(b) && /^回村$/.test((b.innerText || '').trim())); if (!rb) throw new Error('找不到「回村」'); rb.click(); await wait(4500); const c = [...document.querySelectorAll('button')].find(b => visible(b) && /繼續我的冒險/.test(b.innerText || '')); if (c) { c.click(); await wait(1200); } }
       const nb = document.querySelector('button.mobile-find-npc'); if (nb) nb.click(); await wait(1500);
       const row = [...document.querySelectorAll('button.er-rs-npc-row')].find(b => /倉庫/.test(b.innerText || b.getAttribute('aria-label') || '') && !/旅館|血盟/.test(b.innerText || b.getAttribute('aria-label') || '')); if (!row) throw new Error('找不到倉庫 NPC'); row.click(); await wait(2500);
@@ -4199,7 +4203,7 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
       const cx = [...d.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '取消'); if (cx) { cx.click(); await wait(500); } closePopups(); await wait(500);
       GM_setValue('whInv' + slot, { t: Date.now(), by: acc.c, items: inv }); log(`📦 讀倉庫：${Object.keys(inv).length} 種`);
     } catch (e) { log('⚠ 讀倉庫失敗：' + e.message); closePopups(); }
-    GM_setValue('hold' + slot, held);
+    GM_setValue('hold' + slot, held); GM_setValue('holdAuto' + slot, 0);
   }
   setInterval(() => { const q = GM_getValue('whReadq' + slot, 0); if (!q || craftBusy || whBusy || supplyBusy || cmdBusy || cfgBusy || CONSOLE_ONLY || DEAD || step !== 'done') return; GM_setValue('whReadq' + slot, 0); craftBusy = true; whRead().finally(() => { craftBusy = false; const c = GM_getValue('cfgq' + slot, []) || []; if (!c.some(x => x.bag)) { c.push({ bag: 1 }); GM_setValue('cfgq' + slot, c); } }); }, 5000);
   setInterval(() => { const J = GM_getValue('craftq' + slot, null); if (!J || J.st || craftBusy || CONSOLE_ONLY || DEAD || step !== 'done' || whBusy || supplyBusy || cmdBusy || cfgBusy || mktBusy || (typeof ruiBusy !== 'undefined' && ruiBusy) || (typeof sellBusy !== 'undefined' && sellBusy)) return;

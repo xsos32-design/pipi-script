@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.3.0';
+const CORE_VERSION = '4.3.1';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -3393,7 +3393,7 @@ const CORE_VERSION = '4.3.0';
             h += `<div class="kp two"><div><small>身上羽毛</small><b>${fmt(a.f)} 根</b></div><div><small>身上精髓</small><b>${fmt(a.e)} 個</b></div><div><small>今天吃了</small><b>${a.n} 個沙漏</b></div><div><small>還有存貨</small><b>${a.stock} 個沙漏</b></div></div>
               ${sw('每天自動吃沙漏', say(a), a.on, 'on')}${sw('不夠時自動去買', a.stop ? '今天買失敗，明天再試' : a.buy ? `今天自動買了 ${a.bn} 箱` : '只會通知你', a.buy, 'by')}
               <div class="v3-h">一天吃多少</div>${seg(AM, amt(a), 'md')}
-              <div class="hint">${a.on ? (a.m ? `一天 ${+(a.m / 3).toFixed(1)} 箱，花 ${fmt(Math.round(a.m / 3 * SAND_PRICE))}，拿 ${per} 根羽毛。` : '現在的預算輪不到這一隻。') : ''}身上 ${fmt(a.gd)} 天幣，買得起 ${Math.floor(a.gd / SAND_PRICE)} 箱；不夠要你從別隻面對面交易過來。不用進網咖地監，在哪裡掛機都會累積。</div>
+              <div class="hint">${a.on ? (a.m ? `一天 ${+(a.m / 3).toFixed(1)} 箱，花 ${fmt(Math.round(a.m / 3 * SAND_PRICE))}，拿 ${per} 根羽毛。` : '現在的預算輪不到這一隻。') : ''}身上 ${fmt(a.gd)} 天幣，留 20 萬買補給後，買得起 ${Math.max(0, Math.floor((a.gd - SAND_LEFT) / SAND_PRICE))} 箱；不夠就等自己賺夠再買，每小時看一次。不用進網咖地監，在哪裡掛機都會累積。</div>
               <div class="v3-h">離想換的東西還差多少</div>${seg([['羽毛', '用羽毛換'], ['精髓', '用精髓換']], sk, 'sk')}
               <div class="fl"><input class="v3-in" data-sq placeholder="找物品名稱" value="${esc(sq)}"><select class="v3-in" data-ss>${[['low', '便宜→貴'], ['high', '貴→便宜'], ['name', '依名稱']].map(([k, t]) => `<option value="${k}" ${k === ss ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
               ${G.map(([n, q, ef]) => { const d = Math.max(0, q - have), day = sk === '羽毛' ? per : a.m * 6, sg = Math.ceil(Math.max(0, d - Math.floor(Math.max(0, a.u - now) / (sk === '羽毛' ? 360000 : 600000))) / rate), bx = Math.max(0, Math.ceil((sg - a.stock) / 3)); return `<div class="lr"><div class="lr-h" style="cursor:default"><div class="m"><b>${esc(n)}</b><small>${ef ? esc(ef) + '<br>' : ''}要 ${q} ${sk === '羽毛' ? '根' : '個'}${d && day ? `，約 ${Math.ceil(d / day)} 天` : ''}</small></div><div class="r"><b style="color:${d ? '#ffd85a' : '#3fe39a'}">${d ? '還差 ' + d : '可以換了'}</b><small>${d ? (bx ? `再買 ${bx} 箱` : '現有沙漏就夠') : '奇岩村皮賽爾'}</small></div></div></div>`; }).join('') || '<div class="none">沒有找到</div>'}
@@ -3917,7 +3917,7 @@ const CORE_VERSION = '4.3.0';
   // ════════ 每天自動吃沙漏（中控「物品 → 沙漏羽毛」開關）：只用背包裡現有的沙漏和沙漏箱，不會自己買 ════════
   // 每個沙漏 60 分鐘、每 6 分鐘 1 根羽毛、每天上限 108 根（648 分鐘）、半夜 12 點重算；時間會疊加，跨過半夜的時間算明天的
   // 沙漏設定：keep＝至少存幾成；mode＝even 平均分／focus 集中給羽毛最多的那隻；1～5＝各角色 {on 自動吃, buy 自動買, auto 照收入算, max 固定吃幾個}
-  const SAND_PRICE = 1300000;
+  const SAND_PRICE = 1300000, SAND_LEFT = 200000;   // 買箱子時身上固定留 20 萬，買藥水和箭用
   const sandCfg = () => { const c = JSON.parse(JSON.stringify(GM_getValue('sandCfg', null) || { 4: { on: true, auto: 1, max: 10 } })); let k0 = 0; for (let i = 1; i <= SLOTS; i++) { const x = c[i] || {}; k0 = k0 || (x.on && +x.keep) || 0; c[i] = { on: !!x.on, buy: x.buy !== false, auto: x.auto === undefined ? 1 : x.auto ? 1 : 0, max: +x.max >= 11 ? 11 : 10 }; } c.keep = +c.keep || k0 || 50; c.mode = c.mode === 'even' ? 'even' : 'focus'; return c; };
   // 照收入決定一天買幾箱：五隻最近一天實際淨賺（不算手動和自動買東西花掉的），留下要存的比例，剩的才買箱子；每隻一天最多 3 箱
   const sandBudget = c => { let inc = 0; const kd = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -3991,8 +3991,8 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
       sandWait = Date.now() + (want ? 60 : 2) * 60000;
     } catch (e) { r.err = e.message; sandWait = Date.now() + 30 * 60000; GM_setValue('sand' + slot, r); log('⚠ 自動吃沙漏：' + e.message + '，30 分鐘後再試'); }
     closePopups(); itemBusy = false;
-    if (want && C.buy && r.stop !== new Date().toDateString()) { const cap = Math.min(want, Math.ceil(max / 3) - (r.buy || 0)), gold = sandGold(), n = Math.min(cap, Math.floor(gold / SAND_PRICE));
-      if (cap > 0 && n < cap && !r.warn) { r.warn = 1; GM_setValue('sand' + slot, r); log(`⏳ 沙漏箱還要買 ${cap} 箱，天幣只夠買 ${n} 箱`); notify(`⏳ ${acc.c} 天幣不夠買沙漏箱`, `今天還要買 ${cap} 箱（${(cap * SAND_PRICE).toLocaleString()}），身上只有 ${gold.toLocaleString()}，先買 ${n} 箱。要多吃就從別隻交易天幣過來。`, 3); }
+    if (want && C.buy && r.stop !== new Date().toDateString()) { const cap = Math.min(want, Math.ceil(max / 3) - (r.buy || 0)), gold = sandGold(), n = Math.min(cap, Math.max(0, Math.floor((gold - SAND_LEFT) / SAND_PRICE)));
+      if (cap > 0 && n < cap && !r.warn) { r.warn = 1; GM_setValue('sand' + slot, r); log(`⏳ 今天還想買 ${cap} 箱沙漏，天幣先夠買 ${n} 箱，其他等自己賺夠再買`); }
       if (n > 0) { const got = await sandBuy(n, r); if (got) sandWait = 0; } }
     sandBusy = false; const q = GM_getValue('cfgq' + slot, []) || []; if (ate && !q.some(c => c.bag)) { q.push({ bag: 1 }); GM_setValue('cfgq' + slot, q); }
   }, 30000);

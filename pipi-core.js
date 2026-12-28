@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.3.3';
+const CORE_VERSION = '4.3.4';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -3961,7 +3961,7 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
         F = find(); if (!F || F.b.disabled) throw new Error('購買按鈕不能按（天幣不夠或沒有包月）'); if (F.inp && num(F.inp.value) !== 1) throw new Error('購買數量不是 1，先不買');
         const g0 = sandGold(), seen = new Set([...document.querySelectorAll('button')].filter(visible)); r.buy = (r.buy || 0) + 1; r.buyAt = Date.now(); GM_setValue('sand' + slot, r); sandBoughtAt = Date.now();
         F.b.click(); await wait(1300);
-        const ok = [...document.querySelectorAll('button')].find(b => visible(b) && !seen.has(b) && /^(確定|確認|購買|確認購買|確定購買)$/.test((b.innerText || '').trim()) && (() => { let c = b; for (let z = 0; z < 6 && c; z++, c = c.parentElement) if (/沙漏箱/.test(c.innerText || '')) return true; return false; })()); if (ok) { ok.click(); await wait(1300); }
+        const ok = [...document.querySelectorAll('button')].find(b => visible(b) && !seen.has(b) && /^(確定|確認|確認購買|確定購買)$/.test((b.innerText || '').trim()) && b.closest('dialog[open],[role=dialog]') && /沙漏箱/.test(b.closest('dialog[open],[role=dialog]').innerText || '')); if (ok && g0 - sandGold() < SAND_PRICE * 0.9) { ok.click(); await wait(1300); }
         for (let z = 0; z < 6 && g0 - sandGold() < SAND_PRICE * 0.9; z++) await wait(1000);
         const d = g0 - sandGold(); if (d < SAND_PRICE * 0.9 || d > SAND_PRICE * 1.05) { const nw = [...document.querySelectorAll('button')].filter(b => visible(b) && !seen.has(b)).map(b => (b.innerText || '').trim().slice(0, 12)).slice(0, 6).join('、'); throw new Error(`按了購買但天幣變化是 ${d.toLocaleString()}，先停手${nw ? '（畫面多了：' + nw + '）' : ''}`); }
         got++; log(`🛒 買到 1 個沙漏箱，花 ${SAND_PRICE.toLocaleString()} 天幣（今天第 ${r.buy} 箱）`);
@@ -3986,8 +3986,8 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
       const T = k => [...document.querySelectorAll('button.bag-tile')].find(t => t.dataset.itemKey === k), N = k => { const t = T(k); return t ? num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1 : 0; }, H = '畢克斯的沙漏', X = '畢克斯的沙漏箱';
       for (let k = 0; k < need && !PAUSE && !DEAD; k++) {
         if (!N(H)) { const x0 = N(X); if (!x0) { want = Math.ceil((need - k) / 3); if (C.buy) break; if (!r.warn) { r.warn = 1; const bx = Math.ceil((need - k) / 3); log(`⏳ 沙漏用完了，今天還差 ${need - k} 個（要買 ${bx} 箱）`); notify(`⏳ ${acc.c} 沙漏用完了`, `今天還差 ${need - k} 個，要到奇岩村皮賽爾買 ${bx} 箱。`, 3); } break; }
-          T(X).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await wait(2000); await bagLoadAll(); if (!N(H)) throw new Error('沙漏箱打不開'); log(`📦 打開 1 個沙漏箱（剩 ${N(X)} 箱）`); }
-        const n0 = N(H); T(H).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await wait(2000); await bagLoadAll();
+          T(X).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); for (let z = 0; z < 5; z++) { await wait(2000); await bagLoadAll(); if (N(H)) break; } if (!N(H)) throw new Error('沙漏箱打不開'); log(`📦 打開 1 個沙漏箱（剩 ${N(X)} 箱）`); }
+        const n0 = N(H); T(H).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); for (let z = 0; z < 5; z++) { await wait(2000); await bagLoadAll(); if (N(H) < n0) break; }   // 剛登入時遊戲反應慢，最多等 10 秒，不要重複按
         if (N(H) >= n0) throw new Error('沙漏吃不下去');
         r.n = (r.n || 0) + 1; r.until = Math.max(r.until || 0, Date.now()) + 3600e3; r.err = ''; ate++; GM_setValue('sand' + slot, r);
       }

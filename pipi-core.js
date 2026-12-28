@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '4.3.6';
+const CORE_VERSION = '4.3.7';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -3982,7 +3982,7 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
   setInterval(() => { if (!GM_getValue('sandTry' + slot, 0) || step !== 'done' || sandBusy || whBusy || craftBusy || supplyBusy || cmdBusy || cfgBusy || itemBusy) return; GM_setValue('sandTry' + slot, 0); sandBusy = true; sandBuy(0, {}).finally(() => { sandBusy = false; }); }, 5000);
   setInterval(async () => {
     const SC = sandCfg(), C = SC[slot]; if (!C.on || sandBusy || Date.now() < sandWait || step !== 'done' || craftBusy || whBusy || supplyBusy || cmdBusy || cfgBusy || itemBusy || petBusy || sellBusy || ruiBusy || leaf(/安全區休息中/)) return;
-    if (!document.querySelector('button.mobile-ats')) return;
+    if (!document.querySelector('button.mobile-ats') || performance.now() < 180000) return;   // 剛登入 3 分鐘內不動：遊戲的背包還沒同步完，吃了畫面也不會變
     { const a0 = GM_getValue('sandAl' + slot, null), td = new Date().toDateString(); if (C.auto && (!a0 || a0.d !== td)) GM_setValue('sandAl' + slot, { d: td, a: sandAlOf(slot, SC) }); }
     const BG = sandBudget(SC), max = BG.max[slot] || 0, now = Date.now(), r = sandDay(GM_getValue('sand' + slot, null) || {}, now), lf = sandLeft();
     if (lf != null) r.until = now + lf * 60000;   // 畫面上看得到剩餘時間就以畫面為準
@@ -3993,12 +3993,13 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
       closePopups(); await wait(300);
       if (!(await bagOpen())) throw new Error('背包打不開');
       await bagLoadAll();
+      const settle = async ok => { for (let z = 0; z < 7; z++) { await wait(2000); if (z === 2 || z === 5) { closePopups(); await wait(400); await bagOpen(); } await bagLoadAll(); if (ok()) return true; } return false; };   // 用掉以後背包畫面有時不會馬上更新：等一下、重開背包再看，最多約 20 秒
       const T = k => bagTile(k), N = k => { const t = T(k); return t ? num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1 : 0; }, H = '畢克斯的沙漏', X = '畢克斯的沙漏箱';
       for (let k = 0; k < need && !PAUSE && !DEAD; k++) {
         if (!N(H)) { const x0 = N(X); if (!x0) { want = Math.ceil((need - k) / 3); if (C.buy) break; if (!r.warn) { r.warn = 1; const bx = Math.ceil((need - k) / 3); log(`⏳ 沙漏用完了，今天還差 ${need - k} 個（要買 ${bx} 箱）`); notify(`⏳ ${acc.c} 沙漏用完了`, `今天還差 ${need - k} 個，要到奇岩村皮賽爾買 ${bx} 箱。`, 3); } break; }
-          T(X).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); for (let z = 0; z < 5; z++) { await wait(2000); await bagLoadAll(); if (N(H)) break; } if (!N(H)) throw new Error('沙漏箱打不開'); log(`📦 打開 1 個沙漏箱（剩 ${N(X)} 箱）`); }
-        const n0 = N(H); T(H).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); for (let z = 0; z < 5; z++) { await wait(2000); await bagLoadAll(); if (N(H) < n0) break; }   // 剛登入時遊戲反應慢，最多等 10 秒，不要重複按
-        if (N(H) >= n0) throw new Error('沙漏吃不下去');
+          T(X).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); if (!(await settle(() => N(H) > 0))) throw new Error('沙漏箱打不開'); log(`📦 打開 1 個沙漏箱（剩 ${N(X)} 箱）`); }
+        const n0 = N(H); T(H).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        if (!(await settle(() => N(H) < n0))) throw new Error('沙漏吃不下去');
         r.n = (r.n || 0) + 1; r.until = Math.max(r.until || 0, Date.now()) + 3600e3; r.err = ''; ate++; GM_setValue('sand' + slot, r);
       }
       { const sb = GM_getValue('bag' + slot, null) || { t: 0, items: {} }; sb.items = sb.items || {}; [H, X].forEach(k => { const v = N(k); if (v) sb.items[k] = v; else delete sb.items[k]; }); GM_setValue('bag' + slot, sb); }   // 存貨數字馬上更新，額度才算得準

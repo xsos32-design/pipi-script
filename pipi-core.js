@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '5.2.1';
+const CORE_VERSION = '5.2.2';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1532,7 +1532,7 @@ const CORE_VERSION = '5.2.1';
   let ruiLen = false;   // 抄確認框時放寬「看不看得到」的判斷
   function ruiWalk(node, out) {
     if (out.length > 900) return;
-    if (node.nodeType === 3) { let t = node.textContent.replace(/\s+/g, ' ').trim(); if (t && node.parentElement && (ruiLen || visible(node.parentElement) || getComputedStyle(node.parentElement).display === 'contents')) { try { const h = node.parentElement.closest('[data-er-tone]'), v = h ? h.getAttribute('data-er-tone') : ''; if (v === 'blessed' && !/祝福/.test(t)) t = '【祝福的】' + t; else if (v === 'cursed' && !/詛咒/.test(t)) t = '【詛咒的】' + t; } catch (x) {} out.push({ t: t.slice(0, 300) }); } return; }
+    if (node.nodeType === 3) { let t = node.textContent.replace(/\s+/g, ' ').trim(); if (t && node.parentElement && (ruiLen || visible(node.parentElement) || getComputedStyle(node.parentElement).display === 'contents')) { try { const pe = node.parentElement, h3 = pe.closest('h3,[data-er-tone]'), card = h3 && (h3.closest('.pipi-market-card') || h3), v = card ? ruiTone(card) : ''; if (v === 'b' && !/祝福/.test(t)) t = '【祝福的】' + t; else if (v === 'c' && !/詛咒/.test(t)) t = '【詛咒的】' + t; } catch (x) {} /* 交易所每一筆的名稱：照那一筆的圖示補上祝福／詛咒 */ out.push({ t: t.slice(0, 300) }); } return; }
     if (node.nodeType !== 1 || (node.closest && node.closest(RUI_SKIP))) return;
     if (node.matches(RUI_CT)) { if (ruiLen ? getComputedStyle(node).display !== 'none' : visible(node)) ruiCtl(node, out); return; }
     { const cs = getComputedStyle(node); if (cs.display === 'none' || cs.visibility === 'hidden' || node.hidden) return; }   // 外框只看有沒有被隱藏，不看大小：確認框的外層常常是 0×0，裡面才是浮在畫面上的內容   // display:contents 的外框沒有大小但裡面的按鈕看得到（「新增 →」就包在這種框裡）

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '5.3.0';
+const CORE_VERSION = '5.3.1';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -431,6 +431,7 @@ const CORE_VERSION = '5.3.0';
       } else discAt = 0;
       if (step === 'game' && Date.now() - gameAt > 15000 && GM_getValue('hold' + slot, 0) && leaf(/安全區休息中/)) { step = 'done'; log('🏠 照指令停在村莊（中控按「▶ 繼續掛機」才會回去打）'); return; }
       // 在村莊（安全區）或死亡 → 自動傳送到適合等級降一階的地圖
+      if (step === 'game' && emgWait()) { started = Date.now(); return; }   // 低血量回村後剛好重整：一樣等血回來
       if (step === 'game' && Date.now() - gameAt > 15000 && !GM_getValue('hold' + slot, 0) && (leaf(/安全區休息中/) || visible(document.getElementById('er-revive-town')))) {
         if (goHunt() === 'fail') giveUp('在村莊傳送失敗');
         return;
@@ -572,6 +573,8 @@ const CORE_VERSION = '5.3.0';
   function pxCheck(M) { try { const W = GM_getValue('pxWatch', []) || [], H = GM_getValue('pxHit', {}) || {}, N = {}; let ch = 0;
       W.forEach(w => { const k = pxKey(w), c = pxCur(M, w); if (pxIs(M, w)) { N[k] = H[k] || { t: Date.now(), p: c }; N[k].p = c; if (!H[k]) { ch = 1; log(`🔔 到價：${w.n} 現在${w.dir === 'buyGe' ? '有人用 ' + c.toLocaleString() + ' 收購' : '最低賣 ' + c.toLocaleString()}（你設${pxTxt(w)}）`); notify(`🔔 到價：${w.n}`, `交易所現在${w.dir === 'buyGe' ? '有人用 ' + c.toLocaleString() + ' 收購' : '最低賣價 ' + c.toLocaleString()}，你設的是${pxTxt(w)}。`, 4); } } else if (H[k]) ch = 1; });
       if (ch || Object.keys(N).length !== Object.keys(H).length) GM_setValue('pxHit', N); } catch (e) {} }
+  // 每一隻「血量太低就回村」的門檻＝牠掛機設定裡的緊急返回；還沒讀過設定用 20%
+  function emgPct(i) { const c = GM_getValue('cfg' + i, null), t = c && c.tabs && c.tabs.find(t => t.name === '補血 / 補血'), x = t && (t.items || []).find(x => x.sec === '緊急返回' && x.k === 'N' && /HP 低於/.test(x.label)); return x ? Math.max(0, Math.min(90, +x.v || 0)) : 20; }
   // 設定健檢：拿每隻最近一次讀到的掛機設定、補給清單、背包，檢查明顯不合理的地方（只檢查、不改設定）
   function cfgLint(i) { const c = GM_getValue('cfg' + i, null), out = []; if (!c || !c.tabs || !c.tabs.length) return { t: 0, out: [['warn', '還沒讀過這一隻的掛機設定，按下面「重新讀五隻的設定」']] };
     try { const sec = (n, sc) => ((c.tabs.find(t => t.name === n) || {}).items || []).filter(x => x.sec === sc);
@@ -585,8 +588,9 @@ const CORE_VERSION = '5.3.0';
       else if (sup.t) used.forEach(pn => { if (!sIt[pn]) out.push(['bad', `有開「${pn}」補血，但自動補給清單沒有${pn}，喝完就沒了${bg ? `（身上剩 ${fmtN(bag[pn] || 0)} 瓶）` : ''}`]); });
       Object.keys(sIt).forEach(n => { const v = sIt[n]; if (+v[1] < +v[0]) out.push(['warn', `補給「${n}」設成低於 ${v[0]} 補到 ${v[1]}，補到的數量比觸發的數量還小，不會補`]); });
       const eh = sec('補血 / 補血', '緊急返回').find(x => x.k === 'N' && /HP 低於/.test(x.label)), minPot = act.length ? Math.min(...act.map(r => r.hp)) : 0;
-      if (eh) { const v = +eh.v || 0; if (!v) out.push(['warn', '緊急返回設成 HP 低於 0%，等於沒開']); else { if (minPot && v >= minPot) out.push(['bad', `緊急返回（HP 低於 ${v}%）比最低的藥水補血（HP 低於 ${minPot}%）還早，會還沒喝藥水就回村`]);
-          if (bg && !has(/^(祝福的)?返回卷軸$/) && !sIt['返回卷軸']) out.push(['warn', `緊急返回設 HP 低於 ${v}% 時用返回卷軸，但背包裡沒看到返回卷軸，補給清單也沒有，危急時可能回不了村`]); } }
+      if (eh) { const v = +eh.v || 0; if (!v) out.push(['warn', '緊急返回設成 HP 低於 0%，等於沒開，腳本也不會自動按回村']); else { if (minPot && v >= minPot) out.push(['bad', `緊急返回（HP 低於 ${v}%）比最低的藥水補血（HP 低於 ${minPot}%）還早，會還沒喝藥水就回村`]);
+          if (GM_getValue('emgOn', true) === false) { if (bg && !has(/^(祝福的)?返回卷軸$/) && !sIt['返回卷軸']) out.push(['warn', `「血量太低就回村」現在是關的，背包也沒有返回卷軸，HP 低於 ${v}% 時不會回村`]); }
+          else { const st = GM_getValue('st' + i, null); if (st && Date.now() - st.t < 120000 && /掛機|回魔/.test(st.state || '') && !/\d+\s*\/\s*[1-9]/.test(st.hp || '')) out.push(['bad', '讀不到這一隻的血量，危急時沒辦法自動按回村']); } } }
       const tp = sec('狩獵設定 / 狩獵設定', '怪物過多自動瞬移').find(x => x.k === 'C' && /怪物過多/.test(x.label));
       if (tp && tp.v === true && bg) { const n = has(/^(祝福的)?瞬間移動卷軸$/); if (n < 5 && !sIt['瞬間移動卷軸']) out.push(['warn', `怪太多就瞬移有開，但瞬間移動卷軸只剩 ${n} 張，補給清單也沒有`]); }
       const H = sec('高寵設定 / 連線與補血', '高寵設定：補血'), h1 = H.find(x => /危急搶救/.test(x.label)), h2 = H.find(x => /一般補血/.test(x.label));
@@ -716,6 +720,44 @@ const CORE_VERSION = '5.3.0';
     } catch (e) {} }
   }, 60 * 1000);
 
+  // ════════ 血量太低 → 按遊戲的「回村」（不用返回卷軸）；血回到八成再交給「在村莊 → 傳送回固定地圖」 ════════
+  // 門檻用每一隻自己掛機設定裡的「緊急返回 HP 低於 __%」（只讀不改）；還沒讀過設定就用 20%，設 0 就不動作
+  const EMG_BACK = 80, EMG_MAXWAIT = 5 * 60000, EMG_REST = 10 * 60000;
+  const emg = { busy: false, at: 0, trip: +sessionStorage.getItem('pipiEmgT') || 0, rest: +sessionStorage.getItem('pipiEmgR') || 0, pct: 0, pctAt: 0 };
+  const emgTrip = (t, r) => { emg.trip = t; emg.rest = r; try { sessionStorage.setItem('pipiEmgT', t); sessionStorage.setItem('pipiEmgR', r); } catch (e) {} };
+  function emgCheck(hp, mx) {
+    if (emg.busy || PAUSE || DEAD || CONSOLE_ONLY || step !== 'done' || !(hp > 0) || !(mx > 0)) return;
+    if (Date.now() - emg.pctAt > 60000) { emg.pct = emgPct(slot); emg.pctAt = Date.now(); }
+    if (!emg.pct || hp / mx * 100 >= emg.pct || Date.now() - emg.at < 30000 || GM_getValue('emgOn', true) === false) return;
+    if (whBusy || cmdBusy || craftBusy || sandBusy || GM_getValue('hold' + slot, 0)) return;   // 正在回村辦事或傳送途中
+    if (leaf(/安全區休息中/) || !(atsRunning() || leaf(/自動狩獵中/))) return;   // 只管自動狩獵中的角色，你自己手動玩的時候不插手
+    emg.busy = true; emg.at = Date.now(); emgGo(Math.round(hp / mx * 100)).catch(e => log('⚠ 低血量回村出錯：' + e.message)).finally(() => { emg.busy = false; emg.at = Date.now(); });
+  }
+  async function emgGo(p) {
+    const wait = ms => new Promise(r => _st(r, ms)), dead = () => visible(document.getElementById('er-revive-town')), t0 = Date.now(); let z = '', ok = false, no = '';
+    try { z = curZone() || ''; } catch (e) {}
+    log(`🩸 血量剩 ${p}%（低於 ${emg.pct}%），按「回村」`);
+    for (let k = 0; k < 3 && !ok && !dead(); k++) {
+      const rb = [...document.querySelectorAll('button.mobile-return-town')].find(visible) || [...document.querySelectorAll('button')].find(b => visible(b) && /^回村$/.test((b.innerText || '').trim()));
+      if (!rb) { no = '找不到「回村」按鈕'; await wait(1000); continue; }
+      rb.click(); no = '按了「回村」但沒有回到村莊';
+      for (let j = 0; j < 12 && !ok && !dead(); j++) { await wait(400); ok = !!leaf(/安全區休息中/); }
+      const v = vit[vit.length - 1]; if (!ok && v && v[1] / v[2] * 100 >= Math.max(50, emg.pct + 20)) { no = '還沒回到村莊，血量已經補回來，不用回了'; break; }
+    }
+    const now = Date.now(), L = (GM_getValue('emgLog' + slot, []) || []).filter(x => now - x[0] < 7 * 864e5); L.push([now, z, p, ok ? 1 : 0]); GM_setValue('emgLog' + slot, L.slice(-60));
+    if (!ok) { log(dead() ? '🩸 還沒回到村莊就倒下了' : '🩸 ' + no); if (!dead() && !/不用回了/.test(no) && now - GM_getValue('emgNo' + slot, 0) > 30 * 60000) { GM_setValue('emgNo' + slot, now); notify(`🩸 第${slot}組 ${acc.c} 低血量回村失敗`, `血量剩 ${p}%，${no}。`, 5); } return; }
+    const n = L.filter(x => x[3] && now - x[0] < 30 * 60000).length; emgTrip(now, n >= 3 ? EMG_REST : 0);
+    log(`🩸 已回到村莊（花 ${((now - t0) / 1000).toFixed(1)} 秒），${n >= 3 ? '30 分鐘內第 ' + n + ' 次，先休息 10 分鐘' : '血量回到八成再傳送回去'}`);
+    if (n >= 3 && now - GM_getValue('emgN' + slot, 0) > 30 * 60000) { GM_setValue('emgN' + slot, now); notify(`🩸 第${slot}組 ${acc.c} 30 分鐘內 ${n} 次血量太低`, `地點：${z || '不明'}。先在村莊休息 10 分鐘再回去，建議到中控換一張簡單一點的地圖。`, 5); }
+  }
+  // 低血量回村後還要不要在村莊等：血回到八成（最多等 5 分鐘）；太常發生就先休息滿 10 分鐘
+  function emgWait() {
+    if (!emg.trip) return false; const w = Date.now() - emg.trip;
+    if (w > EMG_REST + 60000 || (w > 10000 && !leaf(/安全區休息中/))) { emgTrip(0, 0); return false; }
+    const m = hudText('hp', /^HP\s*\d+\s*\/\s*\d+$/).match(/(\d+)\s*\/\s*(\d+)/), p = m && +m[2] ? +m[1] / +m[2] * 100 : 0;
+    if (w < emg.rest || (p < EMG_BACK && w < EMG_MAXWAIT)) return true;
+    log(`🩸 血量 ${Math.round(p)}%，傳送回去繼續掛機`); emgTrip(0, 0); emg.go = 1; return false;
+  }
   // 受傷速度：每秒讀一次 HP／MP，算「5 秒內最多掉多少血」，用來算補血門檻
   const hpq = [];
   setInterval(() => {
@@ -724,6 +766,7 @@ const CORE_VERSION = '5.3.0';
     const h = rd(/^HP\s*\d+\s*\/\s*\d+$/), m = rd(/^MP\s*\d+\s*\/\s*\d+$/);
     if (!h) return;
     const now = Date.now(); vit.push([now, h[0], h[1], m && m[1] ? Math.round(m[0] / m[1] * 100) : null]); while (vit.length && now - vit[0][0] > 40000) vit.shift();
+    try { emgCheck(h[0], h[1]); } catch (e) {}
     if (h[0] < h[1] * .45) { try { document.querySelectorAll('.battlefield .monster-card:not(.er-companion-card)').forEach(c => { if (!visible(c)) return; const n = ((c.getAttribute('aria-label') || c.innerText || '').trim().split('\n')[0] || '').slice(0, 14); if (n && !/^[\d\s\-+]+$/.test(n)) mobSeen[n] = now; }); } catch (e) {} }
     if (h[0] === 0 && h[1] > 0) markDeath('hp0');
     hpq.push([now, h[0]]); while (hpq.length && now - hpq[0][0] > 5000) hpq.shift();
@@ -896,6 +939,8 @@ const CORE_VERSION = '5.3.0';
     if (step !== 'done' && step !== 'hunt' && step !== 'fail') return;
     if (GM_getValue('hold' + slot, 0)) { townSeen = 0; if (step === 'hunt') step = 'done'; return; }
     if (typeof whBusy !== 'undefined' && whBusy) { townSeen = 0; return; }   // 正在回村販售／存倉：等它做完
+    if (emg.busy || emgWait()) { townSeen = 0; return; }   // 低血量回村：等血回來
+    if (emg.go) { emg.go = 0; townSeen = Date.now() - 31000; }   // 血回好了：馬上傳回去，不用再等 30 秒
     const town = leaf(/安全區休息中/) || visible(document.getElementById('er-revive-town'));
     if (!town && step !== 'hunt') { townSeen = 0; return; }
     if (step === 'done' || step === 'fail') { if (!townSeen) { townSeen = Date.now(); return; } if (Date.now() - townSeen < 30000) return; step = 'hunt'; log('🏠 掛機中發現角色在村莊／死亡，開始自動傳送'); }
@@ -1641,7 +1686,7 @@ const CORE_VERSION = '5.3.0';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktDbg', 'pxWatch', 'pxHit', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', 'netLog', 'sandCfg', 'autoCap', LOG_KEY], RS = ['sand', 'chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'deathLog', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'sandAl', 'lootDbg', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktDbg', 'pxWatch', 'pxHit', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', 'netLog', 'sandCfg', 'autoCap', 'emgOn', LOG_KEY], RS = ['emgLog', 'sand', 'chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'deathLog', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'sandAl', 'lootDbg', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     // 斷網紀錄：上次成功回報之後，這個視窗實際醒著多久。醒著＝斷網；沒醒＝電腦睡著或視窗被凍結
     let awake = 0, awT = Date.now(), awK = 0;
     _si(() => { const n = Date.now(), k = +GM_getValue('relayOk', 0); if (k !== awK) { awK = k; awake = 0; } awake += Math.min(n - awT, 10000); awT = n; }, 5000);
@@ -3638,10 +3683,13 @@ const CORE_VERSION = '5.3.0';
         const lnt = document.createElement('div'); lnt.id = 'v5Lint'; lnt.className = 'pc-sec'; pAuto.appendChild(lnt);
         ['#v3Tp', '#v3Std', '#pcMoreSet', '#v3Sand', '#pcAdv'].forEach(q => mv(q, pAuto));
         let lintAsk = 0;
-        const paintLint = () => { try { if (!lnt.offsetParent) return; const R = S5.map(i => cfgLint(i)), hm = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }, busy = Date.now() - lintAsk < 90000;
+        const paintLint = () => { try { if (!lnt.offsetParent) return; const R = S5.map(i => cfgLint(i)), hm = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }, busy = Date.now() - lintAsk < 90000, eOn = GM_getValue('emgOn', true) !== false;
+          const emT = i => { const st = GM_getValue('st' + i, null) || {}, m = String(st.hp || '').match(/(\d+)\s*\/\s*(\d+)/), P = emgPct(i), L = (GM_getValue('emgLog' + i, []) || []).filter(x => x[3]), l = L[L.length - 1]; if (!eOn || !P || !m || !+m[2]) return ''; return `<p class="ok">血量 ${Math.round(+m[1] / +m[2] * 100)}%，低於 ${P}% 腳本就按回村${l ? `。上次是 ${hm(l[0])}，血剩 ${l[2]}%` : ''}</p>`; };
           mh(lnt).innerHTML = `<div class="v5h">設定健檢</div><div class="hint" style="margin:0 0 8px">照每隻最近一次讀到的掛機設定、補給清單、背包來檢查，只檢查、不會改你的設定。</div>
-            ${S5.map((i, k) => { const r = R[k], st = GM_getValue('st' + i, null), nm = ((st && st.name) || DEFAULTS[i - 1][1]).replace(/^大嶼山/, ''), bad = r.out.filter(o => o[0] === 'bad').length; return `<div class="v5ln"><div class="h"><b>${esc(nm)}</b><span class="ch ${r.out.length ? (bad ? 'bad' : 'wn') : 'ok'}">${r.out.length ? r.out.length + ' 件要看' : '沒有問題'}</span><small>${r.t ? '設定是 ' + hm(r.t) + ' 讀的' : '還沒讀過'}</small></div>${r.out.map(o => `<p class="${o[0]}">${esc(o[1])}</p>`).join('')}</div>`; }).join('')}
+            <div class="v5pr"><div><b>血量太低就按遊戲的「回村」</b><small>掛機時每秒看一次血量，低於每隻自己設的緊急返回數字就回村，血回到八成再傳送回去。不用返回卷軸。</small></div><button class="pb ${eOn ? 'pri' : ''}" data-emg>${eOn ? '開啟中' : '已關閉'}</button></div>
+            ${S5.map((i, k) => { const r = R[k], st = GM_getValue('st' + i, null), nm = ((st && st.name) || DEFAULTS[i - 1][1]).replace(/^大嶼山/, ''), bad = r.out.filter(o => o[0] === 'bad').length; return `<div class="v5ln"><div class="h"><b>${esc(nm)}</b><span class="ch ${r.out.length ? (bad ? 'bad' : 'wn') : 'ok'}">${r.out.length ? r.out.length + ' 件要看' : '沒有問題'}</span><small>${r.t ? '設定是 ' + hm(r.t) + ' 讀的' : '還沒讀過'}</small></div>${r.out.map(o => `<p class="${o[0]}">${esc(o[1])}</p>`).join('')}${emT(i)}</div>`; }).join('')}
             <button class="pb wide" data-lrd ${busy ? 'disabled' : ''}>${busy ? '讀取中，約 1 分鐘…' : '重新讀五隻的設定'}</button>`;
+          lnt.querySelector('[data-emg]').onclick = () => { GM_setValue('emgOn', !eOn); toast(eOn ? '已關閉：血量太低不會自動回村' : '已開啟：血量太低會自動按回村'); paintLint(); };
           lnt.querySelector('[data-lrd]').onclick = () => { lintAsk = Date.now(); S5.forEach(i => { const q = GM_getValue('cfgq' + i, []) || []; if (!q.some(x => x && x.scan)) { q.push({ scan: 1 }); GM_setValue('cfgq' + i, q); } }); toast('已送出：每隻會打開設定視窗讀一次（不改任何設定），約 1 分鐘'); paintLint(); };
         } catch (e) { lnt.innerHTML = '<div class="hint">讀取中…</div>'; } };
         _fp.v5Lint = paintLint; _si(() => { if (!document.hidden && lnt.offsetParent) paintLint(); }, 5000);
@@ -3682,7 +3730,8 @@ const CORE_VERSION = '5.3.0';
             ['i_earn', '自動販賣', `五隻共用一份清單，共 ${((SA && SA.list) || []).length} 樣`, sellOn === SLOTS ? '5 隻開啟' : `${SLOTS - sellOn} 隻沒開`, sellOn === SLOTS, 'auto', 'auto'],
             ['i_wh', '自動存倉庫', whAt ? `負重到 ${whAt}% 就回村，存你勾的 ${put} 樣` : '現在沒有開', whAt ? '開啟' : '沒有開', !!whAt, 'auto', 'auto'],
             ['i_shield', '掛機設定', stdT || '還沒有指定各職業的標準', bad ? `${bad} 隻有差異` : '同職業一致', !bad, 'auto', 'set'],
-            ['i_shield', '設定健檢', lintN ? '補血順序、補給清單、回村卷軸有地方要看' : '補血順序、補給清單、回村卷軸都檢查過', lintN ? `${lintN} 件要看` : '沒有問題', !lintN, 'auto', 'set'],
+            ['i_shield', '設定健檢', lintN ? '補血順序、補給清單、低血量回村有地方要看' : '補血順序、補給清單、低血量回村都檢查過', lintN ? `${lintN} 件要看` : '沒有問題', !lintN, 'auto', 'set'],
+            ['i_town', '血量太低就回村', `低於各隻的緊急返回數字（${[...new Set(S5.map(emgPct))].join('%、')}%）就按回村，血回到八成再回去`, GM_getValue('emgOn', true) !== false ? '開啟' : '沒有開', GM_getValue('emgOn', true) !== false, 'auto', 'set'],
             ['i_tp', '怪太多就瞬移', `身邊怪物超過 ${tm} 隻就換位置`, '開啟', true, 'auto', 'set'],
             ['i_reload', '自動重整登入', `每 ${rh} 小時重整，被踢下線會自己重新登入`, '開啟', true, 'auto', 'set'],
             ['i_screen', '手機推播', '死亡、卡住、補給異常才通知', '看設定', true, 'auto', 'set']];
@@ -3704,7 +3753,7 @@ const CORE_VERSION = '5.3.0';
         .v5pwr .ch,.v5ln .ch{flex:0 0 auto;font-size:12px;padding:3px 8px;border:1px solid #33415c;color:#8fa0b8;white-space:nowrap}.v5pwr .ch.ok,.v5ln .ch.ok{border-color:#3fe39a;color:#3fe39a}.v5ln .ch.bad{border-color:#ff5f82;color:#ff5f82}.v5ln .ch.wn{border-color:#ffd85a;color:#ffd85a}
         .v5pwr .pb.x{flex:0 0 auto;width:38px!important;min-width:38px;min-height:38px!important;padding:0!important}
         .v5ln{padding:10px 0;border-bottom:1px solid #1b2538}.v5ln .h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.v5ln .h b{font-size:15px;color:#e8eef7}.v5ln .h small{font-size:12px;color:#6f7f99;margin-left:auto}
-        .v5ln p{margin:6px 0 0;padding-left:10px;border-left:3px solid #ffd85a;font-size:13px;line-height:1.5;color:#cfd8e6}.v5ln p.bad{border-left-color:#ff5f82}
+        .v5ln p{margin:6px 0 0;padding-left:10px;border-left:3px solid #ffd85a;font-size:13px;line-height:1.5;color:#cfd8e6}.v5ln p.bad{border-left-color:#ff5f82}.v5ln p.ok{border-left-color:#3fe39a}
         .v5pr{display:flex;align-items:center;gap:10px;margin:10px 0 4px;padding:10px 12px;border:1px solid #223049;background:#0f1728}
         .v5pr>div{flex:1 1 auto;min-width:0}.v5pr b{display:block;font-size:13.5px;color:#e8eef7}.v5pr small{display:block;font-size:12px;color:#8fa0b8;line-height:1.45;margin-top:2px}
         .v5pr .pb{flex:0 0 auto;min-height:38px!important;white-space:nowrap}

@@ -115,6 +115,7 @@ CR.forEach((r,i)=>r._i=i);
 let WK=null,WN={},WM={},WS={c:-1,g:'',s:'def',n:60};
 const wkLoad=fetch(location.href!=='about:srcdoc'&&document.baseURI.startsWith('http')&&!/robots|pipi-relay/.test(document.baseURI)?'wiki.json':'https://raw.githubusercontent.com/xsos32-design/pipi-script/main/db/wiki.json').then(r=>r.json()).then(w=>{WK=w;w.R.forEach((r,i)=>{r._i=i;const k=w.cats[r[0]][0];(WN[k]=WN[k]||{})[r[1]]=WN[k][r[1]]||r;if(k==='mobs'){r._id=+(r[3].match(/m(\d+)\.html/)||[])[1]||0;(WM[r[1]]=WM[r[1]]||[]).push(r);}});zInit();if(kind==='wiki'||kind==='zone'||view!=null)render();}).catch(()=>{WK=false;if(kind==='wiki')render();});
 const MON=DATA.monsters; // [{id,name,level,look,regions:[],drops:[{name,rateText,chance,minimum,maximum}]}]
+MON.forEach(m=>{m.regions=m.regions.map(z=>/未配置出生點/.test(z)?'目前沒有出沒地點（尚未開放）':z)});   // 遊戲標「目前未配置出生點」＝有掉落資料、但還沒放進任何地圖
 const ZONES={},ITEMS={};
 MON.forEach((m,i)=>{m._i=i;(m.regions||[]).forEach(z=>(ZONES[z]=ZONES[z]||[]).push(i));(m.drops||[]).forEach(d=>(ITEMS[d.name]=ITEMS[d.name]||[]).push([i,d]));});
 // ════ 地圖：這張圖有哪些怪、掉什麼、機率多少 ════

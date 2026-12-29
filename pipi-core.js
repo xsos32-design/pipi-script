@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '5.3.1';
+const CORE_VERSION = '5.3.2';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -621,6 +621,7 @@ const CORE_VERSION = '5.3.1';
   function handleLine(n) {
       const t = (n.title || n.innerText || n.textContent || '').replace(/^\d{1,2}:\d{2}:\d{2}\s*/, '').trim();
       const cat = n.dataset.category;
+      try { if (t && typeof wswLine === 'function') wswLine(cat, t); } catch (e) {}
       if ((cat === '戰鬥' || cat === '掉落') && !/^隊員\s/.test(t) && typeof feedPush === 'function') feedPush(cat, t);
       if (t && slot !== '?') { const now = Date.now(), last = CHAT[CHAT.length - 1]; if (!(last && last[2] === t && now - last[0] < 3000)) { CHAT.push([now, cat || '', t.slice(0, 200)]); if (CHAT.length > 600) CHAT.splice(0, CHAT.length - 600); chatDirty = true; } }   // 對話紀錄：每一行都留（最近 600 行）
       { const sp = t.match(/支付\s*([\d,]+)\s*天幣/); if (sp) { const isSup = /補給/.test(t); ev('spend', isSup ? '自動補給' : t.split(/[：:，,\s]/)[0].slice(0, 10), num(sp[1]));
@@ -1686,7 +1687,7 @@ const CORE_VERSION = '5.3.1';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktDbg', 'pxWatch', 'pxHit', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', 'netLog', 'sandCfg', 'autoCap', 'emgOn', LOG_KEY], RS = ['emgLog', 'sand', 'chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'deathLog', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'sandAl', 'lootDbg', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktDbg', 'pxWatch', 'pxHit', 'mktq', 'evtBoost', 'evtPrev', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', 'netLog', 'sandCfg', 'autoCap', 'emgOn', LOG_KEY], RS = ['wsw', 'wswLog', 'wswSamp', 'emgLog', 'sand', 'chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'deathLog', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'sandAl', 'lootDbg', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     // 斷網紀錄：上次成功回報之後，這個視窗實際醒著多久。醒著＝斷網；沒醒＝電腦睡著或視窗被凍結
     let awake = 0, awT = Date.now(), awK = 0;
     _si(() => { const n = Date.now(), k = +GM_getValue('relayOk', 0); if (k !== awK) { awK = k; awake = 0; } awake += Math.min(n - awT, 10000); awT = n; }, 5000);
@@ -3008,7 +3009,7 @@ const CORE_VERSION = '5.3.1';
       tabs.innerHTML = TABS.map(([k, t, ic]) => `<button class="pc-tab" data-tab="${k}"><img class="v5i" data-im="${ic}" src="${IM(ic)}" alt="">${t}</button>`).join('');
       // 每個分頁最多 4 個子分頁（手機一排放得下，不用橫向滑）；合併的頁面用小標題分段
       const SUBN = { chars: [['card', '角色狀態', '#pcSum,#pcEvt,#pcDash,#v3Ov,#v5Act'], ['team', '隊伍・一起操作', '#pcPty,#pcOps']],
-        auto: [['ov', '全部規則', '#v5Auto'], ['set', '掛機設定', '#v5Lint,#v3Tp,#v3Std,#pcMoreSet'], ['sand', '沙漏羽毛', '#v3Sand'], ['auto', '存倉販賣', '#pcAdv']],
+        auto: [['ov', '全部規則', '#v5Auto'], ['set', '掛機設定', '#v5Lint,#v5Wsw,#v3Tp,#v3Std,#pcMoreSet'], ['sand', '沙漏羽毛', '#v3Sand'], ['auto', '存倉販賣', '#pcAdv']],
         wh: [['mng', '背包物品', '#v3Items'], ['store', '倉庫內容', '#pcWh'], ['make', '製作', '#pcCraft,#v5hGem,#pcGem'], ['ench', '衝裝試算', '#v3Ench']],
         earn: [['day', '每日結算', '#pcEarn,#pcTrend'], ['loot', '掉落物品', '#v3Loot,#v3Rare'], ['cost', '排行和花費', '#v5hRank,#v3Rank,#v5hCost,#pcEarn'], ['abil', '能力和死亡', '#v3Abil,#pcTrend,#v5hDead,#v3Death']],
         log: [['mkt', '行情', '#v5hMkt,#v3Mkt,#v5hLine,#v3Line'], ['shop', '商店福利', '#v5hShop,#v3Shop,#v5hPass,#v3Pass'], ['tips', '技巧公告', '#v5Help,#v3Tips,#v5hNews,#pcNews,#pcOff'], ['ev', '紀錄', '#v5hChat,#v3Chat,#v5hLog,#pcLog']] };
@@ -3681,7 +3682,23 @@ const CORE_VERSION = '5.3.1';
         // 自動化
         const au = document.createElement('div'); au.id = 'v5Auto'; pAuto.appendChild(au);
         const lnt = document.createElement('div'); lnt.id = 'v5Lint'; lnt.className = 'pc-sec'; pAuto.appendChild(lnt);
+        const wsb = document.createElement('div'); wsb.id = 'v5Wsw'; wsb.className = 'pc-sec'; pAuto.appendChild(wsb);
         ['#v3Tp', '#v3Std', '#pcMoreSet', '#v3Sand', '#pcAdv'].forEach(q => mv(q, pAuto));
+        const WD = { on: false, main: '天使魔杖', mana: '瑪那魔杖', lo: 20, hi: 60 }, wsGet = i => ({ ...WD, ...(GM_getValue('wsw' + i, null) || {}) });
+        const wsStat = i => { const L = (GM_getValue('wswLog' + i, []) || []).filter(x => Date.now() - x[0] < 3 * 3600e3), o = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];   /* 每把杖：[分鐘, 打死, 觸發, 魔力變化合計, 算得出魔力變化的分鐘] */
+          L.forEach((x, k) => { const a = o[x[1]]; if (!a || !x[7]) return; a[0]++; a[1] += +x[4] || 0; a[2] += +x[5] || 0; const p = L[k - 1]; if (p && p[1] === x[1] && p[7] && x[0] - p[0] < 90000) { a[3] += x[2] - p[2]; a[4]++; } }); return o; };
+        const paintWsw = force => { try { if (!wsb.offsetParent) return; if (!force && wsb.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+          const mg = S5.filter(i => /法師/.test((GM_getValue('st' + i, null) || {}).lv || '')), f1 = n => (Math.round(n * 10) / 10).toString();
+          const line = (nm, a) => a[0] ? `<p class="ok">${esc(nm)}：最近 3 小時用了 ${a[0]} 分鐘，每分鐘打死 ${f1(a[1] / a[0])} 隻、杖的特效觸發 ${f1(a[2] / a[0])} 次${a[4] ? `、魔力每分鐘 ${a[3] / a[4] >= 0 ? '增加' : '減少'} ${f1(Math.abs(a[3] / a[4]))}%` : ''}</p>` : `<p>${esc(nm)}：還沒有紀錄</p>`;
+          mh(wsb).innerHTML = `<div class="v5h">法師自動換杖</div><div class="hint" style="margin:0 0 8px">魔力太低就換上回魔的杖，魔力回來再換回主力的杖。換杖是腳本在背包點那把杖，不會動其他裝備。開啟後每分鐘記一筆，下面的數字就是拿來調門檻的。</div>
+            ${mg.length ? mg.map(i => { const C = wsGet(i), st = GM_getValue('st' + i, null) || {}, S = wsStat(i); return `<div class="v5ln"><div class="h"><b>${esc(String(st.name || DEFAULTS[i - 1][1]).replace(/^大嶼山/, ''))}</b><span class="ch ${C.on ? 'ok' : 'wn'}">${C.on ? '自動換杖開啟中' : '沒有開'}</span><small>${esc(st.mp || '')}</small></div>
+              <div class="pc-row" style="flex-wrap:wrap;gap:6px;margin:6px 0">魔力低於 <input type="number" inputmode="numeric" min="1" max="95" class="pc-in" style="min-height:38px;width:64px;font-size:16px" value="${C.lo}" data-wl="${i}" aria-label="魔力低於幾 % 換上回魔的杖">% 換上${esc(C.mana)}，回到 <input type="number" inputmode="numeric" min="2" max="100" class="pc-in" style="min-height:38px;width:64px;font-size:16px" value="${C.hi}" data-wh="${i}" aria-label="魔力回到幾 % 換回主力的杖">% 換回${esc(C.main)}</div>
+              ${line(C.main, S[0])}${line(C.mana, S[1])}<button class="pb wide ${C.on ? '' : 'pri'}" data-wo="${i}">${C.on ? '關掉這一隻的自動換杖' : '開啟這一隻的自動換杖'}</button></div>`; }).join('') : '<div class="hint">現在沒有讀到法師。</div>'}`;
+          const save = (i, o) => { GM_setValue('wsw' + i, { ...wsGet(i), ...o }); };
+          wsb.querySelectorAll('[data-wo]').forEach(b => b.onclick = () => { const i = +b.dataset.wo, C = wsGet(i); save(i, { on: !C.on }); toast(C.on ? '已關掉自動換杖' : '已開啟自動換杖：魔力低於 ' + C.lo + '% 換' + C.mana + '，回到 ' + C.hi + '% 換回' + C.main); paintWsw(true); });
+          wsb.querySelectorAll('[data-wl],[data-wh]').forEach(e => e.onchange = () => { const i = +(e.dataset.wl || e.dataset.wh), C = wsGet(i); let lo = Math.round(+(wsb.querySelector(`[data-wl="${i}"]`) || {}).value) || C.lo, hi = Math.round(+(wsb.querySelector(`[data-wh="${i}"]`) || {}).value) || C.hi; lo = Math.max(1, Math.min(95, lo)); hi = Math.max(lo + 5, Math.min(100, hi)); save(i, { lo, hi }); toast('已改成：魔力低於 ' + lo + '% 換' + C.mana + '，回到 ' + hi + '% 換回' + C.main); paintWsw(true); });
+        } catch (e) { wsb.innerHTML = '<div class="hint">讀取中…</div>'; } };
+        _fp.v5Wsw = () => paintWsw(true); _si(() => { if (!document.hidden && wsb.offsetParent) paintWsw(); }, 5000);
         let lintAsk = 0;
         const paintLint = () => { try { if (!lnt.offsetParent) return; const R = S5.map(i => cfgLint(i)), hm = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }, busy = Date.now() - lintAsk < 90000, eOn = GM_getValue('emgOn', true) !== false;
           const emT = i => { const st = GM_getValue('st' + i, null) || {}, m = String(st.hp || '').match(/(\d+)\s*\/\s*(\d+)/), P = emgPct(i), L = (GM_getValue('emgLog' + i, []) || []).filter(x => x[3]), l = L[L.length - 1]; if (!eOn || !P || !m || !+m[2]) return ''; return `<p class="ok">血量 ${Math.round(+m[1] / +m[2] * 100)}%，低於 ${P}% 腳本就按回村${l ? `。上次是 ${hm(l[0])}，血剩 ${l[2]}%` : ''}</p>`; };
@@ -4243,6 +4260,15 @@ const CORE_VERSION = '5.3.1';
         if (c.op === 'tipAll') { let n = 0; for (const t of [...document.querySelectorAll('button.bag-tile')]) { if (!t.dataset.itemKey || t.dataset.itemKey === '天幣') continue; await readTip(t); n++; } R.unshift([Date.now(), `讀了 ${n} 樣物品的詳細資料`]); continue; }
         const t = tile(c.id, c.key); if (!t) { R.unshift([Date.now(), `✗ 背包裡找不到「${c.key}」`]); continue; }
         if (c.op === 'tip') { const tx = await readTip(t); if (!tx) R.unshift([Date.now(), `✗ 「${c.key}」讀不到詳細資料`]); continue; }
+        if (c.op === 'equip') {   /* 自動換杖用：同名的挑強化最高的那把；已經裝著就不動（雙擊裝著的武器會脫下來） */
+          const cand = [...document.querySelectorAll('button.bag-tile')].filter(x => x.dataset.itemKey === c.key), plus = x => +((String(x.title || '').match(/\+(\d+)/) || [])[1] || 0);
+          const onT = cand.find(x => /ON/.test(cfgTxt(x))), pick = onT || cand.filter(visible).sort((a, b) => plus(b) - plus(a))[0] || t, nm = pick.title || c.key;
+          if (onT) { wsw.cur = c.key; wsw.sure = Date.now(); continue; }
+          pick.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await wait(1600);
+          const ok = [...document.querySelectorAll('button.bag-tile')].some(x => x.dataset.itemKey === c.key && /ON/.test(cfgTxt(x)));
+          if (ok) { wsw.cur = c.key; wsw.sure = Date.now(); }
+          R.unshift([Date.now(), ok ? `自動換杖：換上 ${nm}` : `✗ 自動換杖：${nm} 換不上去`]); log('🎒 ' + (ok ? `自動換杖：魔力 ${c.mp == null ? '?' : c.mp}%，換上 ${nm}` : `自動換杖：${nm} 換不上去`)); continue;
+        }
         if (c.op === 'use') {
           const nm = t.title || c.key, on0 = /ON/.test(cfgTxt(t)), n0 = num(((t.getAttribute('aria-label') || '').match(/數量\s*([\d,]+)/) || [])[1]) || 1;
           t.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await wait(1600);
@@ -4260,6 +4286,36 @@ const CORE_VERSION = '5.3.1';
     } catch (e) { log('⚠ 物品操作失敗：' + e.message); closePopups(); }
     itemBusy = false;
   }, 2500);
+  // ════════ 自動換杖（法師）：魔力低換「回魔的杖」，魔力回來換回「主力的杖」；每分鐘記一筆，之後用數字調門檻 ════════
+  // wsw<slot> = { on, main, mana, lo, hi }（中控「自動化 → 掛機設定」可以改）。換杖＝在背包雙擊那把杖，已經裝著就不動
+  // wswLog<slot> 每分鐘一筆：[時間, 0主力杖/1回魔杖/2不知道, 魔力%, 血量%, 這分鐘自己打死幾隻, 杖觸發幾次, 經驗%, 地圖]
+  const WSW_DEF = { on: false, main: '天使魔杖', mana: '瑪那魔杖', lo: 20, hi: 60 };
+  const wsw = { cur: '', at: 0, sure: 0, kills: 0, procs: 0 };
+  function wswCfg() { const c = GM_getValue('wsw' + slot, null); return c && typeof c === 'object' ? { ...WSW_DEF, ...c } : WSW_DEF; }
+  function wswLine(cat, t) {
+    if (cat === '掉落' && /^\S+ 給你 金幣/.test(t)) wsw.kills++;
+    else if (/觸發\s*起死回生術/.test(t)) wsw.procs++;
+    else if (/起死回生術/.test(t)) { const k = t.replace(/\d+/g, '#').slice(0, 40), a = GM_getValue('wswSamp' + slot, []) || []; if (!a.some(x => x[3] === k)) { a.push([Date.now(), t.slice(0, 120), cat || '', k]); GM_setValue('wswSamp' + slot, a.slice(-12)); } }   /* 施法那種的訊息長什麼樣先留樣本 */
+  }
+  _si(() => { try {
+    const C = wswCfg(); if (!C.on || CONSOLE_ONLY || DEAD || PAUSE || step !== 'done') return;
+    const v = vit[vit.length - 1]; if (!v || Date.now() - v[0] > 5000 || v[3] == null) return;
+    if (!wsw.cur) { const eq = (GM_getValue('bag' + slot, null) || {}).eq || {}; wsw.cur = eq[C.mana] ? C.mana : eq[C.main] ? C.main : ''; }
+    const want = v[3] < C.lo ? C.mana : v[3] >= C.hi ? C.main : (wsw.cur || C.main);
+    if (want === wsw.cur && Date.now() - wsw.sure < 10 * 60000) return;   /* 每 10 分鐘再確認一次（你手動換過杖也拉得回來） */
+    if (Date.now() - wsw.at < 20000) return;
+    if (!(atsRunning() || leaf(/自動狩獵中/)) || leaf(/安全區休息中/)) return;
+    if (itemBusy || cfgBusy || whBusy || supplyBusy || cmdBusy || craftBusy || sellBusy || emg.busy || GM_getValue('hold' + slot, 0)) return;
+    if ((GM_getValue('itemq' + slot, []) || []).length) return;
+    wsw.at = Date.now(); GM_setValue('itemq' + slot, [{ op: 'equip', id: '', key: want, mp: v[3] }]);
+  } catch (e) {} }, 3000);
+  _si(() => { try {
+    const C = wswCfg(); if (!C.on || CONSOLE_ONLY || step !== 'done') { wsw.kills = wsw.procs = 0; return; }
+    const v = vit[vit.length - 1]; if (!v || Date.now() - v[0] > 10000 || !v[2]) return;
+    const L = GM_getValue('wswLog' + slot, []) || [], ex = parseFloat(String(hudText('exp', /^EXP\s*[\d.]+%$/) || '').replace(/[^\d.]/g, '')) || 0;
+    L.push([Date.now(), wsw.cur === C.main ? 0 : wsw.cur === C.mana ? 1 : 2, v[3], Math.round(v[1] / v[2] * 100), wsw.kills, wsw.procs, ex, /掛機/.test(stateOf() || '') ? curZone() : '']);
+    wsw.kills = wsw.procs = 0; GM_setValue('wswLog' + slot, L.slice(-360));
+  } catch (e) {} }, 60000);
   // ════════ 每天自動吃沙漏（中控「物品 → 沙漏羽毛」開關）：只用背包裡現有的沙漏和沙漏箱，不會自己買 ════════
   // 每個沙漏 60 分鐘、每 6 分鐘 1 根羽毛、每天上限 108 根（648 分鐘）、半夜 12 點重算；時間會疊加，跨過半夜的時間算明天的
   // 沙漏設定：keep＝至少存幾成；mode＝even 平均分／focus 集中給羽毛最多的那隻；1～5＝各角色 {on 自動吃, buy 自動買, auto 照收入算, max 固定吃幾個}

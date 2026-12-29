@@ -271,13 +271,20 @@ function monView(i){const m=MON[i];return `<div class="det"><h2>👹 ${mname(m)}
  <div class="sec"><h3>出沒地點（地圖等級小→大）</h3><table>${(m.regions||[]).slice().sort((a,b)=>(ZONES[a]?zoneLv(a):999)-(ZONES[b]?zoneLv(b):999)).map(z=>`<tr><td>${L('zone',z,esc(z),'z')}</td></tr>`).join('')||'<tr><td>（無資料）</td></tr>'}</table></div>
  ${goldBtn()}<div class="sec"><h3>掉落物品（機率高→低）</h3><table>${dropRows(m)}</table></div></div>`;}
 function itemView(n){const rows=(ITEMS[n]||[]).slice().sort((a,b)=>(+MON[a[0]].level||0)-(+MON[b[0]].level||0)||(b[1].chance||0)-(a[1].chance||0));
- const bz=bestZones(n).slice(0,5);
+ const bz=bestZones(n,'n').slice(0,5),bzB=bestZones(n,'b').slice(0,3);
+ const bzT=(L0,t)=>L0.length?`<div class="sec best"><h3>${t}</h3><table>${L0.map((b,k)=>`<tr><td>${k+1}. ${L('zone',b.z,esc(b.z),'z')}<div class="tags">${b.mons.map(([i,d])=>L('mon',i,esc(MON[i].name)+' Lv.'+MON[i].level+' '+rate(d),'m')).join('')}</div></td><td class="r">${+(b.max*100).toFixed(4)}%</td></tr>`).join('')}</table></div>`:'';
  return `<div class="det"><h2>🎁 ${esc(n)}</h2>${(()=>{const f=eqParse(n);return f?`<div class="gh">🛡 裝備能力</div><div class="cmpw"><table class="cmp">${Object.entries(f).map(([k,v])=>`<tr><td>${esc(k)}</td><td style="text-align:left;white-space:normal">${esc(v)}</td></tr>`).join('')}</table></div>`:'';})()}<div class="sub">${rows.length} 種怪物會掉（怪物等級小→大）</div><div class="fil">${cmpBtn('item',n)}</div>
- ${infoHtml(n)}${wkBox('items',n,/^哪些怪會掉|^魔法娃娃資料/)}${bz.length?`<div class="sec best"><h3>最佳打寶地點</h3><table>${bz.map((b,k)=>`<tr><td>${k+1}. ${L('zone',b.z,esc(b.z),'z')}<div class="tags">${b.mons.map(([i,d])=>L('mon',i,esc(MON[i].name)+' Lv.'+MON[i].level+' '+rate(d),'m')).join('')}</div></td><td class="r">${+(b.max*100).toFixed(4)}%</td></tr>`).join('')}</table></div>`:''}
+ ${infoHtml(n)}${wkBox('items',n,/^哪些怪會掉|^魔法娃娃資料/)}${bzT(bz,'最佳打寶地點（一般怪物）')}${bzT(bzB,bz.length?'首領也會掉（固定時間才出現，不好打）':'只有首領會掉（固定時間才出現，不好打）')}
  <div class="sec"><h3>哪些怪會掉・在哪裡</h3><table>${rows.map(([i,d])=>{const m=MON[i];return `<tr><td>${L('mon',i,mname(m),'m')}<span class="lv">Lv.${m.level??'?'}</span><div class="tags">${(m.regions||[]).filter(z=>dropsIn(m,n,z)).map(z=>L('zone',z,esc(z),'z')).join('')}</div></td><td class="qn">${qty(d)}</td><td class="r">${rate(d)}</td></tr>`;}).join('')}</table></div>${craftFor(n)}</div>`;}
 const OPEN=z=>!/尚未開放/.test(z);
 const dropsIn=(m,n,z)=>{const r=wkMob(m,z),x=wkGet(r,'掉落物品').find(x=>{const k=x[1].slice(x[1].indexOf(':')+1);return k===n||k===n.replace(/^(祝福的|詛咒的)/,'');}),o=x&&(x[2]||'').match(/只在(.+)$/);return !o||inZ(o[1],z);};
-function bestZones(n){const best={};(ITEMS[n]||[]).forEach(([i,d])=>(MON[i].regions||[]).filter(z=>dropsIn(MON[i],n,z)).forEach(z=>{const b=best[z]||(best[z]={z,max:0,mons:[]});b.max=Math.max(b.max,d.chance||0);b.mons.push([i,d]);}));
+// 首領＝固定時間才出現的強大怪物（官方「強大怪物時間」名單＋出沒地寫「強大怪物」的），排行預設只排一般怪，首領另外列
+// 同名的一般怪（例：遺忘之島的飛龍、巨大鱷魚）不算首領，所以要連出沒地點一起對；官方名單讀到就用官方的，還沒讀到用下面這份
+const BOSS0={'巫師':['古魯丁地監6樓'],'飛龍':['龍之谷'],'伊弗利特':['火龍窟'],'巨大鱷魚':['海音（狩獵區）'],'克特':['說話之島'],'黑長者':['龍之谷'],'巴風特':['說話之島地監2樓'],'死亡騎士':['古魯丁地監7樓'],'惡魔':['象牙塔8樓'],'不死鳥':['火龍窟'],'變形怪首領':['鏡子森林'],'傑尼斯女王':['傲慢之塔10樓'],'巨大牛人':['遺忘之島'],'古代巨人':['黃昏山脈'],'冰之女王':['水晶洞穴3樓'],'肯恩':['亞丁村']};
+const bossZ=n=>{const four=FOUR.includes(n),r=wkOf('boss',four?'四色魔法師':n),f=r&&r[4]&&r[4].find(x=>x[0]==='地點');return f&&Array.isArray(f[1])&&f[1].length?f[1].map(x=>x[0]):four?['古魯丁地監3樓','古魯丁地監4樓']:BOSS0[n]||null;};
+const isBossM=m=>{if(!m)return false;const rg=m.regions||[];if(rg.includes('強大怪物'))return true;const z=bossZ(m.name);return !!z&&rg.some(r=>z.includes(r));};
+const bsTag='<span class="tg bs">首領</span>';
+function bestZones(n,mode){const best={};(ITEMS[n]||[]).filter(([i])=>!mode||(mode==='b')===isBossM(MON[i])).forEach(([i,d])=>(MON[i].regions||[]).filter(z=>dropsIn(MON[i],n,z)).forEach(z=>{const b=best[z]||(best[z]={z,max:0,mons:[]});b.max=Math.max(b.max,d.chance||0);b.mons.push([i,d]);}));
  return Object.values(best).filter(b=>OPEN(b.z)).sort((a,b)=>b.max-a.max||b.mons.length-a.mons.length);}
 const BR=[[1,10],[11,20],[21,30],[31,40],[41,50],[51,60],[61,99]];
 const isMoney=n=>n==='金幣'||n==='天幣';
@@ -288,13 +295,16 @@ function zonesIn(a,b){return Object.keys(ZONES).filter(OPEN).map(z=>({z,lv:zoneL
 function bracketHTML(a,b){
  const zs=zonesIn(a,b);if(!zs.length)return '';
  const ms=MON.filter(m=>(m.level||0)>=a&&(m.level||0)<=b&&(m.regions||[]).some(OPEN));
- const rich=ms.slice().sort((x,y)=>gold(y)-gold(x)).slice(0,5);
- const it={};ms.forEach(m=>(m.drops||[]).forEach(d=>{if(isMoney(d.name)||catOf(d.name)==='藥水'||catOf(d.name)==='材料')return;const c=it[d.name];if(!c||d.chance>c.d.chance)it[d.name]={m,d};}));
+ const rich=ms.filter(m=>!isBossM(m)).sort((x,y)=>gold(y)-gold(x)).slice(0,5),richB=ms.filter(isBossM).sort((x,y)=>gold(y)-gold(x)).slice(0,3);
+ const it={},itB={};ms.forEach(m=>(m.drops||[]).forEach(d=>{if(isMoney(d.name)||catOf(d.name)==='藥水'||catOf(d.name)==='材料')return;const T=isBossM(m)?itB:it,c=T[d.name];if(!c||d.chance>c.d.chance)T[d.name]={m,d};}));
+ const wantB=Object.entries(itB).filter(([n])=>!it[n]&&/魔法書|武器|防具|飾品/.test(catOf(n))).sort((x,y)=>y[1].d.chance-x[1].d.chance).slice(0,5);
  const want=Object.entries(it).filter(([n])=>/魔法書|武器|防具|飾品/.test(catOf(n))).sort((x,y)=>y[1].d.chance-x[1].d.chance).slice(0,8);
  return `<details class="gd"${a<=1?' open':''}><summary><b>Lv.${a}～${b===99?'以上':b}</b>　${zs.length} 張地圖・${ms.length} 種怪</summary>
  <p>建議練功地圖（推薦等級由低到高）</p><div class="tags">${zs.map(o=>L('zone',o.z,esc(o.z)+' Lv.'+o.lv,'z')).join('')}</div>
- <p>賺錢怪（平均每隻掉的金幣）</p><table>${rich.map(m=>`<tr><td>${L('mon',m._i,esc(m.name),'m')}<span class="lv">Lv.${m.level}</span><div class="tags">${(m.regions||[]).filter(OPEN).slice(0,3).map(z=>L('zone',z,esc(z),'z')).join('')}</div></td><td class="r">${Math.round(gold(m)).toLocaleString()}</td></tr>`).join('')}</table>
- <p>這個等級好打的裝備／魔法書（機率最高）</p><table>${want.map(([n,{m,d}])=>`<tr><td>${L('item',n,esc(n))}<span class="lv">${catOf(n)}</span><div class="tags">${L('mon',m._i,esc(m.name)+' Lv.'+m.level,'m')}</div></td><td class="r">${rate(d)}</td></tr>`).join('')||'<tr><td>（無）</td></tr>'}</table></details>`;}
+ <p>賺錢怪（一般怪物，平均每隻掉的金幣）</p><table>${rich.map(m=>`<tr><td>${L('mon',m._i,esc(m.name),'m')}<span class="lv">Lv.${m.level}</span><div class="tags">${(m.regions||[]).filter(OPEN).slice(0,3).map(z=>L('zone',z,esc(z),'z')).join('')}</div></td><td class="r">${Math.round(gold(m)).toLocaleString()}</td></tr>`).join('')||'<tr><td>（無）</td></tr>'}</table>
+ ${richB.length?`<p>首領（固定時間才出現，不好打）</p><table>${richB.map(m=>`<tr><td>${L('mon',m._i,esc(m.name),'m')}${bsTag}<span class="lv">Lv.${m.level}</span><div class="tags">${(m.regions||[]).filter(OPEN).slice(0,3).map(z=>L('zone',z,esc(z),'z')).join('')}</div></td><td class="r">${Math.round(gold(m)).toLocaleString()}</td></tr>`).join('')}</table>`:''}
+ <p>這個等級好打的裝備／魔法書（一般怪物，機率最高）</p><table>${want.map(([n,{m,d}])=>`<tr><td>${L('item',n,esc(n))}<span class="lv">${catOf(n)}</span><div class="tags">${L('mon',m._i,esc(m.name)+' Lv.'+m.level,'m')}${itB[n]&&itB[n].d.chance>d.chance?L('mon',itB[n].m._i,'首領 '+esc(itB[n].m.name)+' '+rate(itB[n].d),'m'):''}</div></td><td class="r">${rate(d)}</td></tr>`).join('')||'<tr><td>（無）</td></tr>'}</table>
+ ${wantB.length?`<p>只有首領會掉的裝備／魔法書</p><table>${wantB.map(([n,{m,d}])=>`<tr><td>${L('item',n,esc(n))}<span class="lv">${catOf(n)}</span><div class="tags">${L('mon',m._i,esc(m.name)+' Lv.'+m.level,'m')}</div></td><td class="r">${rate(d)}</td></tr>`).join('')}</table>`:''}</details>`;}
 let MY=[];try{MY=JSON.parse(localStorage.getItem('pipiMyZones')||'[]').filter(z=>ZONES[z]);}catch(e){}
 let mySort='add',myQ='';
 const saveMy=()=>{try{localStorage.setItem('pipiMyZones',JSON.stringify(MY));}catch(e){}};
@@ -323,18 +333,20 @@ function guideView(){
  h+=myHTML(lv);
  h+=`<h3 class="gh">等級區間攻略</h3>`+BR.map(([a,b])=>bracketHTML(a,b)).join('');
  const lim=lv>0?lv+5:999;
- const money=MON.filter(m=>(m.level||0)<=lim&&(m.regions||[]).some(OPEN)).sort((a,b)=>gold(b)-gold(a)).slice(0,15);
- h+=`<details class="gd"><summary><b>💰 賺錢排行</b>　平均每隻掉最多金幣${lv>0?'（Lv.'+lim+' 以下）':''}</summary><table>${money.map((m,k)=>`<tr><td>${k+1}. ${L('mon',m._i,esc(m.name),'m')}<span class="lv">Lv.${m.level}</span><div class="tags">${(m.regions||[]).filter(OPEN).slice(0,3).map(z=>L('zone',z,esc(z),'z')).join('')}</div></td><td class="r">${Math.round(gold(m)).toLocaleString()}</td></tr>`).join('')}</table></details>`;
- const books=Object.keys(ITEMS).filter(n=>/^魔法書/.test(n)).map(n=>({n,b:bestZones(n)[0],k:ITEMS[n].length})).filter(o=>o.b).sort((a,b)=>b.b.max-a.b.max);
- h+=`<details class="gd"><summary><b>📘 魔法書哪裡打</b>　${books.length} 本，最好打的地點</summary><table>${books.map(o=>`<tr><td>${L('item',o.n,esc(o.n))}<div class="tags">${L('zone',o.b.z,esc(o.b.z),'z')}${o.b.mons.slice(0,2).map(([i])=>L('mon',i,esc(MON[i].name)+' Lv.'+MON[i].level,'m')).join('')}</div></td><td class="r">${+(o.b.max*100).toFixed(4)}%</td></tr>`).join('')}</table></details>`;
+ const monAll=MON.filter(m=>(m.level||0)<=lim&&(m.regions||[]).some(OPEN)&&gold(m)>0).sort((a,b)=>gold(b)-gold(a)),money=monAll.filter(m=>!isBossM(m)).slice(0,15),moneyB=monAll.filter(isBossM).slice(0,8);
+ const monRow=(m,k,b)=>`<tr><td>${k+1}. ${L('mon',m._i,esc(m.name),'m')}${b?bsTag:''}<span class="lv">Lv.${m.level}</span><div class="tags">${(m.regions||[]).filter(OPEN).slice(0,3).map(z=>L('zone',z,esc(z),'z')).join('')}</div></td><td class="r">${Math.round(gold(m)).toLocaleString()}</td></tr>`;
+ h+=`<details class="gd"><summary><b>💰 賺錢排行</b>　一般怪物，平均每隻掉最多金幣${lv>0?'（Lv.'+lim+' 以下）':''}</summary><table>${money.map((m,k)=>monRow(m,k)).join('')}</table>${moneyB.length?`<p>首領（固定時間才出現，不好打，另外排）</p><table>${moneyB.map((m,k)=>monRow(m,k,1)).join('')}</table>`:''}</details>`;
+ const books=Object.keys(ITEMS).filter(n=>/^魔法書/.test(n)).map(n=>({n,b:bestZones(n,'n')[0],bb:bestZones(n,'b')[0]})).filter(o=>o.b||o.bb).sort((a,b)=>(b.b?1:0)-(a.b?1:0)||(b.b||b.bb).max-(a.b||a.bb).max);
+ const pc=x=>+(x*100).toFixed(4)+'%',bkN=books.filter(o=>o.b).length;
+ h+=`<details class="gd"><summary><b>📘 魔法書哪裡打</b>　${books.length} 本，先列一般怪物最好打的地點</summary><p>${bkN} 本一般怪物就會掉；${books.length-bkN} 本只有首領會掉（固定時間才出現，不好打），排在最後。</p><table>${books.map(o=>{const b=o.b||o.bb;return `<tr><td>${L('item',o.n,esc(o.n))}${o.b?'':'<span class="tg bs">只有首領會掉</span>'}<div class="tags">${L('zone',b.z,esc(b.z),'z')}${b.mons.slice(0,2).map(([i])=>L('mon',i,esc(MON[i].name)+' Lv.'+MON[i].level,'m')).join('')}</div>${o.b&&o.bb&&o.bb.max>o.b.max?`<div class="tags">${bsTag}${o.bb.mons.slice(0,2).map(([i])=>L('mon',i,esc(MON[i].name)+' Lv.'+MON[i].level,'m')).join('')}<span class="lv">機率 ${pc(o.bb.max)}</span></div>`:''}</td><td class="r">${pc(b.max)}</td></tr>`;}).join('')}</table></details>`;
  const cats={};Object.keys(ITEMS).forEach(n=>{if(!isMoney(n))(cats[catOf(n)]=cats[catOf(n)]||[]).push(n);});
  h+=`<details class="gd"><summary><b>🗂 物品分類</b>　${Object.keys(cats).length} 類</summary>${Object.entries(cats).map(([c,ns])=>`<p><b>${c}</b>（${ns.length}）</p><div class="tags">${ns.sort().map(n=>L('item',n,esc(n))).join('')}</div>`).join('')}</details>`;
- const rare=Object.keys(ITEMS).filter(n=>!isMoney(n)).map(n=>({n,b:bestZones(n)[0]})).filter(o=>o.b).sort((a,b)=>a.b.max-b.b.max).slice(0,30);
- h+=`<details class="gd"><summary><b>💎 最難打的 30 樣寶物</b>　最佳地點機率仍最低</summary><table>${rare.map(o=>`<tr><td>${L('item',o.n,esc(o.n))}<div class="tags">${L('zone',o.b.z,esc(o.b.z),'z')}</div></td><td class="r">${+(o.b.max*100).toFixed(4)}%</td></tr>`).join('')}</table></details>`;
+ const rare=Object.keys(ITEMS).filter(n=>!isMoney(n)).map(n=>{const bn=bestZones(n,'n')[0];return {n,b:bn||bestZones(n,'b')[0],bo:!bn};}).filter(o=>o.b).sort((a,b)=>a.b.max-b.b.max).slice(0,30);
+ h+=`<details class="gd"><summary><b>💎 最難打的 30 樣寶物</b>　最佳地點機率仍最低</summary><table>${rare.map(o=>`<tr><td>${L('item',o.n,esc(o.n))}${o.bo?'<span class="tg bs">只有首領會掉</span>':''}<div class="tags">${L('zone',o.b.z,esc(o.b.z),'z')}</div></td><td class="r">${+(o.b.max*100).toFixed(4)}%</td></tr>`).join('')}</table></details>`;
  h+=`<p class="cnt">打寶：到「🎁 物品」搜尋寶物，點進去最上面就是「最佳打寶地點」。</p>`;
  return h;}
 const fmt=n=>(+n).toLocaleString();
-const srcOf=n=>{const bz=bestZones(n)[0];const mk=CR.filter(r=>r.name===n);return bz?`<span class="lv">掉落：${esc(bz.z)} ${+(bz.max*100).toFixed(4)}%</span>`:mk.length?`<span class="lv">可製作（${esc(mk[0].npc)}）</span>`:'<span class="lv">掉落表查不到（可能是商店買或任務）</span>';};
+const srcOf=n=>{const bn=bestZones(n,'n')[0],bz=bn||bestZones(n,'b')[0];const mk=CR.filter(r=>r.name===n);return bz?`<span class="lv">${bn?'掉落':'只有首領會掉'}：${esc(bz.z)} ${+(bz.max*100).toFixed(4)}%</span>`:mk.length?`<span class="lv">可製作（${esc(mk[0].npc)}）</span>`:'<span class="lv">掉落表查不到（可能是商店買或任務）</span>';};
 const matLink=n=>(ITEMS[n]||CR.some(r=>r.name===n))?L('item',n,esc(n)):esc(n);
 const cardOf=r=>`<button class="chip" data-go="craft|${r._i}">${esc(r.name)}${r.out>1?' ×'+fmt(r.out):''}<small>${esc(r.town)}・${esc(r.npc)}${r.cat?'・'+esc(r.cat):''}</small><small>${r.drops?'開出：'+r.drops.slice(-3).map(d=>esc(d[0])).join('、')+'…':r.mats.map(m=>esc(m[0])+'×'+fmt(m[1])).join('、')+(r.gold?'、金幣'+fmt(r.gold):'')}</small></button>`;
 function craftList(){

@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '5.3.3';
+const CORE_VERSION = '5.3.4';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -3578,7 +3578,7 @@ const CORE_VERSION = '5.3.3';
         const FE = [['守護戒指', 210, '防禦 -1；和項鍊、皮帶湊滿 3 件再 -1'], ['守護項鍊', 270, '防禦 -1；和戒指、皮帶湊滿 3 件再 -1'], ['守護皮帶', 320, '負重 +400；和戒指、項鍊湊滿 3 件防禦 -1'], ['守護耳環', 380, '防禦 -1，沒有套裝'], ['抗魔戒指', 320, '魔法防禦 +5；和項鍊、皮帶湊滿 3 件再 +5'], ['抗魔項鍊', 350, '魔法防禦 +5；和戒指、皮帶湊滿 3 件再 +5'], ['抗魔皮帶', 320, '負重 +400；和戒指、項鍊湊滿 3 件魔法防禦 +5'], ['抗魔耳環', 380, '魔法防禦 +5，沒有套裝'], ['多羅皮帶', 160, '負重 +500'], ['精神腰帶', 160, '魔力上限 +50']], ES = [['矮人的齒輪(1小時)', 15, ''], ['說話之島的回憶', 300, ''], ['遺忘之島的回憶', 300, ''], ['體力戒指', 480, '防禦 -1、體力上限 +20'], ['特里亞的回憶', 500, ''], ['體力皮帶', 550, '體力上限 +10、負重 +500']];
         const hm = t => new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }), tdy = () => new Date().toDateString(); let st0 = 'def';
         const paintSand = () => { const C = sandCfg(), B = sandBudget(C), now = Date.now(), I = i => { const g = GM_getValue('bag' + i, null) || {}, b = g.items || {}, r = GM_getValue('sand' + i, null) || {}, td = r.d === tdy(), c = C[i], h = b['畢克斯的沙漏'] || 0, x = b['畢克斯的沙漏箱'] || 0; return { ...c, i, m: B.max[i] || 0, cn: B.can[i] || 0, al: B.al[i], av: B.avg[i] || 0, ic: B.incs[i] || 0, n: td ? r.n || 0 : 0, bn: td ? r.buy || 0 : 0, u: r.until || 0, err: td && r.err, stop: r.stop === tdy(), stock: h + x * 3, f: b['畢克斯的羽毛'] || 0, e: b['畢克斯的精髓'] || 0, bt: g.t, gd: num((GM_getValue('st' + i, null) || {}).gold || '0') }; };
-          const A = [1, 2, 3, 4, 5].map(I), say = a => !a.on ? '沒有開' : a.err ? '⚠ ' + a.err : a.u > now ? '累積中，到 ' + hm(a.u) + (new Date(a.u).toDateString() !== tdy() ? '（明天）' : '') : a.m > a.n ? '等這一組掛機時就會吃' : a.n ? '今天吃完了' : '額度還不夠買 1 箱，先累積';
+          const A = [1, 2, 3, 4, 5].map(I), say = a => !a.on ? '沒有開' : a.err ? '⚠ ' + a.err : a.u > now ? '累積中，到 ' + hm(a.u) + (new Date(a.u).toDateString() !== tdy() ? '（明天）' : '') : a.m > a.n ? (a.stock ? '等這一組掛機時就會吃' : !a.buy ? '沒有沙漏了，而且這一隻沒開自動買箱' : a.stop ? '沒有沙漏了；今天買箱子出過錯，不再自動買' : a.cn < 1 ? '沒有沙漏了；今天自動買箱的額度不夠再買 1 箱' : a.gd < SAND_PRICE + SAND_LEFT ? '沒有沙漏了；天幣要滿 ' + (SAND_PRICE + SAND_LEFT).toLocaleString() + ' 才會自動買 1 箱，現在 ' + a.gd.toLocaleString() : '沒有沙漏了，天幣夠，等一下會自動去買 1 箱') : a.n ? '今天吃完了' : '額度還不夠買 1 箱，先累積';
           const put = f => { const c = sandCfg(); f(c); GM_setValue('sandCfg', c); paintSand(); }, seg = (L, cur, at) => `<div class="v3-seg">${L.map(([k, t]) => `<button class="pb sm ${String(k) === String(cur) ? 'pri' : ''}" data-${at}="${k}">${t}</button>`).join('')}</div>`, same = k => { const v = A.map(a => String(a[k])); return v.every(x => x === v[0]) ? v[0] : ''; };
           const amt = a => a.auto ? 'auto' : String(a.max), AM = [['auto', '照收入自動算'], ['10', '固定吃 10 個'], ['11', '固定吃 11 個']], sw = (t, d, on, at) => `<div class="lr"><div class="lr-h" style="cursor:default"><div class="m"><b>${t}</b><small>${esc(d)}</small></div><div class="r"><button class="pb sm ${on ? 'pri' : ''}" data-${at}>${on ? '已開啟' : '開啟'}</button></div></div></div>`;
           let h = `<div class="v3-seg"><button class="pb sm ${sl === 0 ? 'pri' : ''}" data-sl="0">全部一起設定</button>${A.map(x => `<button class="pb sm ${x.i === sl ? 'pri' : ''}" data-sl="${x.i}">${esc(shortN(x.i))}</button>`).join('')}</div>`;
@@ -4344,7 +4344,7 @@ const CORE_VERSION = '5.3.3';
   const sandPlan = (r, now, max) => {   // 回傳今天還要再吃幾個
     const mid = new Date(now).setHours(24, 0, 0, 0), lim = max >= 11 ? 660 : 648; let u = Math.max(r.until || 0, now), n = r.n || 0, k = 0, T = (r.lost || 0) + (r.carry || 0) + 60 * n - Math.max(0, u - mid) / 60000;
     while (n < max && u < mid - 10 * 60000 && T + Math.min(60, (mid - u) / 60000) <= lim + 0.01) { T += Math.min(60, (mid - u) / 60000); u += 3600e3; n++; k++; } return k; };
-  const sandDay = (r, now) => { const d0 = new Date(now).setHours(0, 0, 0, 0), d = new Date(d0).toDateString(); if (r.d !== d) { r.carry = Math.max(0, Math.min((r.until || 0) - d0, 864e5)) / 60000; r.n = 0; r.d = d; r.warn = 0; r.buy = 0; } return r; };
+  const sandDay = (r, now) => { const d0 = new Date(now).setHours(0, 0, 0, 0), d = new Date(d0).toDateString(); if (r.d !== d) { r.carry = Math.max(0, Math.min((r.until || 0) - d0, 864e5)) / 60000; r.n = 0; r.d = d; r.warn = 0; r.buy = 0; r.err = ''; } return r; };
   const sandGold = () => num((document.querySelector('.mobile-gold b') || {}).textContent || '0');
   let sandBoughtAt = 0;
   // 去奇岩村找皮賽爾買沙漏箱：一次買 1 箱，價錢不是 130 萬就不買，買完核對天幣，對不上就停。n=0 只試走一趟、不買
@@ -4405,6 +4405,7 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
       { const sb = GM_getValue('bag' + slot, null) || { t: 0, items: {} }; sb.items = sb.items || {}; [H, X].forEach(k => { const v = N(k); if (v) sb.items[k] = v; else delete sb.items[k]; }); GM_setValue('bag' + slot, sb); }   // 存貨數字馬上更新，額度才算得準
       if (ate) log(`⏳ 吃了 ${ate} 個沙漏，今天共 ${r.n} 個，羽毛累積到 ${new Date(r.until).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })}`);
       sandWait = Date.now() + (want ? 60 : 2) * 60000;
+      if (r.err && !/^買箱子/.test(r.err)) { r.err = ''; GM_setValue('sand' + slot, r); }   /* 以前留下的錯誤訊息不要一直掛著 */
     } catch (e) { r.err = e.message; sandWait = Date.now() + 30 * 60000; GM_setValue('sand' + slot, r); log('⚠ 自動吃沙漏：' + e.message + '，30 分鐘後再試'); }
     closePopups(); itemBusy = false;
     if (want && C.buy && r.stop !== new Date().toDateString()) { const cap = Math.min(want, BG.can[slot] || 0), gold = sandGold(), n = Math.min(cap, Math.max(0, Math.floor((gold - SAND_LEFT) / SAND_PRICE)));

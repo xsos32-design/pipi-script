@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '5.3.2';
+const CORE_VERSION = '5.3.3';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -365,7 +365,7 @@ const CORE_VERSION = '5.3.2';
 
   // ════════ 流程 ════════
   let gameAt = 0, atsAt = 0, startAt = 0, atsTries = 0, contTries = 0, offTries = 0, discAt = 0, townLogged = false, townAt = 0, townTries = 0, destAt = 0, tpIdx = 0;
-  let step = 'login', charClicked = 0, lastStep = '';
+  let step = 'login', charClicked = 0, lastStep = '', loginBlankAt = 0;
   // 保險絲：登入流程超過 4 分鐘還沒進到掛機（不管卡在哪一步、為什麼），就自己重整重來；用不受暫停影響的計時器，但暫停／被別的視窗接手時不動
   { let notDoneAt = Date.now();
     _si(() => { if (CONSOLE_ONLY || PAUSE || DEAD || step === 'done') { notDoneAt = Date.now(); return; }
@@ -448,6 +448,8 @@ const CORE_VERSION = '5.3.2';
           step = 'char';
         } else if (visible(sel)) step = 'char';
         else if (inGame()) { step = 'game'; gameAt = Date.now() - 8000; log('🎮 重整後直接進遊戲（免登入）'); }
+        else if (!loginBlankAt) loginBlankAt = Date.now();   /* 登入欄位、選角畫面、遊戲畫面都沒有：多半是遊戲剛改版、頁面沒載好 */
+        else if (Date.now() - loginBlankAt > 90000) { loginBlankAt = Date.now(); log('🧯 登入畫面 90 秒都沒出現（可能遊戲剛改版），自動重整'); location.reload(); }
         return;
       }
 

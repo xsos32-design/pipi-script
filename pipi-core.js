@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '5.2.0';
+const CORE_VERSION = '5.2.1';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1515,9 +1515,11 @@ const CORE_VERSION = '5.2.0';
   }
   // 登入頁一律不抄：帳號密碼絕對不能進中繼站
   const ruiLogin = () => { const s = document.getElementById('selectScreen'); return [...document.querySelectorAll('input[type=password],#username,#password')].some(visible) || visible(s) || /已登出|返回帳號登入/.test([...document.querySelectorAll('dialog[open]')].map(d => d.textContent).join('')); };
+  const ruiTone = e => { const te = e.matches && e.matches('[data-er-icon-tone],[data-er-tone]') ? e : e.querySelector && e.querySelector('[data-er-icon-tone],[data-er-tone]'), v = te ? te.getAttribute('data-er-icon-tone') || te.getAttribute('data-er-tone') || '' : '', im = e.querySelector && e.querySelector('img'), u = im ? String(im.currentSrc || im.src || '') : ''; return v === 'blessed' || /item-tone\/b-|erBlessed=1/.test(u) ? 'b' : v === 'cursed' || /item-tone\/c-|erCursed=1/.test(u) ? 'c' : ''; };
   function ruiCtl(e, out) {
     if (e.type === 'password' || /密碼|password/i.test((e.placeholder || '') + (e.name || '') + (e.id || '') + (e.tagName === 'INPUT' ? e.getAttribute('aria-label') || '' : '')) || /^(username|account)$/i.test(e.id || e.name || '')) return;
     const tg = e.tagName, it = { c: ruiEls.length, label: ruiLabel(e) }; ruiEls.push(e);
+    try { const tn = ruiTone(e); if (tn) it.tone = tn; } catch (x) {}
     if (e.closest('footer')) it.ft = 1;   // 視窗最下面那排動作鈕（新增→、重置、關閉）：中控固定顯示在底部，不用滑到最下面找
     if (e.disabled) it.dis = 1; if (RUI_BLOCK.test(it.label)) it.lock = 1;
     if (tg === 'SELECT') { it.k = 'S'; it.v = (e.options[e.selectedIndex] || {}).text || ''; it.opts = [...e.options].map(o => o.text); }
@@ -1530,7 +1532,7 @@ const CORE_VERSION = '5.2.0';
   let ruiLen = false;   // 抄確認框時放寬「看不看得到」的判斷
   function ruiWalk(node, out) {
     if (out.length > 900) return;
-    if (node.nodeType === 3) { const t = node.textContent.replace(/\s+/g, ' ').trim(); if (t && node.parentElement && (ruiLen || visible(node.parentElement) || getComputedStyle(node.parentElement).display === 'contents')) out.push({ t: t.slice(0, 300) }); return; }
+    if (node.nodeType === 3) { let t = node.textContent.replace(/\s+/g, ' ').trim(); if (t && node.parentElement && (ruiLen || visible(node.parentElement) || getComputedStyle(node.parentElement).display === 'contents')) { try { const h = node.parentElement.closest('[data-er-tone]'), v = h ? h.getAttribute('data-er-tone') : ''; if (v === 'blessed' && !/祝福/.test(t)) t = '【祝福的】' + t; else if (v === 'cursed' && !/詛咒/.test(t)) t = '【詛咒的】' + t; } catch (x) {} out.push({ t: t.slice(0, 300) }); } return; }
     if (node.nodeType !== 1 || (node.closest && node.closest(RUI_SKIP))) return;
     if (node.matches(RUI_CT)) { if (ruiLen ? getComputedStyle(node).display !== 'none' : visible(node)) ruiCtl(node, out); return; }
     { const cs = getComputedStyle(node); if (cs.display === 'none' || cs.visibility === 'hidden' || node.hidden) return; }   // 外框只看有沒有被隱藏，不看大小：確認框的外層常常是 0×0，裡面才是浮在畫面上的內容   // display:contents 的外框沒有大小但裡面的按鈕看得到（「新增 →」就包在這種框裡）
@@ -1581,7 +1583,7 @@ const CORE_VERSION = '5.2.0';
         else if (c.op === 'snap') { /* 只重讀 */ }
         else if (c.op === 'exsell' || c.op === 'exbuy') { try {   // 只負責打開、填好；「確認上架」「供貨」一律留給你自己按
             const want = String(c.n || ''), tone = /^祝福的/.test(want) ? 'b' : /^詛咒的/.test(want) ? 'c' : '', base = want.replace(/^(祝福的|詛咒的)/, '');
-            closePopups(); await cfgWait(400); if (!ruiBase) ruiSnap('');
+            closePopups(); await cfgWait(400); if (!ruiBase) { const all0 = ruiAll(); ruiBase = new Set(all0); ruiSig = new Set(all0.map(ruiSigOf)); }
             const more = [...document.querySelectorAll('button')].find(b => visible(b) && (b.innerText || '').replace(/\s+/g, '') === '更多'); if (!more) throw new Error('找不到「更多」');
             more.click(); await cfgWait(800);
             const ex = [...document.querySelectorAll('button,a,div,li')].find(b => visible(b) && b.children.length < 3 && (b.innerText || '').trim() === '交易所'); if (!ex) throw new Error('找不到「交易所」');
@@ -1589,7 +1591,7 @@ const CORE_VERSION = '5.2.0';
             const tabB = t => [...document.querySelectorAll('dialog[open] button')].find(b => visible(b) && cfgTxt(b) === t);
             if (c.op === 'exbuy') { const tb = tabB('其他玩家的收購委託'); if (!tb) throw new Error('找不到「其他玩家的收購委託」'); tb.click(); await cfgWait(1200);
               const sb = ruiAll().find(e => e.tagName === 'INPUT' && /搜尋/.test(ruiLabel(e))); if (sb) { setVal(sb, base); sb.dispatchEvent(new Event('blur', { bubbles: true })); await cfgWait(900); }
-              msg = `這些是要收購「${base}」的人。要賣給誰，就自己按那一筆的「供貨」；賣出要扣 10% 稅`; }
+              msg = `這些是要收購「${base}」的人，名稱前面有【祝福的】【詛咒的】的是另外一種、價格不同。要賣給誰，就自己按那一筆的「供貨」；賣出要扣 10% 稅`; }
             else { const tb = tabB('出售上架'); if (!tb) throw new Error('找不到「出售上架」'); tb.click(); await cfgWait(1300);
               const cand = ruiAll().filter(e => e.tagName === 'BUTTON' && ruiLabel(e).replace(/\s*×\s*[\d,]+.*$/, '') === base), bg = (GM_getValue('bag' + slot, null) || {}).items || {}, vars = ['', '祝福的', '詛咒的'].filter(pp => +bg[pp + base] > 0).length;
               if (!cand.length) throw new Error(`上架清單裡找不到「${base}」（可能在倉庫，要先領出來）`);
@@ -1901,7 +1903,7 @@ const CORE_VERSION = '5.2.0';
           if (it.k === 'C') return `<label class="ru-ck"><input data-c="${it.c}" type="checkbox" ${it.v ? 'checked' : ''} ${dis}>${esc(it.label)}</label>`;
           if (it.k === 'S') return `<select data-c="${it.c}" class="ru-in" ${dis}>${(it.opts || []).map(o => `<option ${o === it.v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
           const cls = it.ft ? (/^(關閉|〔關閉〕|取消|返回|重置設定)$/.test(it.label) ? ' gho' : ' pri') : /^(〔關閉〕|關閉)$/.test(it.label) ? ' gho' : '';
-          return `<button data-c="${it.c}" class="ru-b${it.on ? ' on' : ''}${cls}" ${dis}>${it.lock ? '🔒 ' : ''}${it.on ? '✓ ' : ''}${esc(it.label)}</button>`;
+          return `<button data-c="${it.c}" class="ru-b${it.on ? ' on' : ''}${cls}" ${dis}>${it.lock ? '🔒 ' : ''}${it.on ? '✓ ' : ''}${it.tone === 'b' ? '【祝福的】' : it.tone === 'c' ? '【詛咒的】' : ''}${esc(it.label)}</button>`;
         };
         const its = r.items || [], sc = m.querySelector('[data-body]').scrollTop;
         // 排版：連續的按鈕排成等寬格子；主畫面另外照用途分組

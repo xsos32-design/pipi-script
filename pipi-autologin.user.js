@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         皮皮經典天堂 自動重整＋登入＋ATS掛機（含24小時紀錄）
 // @namespace    xsos32
-// @version      3.2.0
+// @version      3.2.1
+// @icon         https://raw.githubusercontent.com/xsos32-design/pipi-script/main/img/app-icon-64.png
+// @icon64       https://raw.githubusercontent.com/xsos32-design/pipi-script/main/img/app-icon-180.png
 // @description  載入器：先用存好的主程式立刻開始（不用等下載），同時在背景檢查 GitHub 有沒有新版
 // @match        https://pipilineage.com/*
 // @grant        GM_getValue

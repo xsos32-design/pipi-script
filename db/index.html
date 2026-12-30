@@ -126,7 +126,7 @@ function zInit(){ZI={};
  if(WK)Object.keys(ZONES).filter(z=>/尚未開放/.test(z)).forEach(z=>{const n=z.replace('（尚未開放）','');if(!wkOf('hunts',n)||ZONES[n])return;ZONES[n]=ZONES[z];delete ZONES[z];NEWZ[n]=1;ZONES[n].forEach(i=>{MON[i].regions=MON[i].regions.map(x=>x===z?n:x);});});
  ZK={};Object.keys(ZONES).sort((a,b)=>/尚未/.test(b)-/尚未/.test(a)).forEach(z=>ZK[nz(z)]=z);
  if(WK)Object.keys(WN.hunts||{}).forEach(z=>{const k=nz(z);if(!ZK[k])ZK[k]=z;});
- if(pend&&WK){const p=pend;pend='';openZone(p);}}
+ if(pend&&WK){const p=pend;pend='';if(p.startsWith('item:'))openItem(p.slice(5));else openZone(p);}}
 const NEWZ={},zKey=z=>ZK[nz(z)]||'';
 const wkMob=(m,z)=>{const L=WM[m.name]||[],at=r=>!z||wkGet(r,'出沒地點').some(x=>nz(x[0])===nz(z));return L.find(r=>r._id===m.id)||L.find(r=>r[6].lv===+m.level&&at(r))||L.find(r=>r[6].lv===+m.level)||null;};
 const wkGet=(r,k)=>{const x=r&&r[4].find(x=>x[0].startsWith(k)&&Array.isArray(x[1]));return x?x[1]:[];};
@@ -174,7 +174,8 @@ const saveZ=()=>{try{localStorage.setItem('pipiZone',JSON.stringify({l:{k:ZL.k,s
 const chars=()=>(PX&&PX.chars||[]).filter(c=>c.n);
 const cz=c=>zKey(c.z)||'';
 function openZone(z){const k=zKey(z);if(!k&&!WK&&WK!==false){pend=z;return;}ZMSG='';if(k)go('zone',k);else{hist=[];q.value='';ZMSG=z?`「${z}」是村莊或沒有收錄的地方，沒有怪物資料。從下面選一張地圖。`:'';setKind('zone');scrollTo(0,0);}}
-window.pipiOpen=(z,cs)=>{if(PX&&cs)PX.chars=cs;if(z!=null)openZone(z);else if(kind==='zone')render();};
+function openItem(n){n=String(n).replace(/^\+\d+\s*/,'').replace(/^(祝福的|詛咒的)/,'');const r=wkOf('items',n)||wkOf('dolls',n);if(ITEMS[n])go('item',n);else if(r)go('wiki',r._i);else if(!WK&&WK!==false){pend='item:'+n;}else{hist=[];setKind('item');q.value=n;render();}}
+window.pipiOpen=(z,cs)=>{if(PX&&cs)PX.chars=cs;if(typeof z==='string'&&z.startsWith('item:')){openItem(z.slice(5));return;}if(z!=null)openZone(z);else if(kind==='zone')render();};
 const srt=(a,b,f,up)=>{const x=f(a),y=f(b);return x==null?(y==null?0:1):y==null?-1:up?x-y:y-x;};
 const ZS=()=>[['lv','怪物等級 低→高',(a,b)=>a.hi-b.hi||a.lo-b.lo],['lvd','怪物等級 高→低',(a,b)=>b.hi-a.hi||b.lo-a.lo],['ac','建議防禦 低→高',(a,b)=>srt(a,b,o=>need(o,'一般'))],['g','每隻怪平均金幣 多→少',(a,b)=>srt(a,b,o=>o.g)],...(PX&&PX.mkt?[['v','掉落物平均賣多少 高→低',(a,b)=>srt(a,b,o=>o.v)]]:[]),['ud','不死系 多→少',(a,b)=>zAttr(b).udN-zAttr(a).udN],['name','名稱',(a,b)=>a.z.localeCompare(b.z,'zh-Hant')]];
 function zoneList(){const s=q.value.trim(),C=chars(),KS=['全部','野外','地監','其他','尚未開放'];let A=[...new Set(Object.values(ZK))].map(zi).filter(o=>o.M.length);
@@ -472,7 +473,7 @@ function render(){
  bindMy();bindCmp();bindZone();{const ct=$('cmpT');if(ct)ct.onclick=()=>{const m=ct.dataset.m,v=ct.dataset.v;if(CM[m].includes(v))CM[m]=CM[m].filter(x=>x!==v);else cmpAdd(m,v);saveCM();render();};}const mt=$('myTog');if(mt)mt.onclick=()=>{const z=mt.dataset.z;MY=MY.includes(z)?MY.filter(x=>x!==z):[...MY,z];saveMy();render();};
 }
 zInit();
-if(PX&&PX.open)openZone(PX.open);
+if(PX&&PX.open){if(PX.open.startsWith('item:'))openItem(PX.open.slice(5));else openZone(PX.open);}
 if(view==null)render();
 })();
 </script>

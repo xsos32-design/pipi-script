@@ -155,11 +155,20 @@ function zi(z){if(ZI[z])return ZI[z];const M=zMons(z),N=M.filter(o=>!o.boss),K=N
  const def={};String(wkTxt(h,'建議防禦')).split('、').forEach(x=>{const a=x.trim().split(/\s+/);if(a[1])def[a[0]]=+a[1];});if(!h&&ZAC[z]!=null)def['一般']=ZAC[z];
  return ZI[z]={z,M,h,def,lo:Math.min(...lv),hi:Math.max(...lv),g:kn.length?Math.round(kn.reduce((s,o)=>s+o.g,0)/kn.length):null,v:kn.length&&PX&&PX.mkt?Math.round(kn.reduce((s,o)=>s+o.v,0)/kn.length):null,kind:!OPEN(z)?'尚未開放':h?((h[5]||[]).includes('地監')?'地監':'野外'):'其他',must:M.filter(o=>o.boss).length};}
 const need=(o,cls)=>o.def[cls]??o.def['一般']??null;
+// 這張地圖的怪怕什麼屬性、有沒有不死系：只算一般怪（首領另外），弱點和種族是官方資料
+const ELS=['火','水','風','地'];
+function zAttr(o){if(o.A)return o.A;const K=o.M.filter(m=>!m.boss&&m.r),w={},ud=[],dm=[];
+ K.forEach(m=>{const wk=wkTxt(m.r,'弱點'),rc=wkTxt(m.r,'種族'),k=ELS.includes(wk)?wk:'無';w[k]=(w[k]||0)+1;if(rc==='不死系')ud.push(m.m);else if(rc==='惡魔系')dm.push(m.m);});
+ const nm=L=>L.map(m=>L.filter(x=>x.name===m.name).length>1?m.name+'（'+m.level+' 級）':m.name);
+ const T=ELS.map(k=>[k,w[k]||0]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),n=K.length,top=T[0]&&(!T[1]||T[0][1]>T[1][1])?T[0]:null;
+ return o.A={n,w,ud:nm(ud),udN:ud.length,dm:nm(dm),el:top?top[0]:'',most:top&&top[1]*2>n,
+  say:!n?'':top?(top[1]===n?'全部怕'+top[0]:top[1]*2>n?'多數怕'+top[0]:'怕'+top[0]+'的最多')+'（'+n+' 種裡 '+top[1]+' 種）':T.length?'沒有集中怕哪一種':'都沒有弱點屬性',
+  parts:[...T.map(x=>'怕'+x[0]+' '+x[1]+' 種'),...(w['無']?['沒有弱點 '+w['無']+' 種']:[])].join('、')};}
 const fr=c=>{const p=c*100;return (p>=.01?+p.toFixed(4):+p.toPrecision(2)).toLocaleString('en-US',{maximumFractionDigits:9})+'%';};
 const wan=v=>v>=1e4?+(v/1e4).toFixed(v>=1e6?0:1)+' 萬':Math.round(v).toLocaleString();
 const per1=c=>{if(!c||c>=.01)return '';const n=1/c;return '平均打 '+(n>=1e8?+(n/1e8).toFixed(1)+' 億':n>=1e4?+(n/1e4).toFixed(1)+' 萬':Math.round(n).toLocaleString()+' ')+'隻掉 1 次';};
 const rCell=x=>x.c==null?`<td class="r nn">沒有數字${x.w?`<small>官方只寫「${esc(x.w)}」</small>`:''}</td>`:`<td class="r">${fr(x.c)}${per1(x.c)?`<small>${per1(x.c)}</small>`:''}</td>`;
-let ZL={k:'全部',s:'lv',who:''},ZV={mode:'mon',cat:'全部',ms:'lv',is:'c',q:'',op:{},all:true,z:''},ZH=[];
+let ZL={k:'全部',s:'lv',who:'',wk:''},ZV={mode:'mon',cat:'全部',ms:'lv',is:'c',q:'',op:{},all:true,z:''},ZH=[];
 try{const o=JSON.parse(localStorage.getItem('pipiZone')||'{}');ZL={...ZL,...o.l,who:''};ZV.mode=o.mode==='item'?'item':'mon';ZV.ms=o.ms||'lv';ZV.is=o.is||'c';ZV.all=o.all!==false;ZH=(o.h||[]).slice(0,4);}catch(e){}
 const saveZ=()=>{try{localStorage.setItem('pipiZone',JSON.stringify({l:{k:ZL.k,s:ZL.s},mode:ZV.mode,ms:ZV.ms,is:ZV.is,all:ZV.all,h:ZH}));}catch(e){}};
 const chars=()=>(PX&&PX.chars||[]).filter(c=>c.n);
@@ -167,17 +176,19 @@ const cz=c=>zKey(c.z)||'';
 function openZone(z){const k=zKey(z);if(!k&&!WK&&WK!==false){pend=z;return;}ZMSG='';if(k)go('zone',k);else{hist=[];q.value='';ZMSG=z?`「${z}」是村莊或沒有收錄的地方，沒有怪物資料。從下面選一張地圖。`:'';setKind('zone');scrollTo(0,0);}}
 window.pipiOpen=(z,cs)=>{if(PX&&cs)PX.chars=cs;if(z!=null)openZone(z);else if(kind==='zone')render();};
 const srt=(a,b,f,up)=>{const x=f(a),y=f(b);return x==null?(y==null?0:1):y==null?-1:up?x-y:y-x;};
-const ZS=()=>[['lv','怪物等級 低→高',(a,b)=>a.hi-b.hi||a.lo-b.lo],['lvd','怪物等級 高→低',(a,b)=>b.hi-a.hi||b.lo-a.lo],['ac','建議防禦 低→高',(a,b)=>srt(a,b,o=>need(o,'一般'))],['g','每隻怪平均金幣 多→少',(a,b)=>srt(a,b,o=>o.g)],...(PX&&PX.mkt?[['v','掉落物平均賣多少 高→低',(a,b)=>srt(a,b,o=>o.v)]]:[]),['name','名稱',(a,b)=>a.z.localeCompare(b.z,'zh-Hant')]];
+const ZS=()=>[['lv','怪物等級 低→高',(a,b)=>a.hi-b.hi||a.lo-b.lo],['lvd','怪物等級 高→低',(a,b)=>b.hi-a.hi||b.lo-a.lo],['ac','建議防禦 低→高',(a,b)=>srt(a,b,o=>need(o,'一般'))],['g','每隻怪平均金幣 多→少',(a,b)=>srt(a,b,o=>o.g)],...(PX&&PX.mkt?[['v','掉落物平均賣多少 高→低',(a,b)=>srt(a,b,o=>o.v)]]:[]),['ud','不死系 多→少',(a,b)=>zAttr(b).udN-zAttr(a).udN],['name','名稱',(a,b)=>a.z.localeCompare(b.z,'zh-Hant')]];
 function zoneList(){const s=q.value.trim(),C=chars(),KS=['全部','野外','地監','其他','尚未開放'];let A=[...new Set(Object.values(ZK))].map(zi).filter(o=>o.M.length);
  if(s)A=A.filter(o=>o.z.includes(s)||nz(o.z).includes(nz(s)));else A=A.filter(o=>ZL.k==='全部'?o.kind!=='尚未開放':o.kind===ZL.k);
+ if(ZL.wk)A=A.filter(o=>{const a=zAttr(o);return ZL.wk==='不死'?a.udN>0:a.el===ZL.wk;});
  const w=C.find(c=>c.n===ZL.who);if(w)A=A.filter(o=>{const n=need(o,w.cls);return n!=null&&w.ac!=null&&w.ac<=n;});
  const S=ZS(),so=S.find(x=>x[0]===ZL.s)||S[0];A.sort((a,b)=>so[2](a,b)||a.hi-b.hi||a.z.localeCompare(b.z,'zh-Hant'));
  return `${ZMSG?`<div class="gd">${esc(ZMSG)}</div>`:''}${!s&&C.length?`<div class="lab">你的角色現在在哪張地圖（點一下看怪物和掉落）</div><div class="zchars">${C.map(c=>{const z=cz(c),hz=zKey(c.home);return `<button class="chip" data-zopen="${esc(z||hz||c.z||'')}">${esc(c.n)}<small>${esc(c.z||'還沒讀到')}${!z&&hz?'<br>固定地圖：'+esc(hz):''}</small></button>`;}).join('')}</div>`:''}
  ${!s&&!C.length&&ZH.some(z=>zKey(z))?`<div class="lab">最近看過的地圖</div><div class="zchars">${ZH.filter(z=>zKey(z)).map(z=>`<button class="chip" data-zopen="${esc(z)}">${esc(z)}</button>`).join('')}</div>`:''}
  <div class="wcat">${KS.map(k=>`<button data-zk="${k}" aria-pressed="${!s&&ZL.k===k}">${k==='全部'?'全部開放的地圖':k}</button>`).join('')}</div>
  <div class="two"><select class="sel" id="zs" aria-label="排序">${S.map(x=>`<option value="${x[0]}" ${x[0]===so[0]?'selected':''}>${x[1]}</option>`).join('')}</select>${C.some(c=>c.ac!=null)?`<select class="sel" id="zw" aria-label="防禦夠的地圖"><option value="">不看防禦</option>${C.filter(c=>c.ac!=null).map(c=>`<option ${c.n===ZL.who?'selected':''} value="${esc(c.n)}">${esc(c.n)}防禦夠的</option>`).join('')}</select>`:''}</div>
+ <div class="two"><select class="sel" id="zwk" aria-label="依怪物怕的屬性篩選"><option value="">怪物怕什麼屬性：不限</option>${ELS.map(k=>`<option value="${k}" ${ZL.wk===k?'selected':''}>怕${k}的最多的地圖</option>`).join('')}<option value="不死" ${ZL.wk==='不死'?'selected':''}>有不死系的地圖（銀武器有用）</option></select></div>
  <div class="cnt">共 ${A.length} 張地圖${s?'（關鍵字：'+esc(s)+'）':''}，點一下看怪物、掉落物品和機率</div>
- <div class="list">${A.map(o=>{const here=C.filter(c=>cz(c)===o.z).map(c=>c.n);return `<button class="chip" data-go="zone|${esc(o.z)}">${esc(o.z)}${here.length?`<span class="tg ok">${esc(here.join('、'))}在這</span>`:''}<small>怪物 ${o.lo} 到 ${o.hi} 級・${o.M.length} 種${o.must?'（含首領 '+o.must+'）':''}</small><small>${need(o,'一般')!=null?'建議防禦 '+need(o,'一般'):'沒有建議防禦資料'}${ZL.s==='g'&&o.g!=null?'・平均 '+o.g.toLocaleString()+' 金幣':''}${ZL.s==='v'&&o.v!=null?'・掉落物平均賣 '+o.v.toLocaleString()+' 天幣':''}</small></button>`;}).join('')||'<p class="cnt">沒有符合的地圖</p>'}</div>`;}
+ <div class="list">${A.map(o=>{const here=C.filter(c=>cz(c)===o.z).map(c=>c.n);return `<button class="chip" data-go="zone|${esc(o.z)}">${esc(o.z)}${here.length?`<span class="tg ok">${esc(here.join('、'))}在這</span>`:''}<small>怪物 ${o.lo} 到 ${o.hi} 級・${o.M.length} 種${o.must?'（含首領 '+o.must+'）':''}</small><small>${need(o,'一般')!=null?'建議防禦 '+need(o,'一般'):'沒有建議防禦資料'}${ZL.s==='g'&&o.g!=null?'・平均 '+o.g.toLocaleString()+' 金幣':''}${ZL.s==='v'&&o.v!=null?'・掉落物平均賣 '+o.v.toLocaleString()+' 天幣':''}</small>${(a=>a.n?`<small>${esc(a.say.replace(/（.*$/,''))}${a.udN?'・不死系 '+a.udN+' 種':''}</small>`:'')(zAttr(o))}</button>`;}).join('')||'<p class="cnt">沒有符合的地圖</p>'}</div>`;}
 const zCat=x=>catOf(x.n.replace(/^(祝福的|詛咒的)/,''));
 const MS=()=>[['lv','等級 低→高',(a,b)=>a.m.level-b.m.level],['lvd','等級 高→低',(a,b)=>b.m.level-a.m.level],['g','平均金幣 多→少',(a,b)=>b.g-a.g],...(PX&&PX.mkt?[['v','掉落物平均賣多少 高→低',(a,b)=>b.v-a.v]]:[]),['name','名稱',(a,b)=>a.m.name.localeCompare(b.m.name,'zh-Hant')]];
 const IS=()=>[['c','機率 高→低',(a,b)=>srt(a,b,o=>o.c)],['cu','機率 低→高（稀有在前）',(a,b)=>srt(a,b,o=>o.c,1)],...(PX&&PX.mkt?[['p','交易所估價 高→低',(a,b)=>b.p-a.p]]:[]),['n','名稱',(a,b)=>a.n.localeCompare(b.n,'zh-Hant')]];
@@ -252,7 +263,7 @@ function zoneView(z){
  ZH=[z,...ZH.filter(x=>x!==z)].slice(0,4);saveZ();
  return `<div class="det"><h2>🗺 ${esc(z)}</h2>${here.length?`<div class="sub"><span class="tg ok" style="margin:0">${esc(here.map(c=>c.n).join('、'))} 現在在這裡</span></div>`:''}
  ${C.length?`<div class="wcat">${C.filter(c=>cz(c)&&cz(c)!==z).map(c=>`<button data-zopen="${esc(cz(c))}">${esc(c.n)}：${esc(cz(c))}</button>`).join('')}<button data-zback="1">換別張地圖</button></div>`:`<div class="wcat"><button data-zback="1">換別張地圖</button></div>`}
- <div class="sec"><table class="wkr"><tr><td>怪物等級</td><td>${o.lo} 到 ${o.hi} 級${o.must?`（另外有 ${o.must} 種首領）`:''}</td></tr>${df?`<tr><td>建議防禦</td><td>${esc(df)}${C.filter(c=>c.ac!=null).map(c=>{const nd=need(o,c.cls),ok=nd!=null&&c.ac<=nd;return nd==null?'':`<div>${esc(c.n)} ${c.ac}<span class="tg ${ok?'ok':'no'}">${ok?'夠':'不夠'}</span></div>`;}).join('')}</td></tr>`:''}${o.g!=null?`<tr><td>打一隻平均</td><td>${o.g.toLocaleString()} 金幣${o.v!=null?`，掉落物賣掉平均再加 ${o.v.toLocaleString()} 天幣`:''}<span class="nt">${o.v!=null?'掉落物是用機率乘上交易所扣稅後的價錢，沒有行情的不算。':''}每種怪算一樣多隻，不含首領。</span></td></tr>`:''}</table></div>
+ <div class="sec"><table class="wkr"><tr><td>怪物等級</td><td>${o.lo} 到 ${o.hi} 級${o.must?`（另外有 ${o.must} 種首領）`:''}</td></tr>${df?`<tr><td>建議防禦</td><td>${esc(df)}${C.filter(c=>c.ac!=null).map(c=>{const nd=need(o,c.cls),ok=nd!=null&&c.ac<=nd;return nd==null?'':`<div>${esc(c.n)} ${c.ac}<span class="tg ${ok?'ok':'no'}">${ok?'夠':'不夠'}</span></div>`;}).join('')}</td></tr>`:''}${(a=>a.n?`<tr><td>怪物怕的屬性</td><td>${esc(a.say)}${a.parts?`<div>${esc(a.parts)}</div>`:''}<span class="nt">弱點是官方資料標的，意思是用那個屬性的攻擊魔法打比較有效（例如火箭、燃燒的火球是火）；實際多多少官方沒有寫。</span></td></tr><tr><td>銀武器有沒有用</td><td>${a.udN?`有 ${a.udN} 種不死系：${esc(a.ud.join('、'))}`:'這張地圖沒有不死系'}${a.dm.length?`<div>惡魔系 ${a.dm.length} 種：${esc(a.dm.join('、'))}</div>`:''}<span class="nt">${a.udN?'銀、米索莉、奧里哈魯根材質的武器和銀箭打不死系會多一些傷害（玩家群組的說法：奧里哈魯根最多、米索莉次之、銀最少）。起死回生術、天使魔杖的特效也只對不死系有用。':'銀、米索莉、奧里哈魯根材質的額外傷害只對不死系有用，在這裡不會多。'}官方道具說明只寫「有些怪物受到的打擊較大」，沒有寫是哪些怪、多多少。</span></td></tr>`:'')(zAttr(o))}${o.g!=null?`<tr><td>打一隻平均</td><td>${o.g.toLocaleString()} 金幣${o.v!=null?`，掉落物賣掉平均再加 ${o.v.toLocaleString()} 天幣`:''}<span class="nt">${o.v!=null?'掉落物是用機率乘上交易所扣稅後的價錢，沒有行情的不算。':''}每種怪算一樣多隻，不含首領。</span></td></tr>`:''}</table></div>
  <div class="fil">${ZONES[z]&&OPEN(z)?`<button id="myTog" data-z="${esc(z)}" aria-pressed="${MY.includes(z)}">${MY.includes(z)?'📌 已在自選（點一下移除）':'📌 加入自選'}</button>`:''}${ZONES[z]?cmpBtn('zone',z):''}</div>
  <div class="seg"><button data-zm="mon" aria-pressed="${ZV.mode==='mon'}">依怪物看</button><button data-zm="item" aria-pressed="${ZV.mode==='item'}">依掉落物品看</button></div>
  <div class="wcat">${cats.filter(c=>c==='全部'||n[c]).map(c=>`<button data-zc="${c}" aria-pressed="${ZV.cat===c}">${c}${c==='全部'?'':' '+n[c].size}</button>`).join('')}</div>
@@ -263,7 +274,7 @@ function zoneView(z){
 function bindZone(){if(kind!=='zone')return;const on=(s,e,f)=>out.querySelectorAll(s).forEach(x=>x[e]=()=>f(x)),pb=()=>{const b=$('zb');if(b){b.innerHTML=zBody(view);bb();}},
  bb=()=>{out.querySelectorAll('[data-mz]').forEach(x=>x.onclick=()=>{const k=x.dataset.mz;if(ZV.cat!=='全部'||ZV.q.trim())return;ZV.op[k]=!(ZV.op[k]??ZV.all);pb();});const a=$('zall');if(a)a.onclick=()=>{ZV.all=!ZV.all;ZV.op={};saveZ();pb();};};
  on('[data-zopen]','onclick',x=>openZone(x.dataset.zopen));on('[data-zback]','onclick',()=>{hist.push({kind,view,q:q.value});q.value='';ZMSG='';setKind('zone');scrollTo(0,0);});
- on('[data-zk]','onclick',x=>{ZL.k=x.dataset.zk;q.value='';saveZ();render();});const zs=$('zs');if(zs)zs.onchange=()=>{ZL.s=zs.value;saveZ();render();};const zw=$('zw');if(zw)zw.onchange=()=>{ZL.who=zw.value;render();};
+ on('[data-zk]','onclick',x=>{ZL.k=x.dataset.zk;q.value='';saveZ();render();});const zs=$('zs');if(zs)zs.onchange=()=>{ZL.s=zs.value;saveZ();render();};const zw=$('zw');if(zw)zw.onchange=()=>{ZL.who=zw.value;render();};const zwk=$('zwk');if(zwk)zwk.onchange=()=>{ZL.wk=zwk.value;render();};
  on('[data-zm]','onclick',x=>{ZV.mode=x.dataset.zm;saveZ();render();});
  on('[data-zc]','onclick',x=>{ZV.cat=x.dataset.zc;out.querySelectorAll('[data-zc]').forEach(y=>y.setAttribute('aria-pressed',y===x));pb();});
  const zo=$('zo');if(zo)zo.onchange=()=>{ZV[ZV.mode==='mon'?'ms':'is']=zo.value;saveZ();pb();};const zq=$('zq');if(zq)zq.oninput=()=>{ZV.q=zq.value;pb();};bb();}
@@ -405,7 +416,7 @@ const winRow=(lab,vals,hi,f)=>{const nums=vals.map(v=>typeof v==='number'?v:null
 function cmpZone(){const Z=CM.zone.map(zoneStats);if(Z.length<2)return '<p class="cnt">再選 '+(2-Z.length)+' 張地圖就會出現比較表</p>';
  const hd=`<tr><th>項目</th>${Z.map(o=>`<th>${L('zone',o.z,esc(sn(o.z,8)),'z')}</th>`).join('')}</tr>`;
  let h=`<div class="gh">📊 地圖概況</div><div class="cmpw"><table class="cmp">${hd}
- ${winRow('建議防禦 AC（越接近 0 越好打）',Z.map(o=>o.ac),true,v=>v==null?'—':v)}${winRow('推薦等級',Z.map(o=>o.lv),false)}${winRow('怪物等級',Z.map(o=>o.min+'～'+o.lv))}${winRow('平均怪物等級',Z.map(o=>o.avg),false)}${winRow('怪物種類',Z.map(o=>o.n),true)}
+ ${winRow('建議防禦 AC（越接近 0 越好打）',Z.map(o=>o.ac),true,v=>v==null?'—':v)}${winRow('推薦等級',Z.map(o=>o.lv),false)}${winRow('怪物等級',Z.map(o=>o.min+'～'+o.lv))}${winRow('平均怪物等級',Z.map(o=>o.avg),false)}${winRow('怪物種類',Z.map(o=>o.n),true)}${winRow('怪物怕的屬性',Z.map(o=>zAttr(zi(o.z)).say.replace(/（.*$/,'')||'—'))}${winRow('不死系怪物（銀武器有用）',Z.map(o=>zAttr(zi(o.z)).udN),true,v=>v?v+' 種':'沒有')}
  ${winRow('平均每隻金幣',Z.map(o=>o.gz),true,v=>fmt(v))}${winRow('最會掉金幣的怪',Z.map(o=>o.gmax),true,v=>fmt(v))}${winRow('掉落物種類',Z.map(o=>o.items),true)}
  ${winRow('魔法書',Z.map(o=>o.book),true)}${winRow('裝備（武器防具飾品）',Z.map(o=>o.gear),true)}${winRow('稀有物（&lt;0.1%）',Z.map(o=>o.rare),true)}${winRow('每隻金幣（最少～最多的怪）',Z.map(o=>fmt(o.gmin)+'～'+fmt(o.gmax)))}
  ${['Lv20 以下','Lv21–30','Lv31–40','Lv41–50','Lv51 以上'].map((t,k)=>Z.some(o=>o.bands[k])?winRow('　'+t+' 怪物',Z.map(o=>o.bands[k]||0),null):'').join('')}

@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#05070a">
+<meta name="theme-color" content="#0b0908">
 <title>皮皮天堂 掉落查詢</title>
 <meta name="claude:search" content="皮皮經典天堂的怪物掉落查詢、製作配方與練功、打寶推薦工具。點一張地圖就列出那裡的怪物、每隻掉什麼和機率；也可依怪物、物品或製作配方搜尋，點物品看哪些怪會掉、怎麼做出來、能拿去做什麼，點配方看每樣材料要去哪裡打。深色看板風格，手機可用。類似遊戲資料庫、掉落表或合成表 wiki。">
 <style>
-:root{--bg:#05070a;--card:#0b1019;--line:#1b2431;--edge:#2a3545;--ink:#e8edf3;--faint:#8b94a1;--gold:#ffc53d;--cy:#00efd4;--pk:#ff4d7d;--gr:#49e3a3}
+:root{--bg:#0b0908;--card:#17100b;--line:#3d2b1d;--edge:#6b4a2c;--ink:#f0e4cf;--faint:#b39d7e;--gold:#f2b04a;--cy:#3ff0dc;--pk:#ff7a5c;--gr:#9be65c}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Microsoft JhengHei","微軟正黑體",system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
-header{position:sticky;top:0;z-index:5;background:rgba(5,7,10,.96);border-bottom:1px solid var(--line);
+header{position:sticky;top:0;z-index:5;background:rgba(18,12,8,.98);border-bottom:1px solid var(--line);
  padding:calc(10px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 10px max(12px,env(safe-area-inset-left,0px))}
 h1{margin:0 0 8px;font-size:18px;color:var(--gold);display:flex;align-items:center;gap:8px}
 h1 small{color:var(--faint);font-size:12px;font-weight:normal}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:8px}@media(min-width:700px){.tabs{grid-template-columns:repeat(7,1fr)}}
-.wk{padding:8px 10px;white-space:pre-line;line-height:1.7}.wk b{color:var(--gold)}.wkr td:first-child{color:var(--faint);width:86px;font-size:13px}.wkr td{white-space:pre-line;line-height:1.65}.sel{min-height:42px;flex:1;min-width:0;border:1px solid var(--edge);background:#000;color:var(--ink);font:inherit;font-size:16px;padding:0 8px}.wcat{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin:4px 0 8px}.wcat button{flex:0 0 auto;min-height:42px;padding:0 12px;border:1px solid var(--edge);background:var(--card);color:var(--faint);font:inherit;font-size:14px;cursor:pointer}.wcat button[aria-pressed=true]{color:var(--gold);border-color:var(--gold);background:#1a1508}.more{width:100%;min-height:46px;margin-top:10px;border:1px solid var(--edge);background:var(--card);color:var(--cy);font:inherit;cursor:pointer}
+.wk{padding:8px 10px;white-space:pre-line;line-height:1.7}.wk b{color:var(--gold)}.wkr td:first-child{color:var(--faint);width:86px;font-size:13px}.wkr td{white-space:pre-line;line-height:1.65}.sel{min-height:42px;flex:1;min-width:0;border:1px solid var(--edge);background:#000;color:var(--ink);font:inherit;font-size:16px;padding:0 8px}.wcat{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin:4px 0 8px}.wcat button{flex:0 0 auto;min-height:42px;padding:0 12px;border:1px solid var(--edge);background:var(--card);color:var(--faint);font:inherit;font-size:14px;cursor:pointer}.wcat button[aria-pressed=true]{color:var(--gold);border-color:var(--gold);background:#2a1a0a}.more{width:100%;min-height:46px;margin-top:10px;border:1px solid var(--edge);background:var(--card);color:var(--cy);font:inherit;cursor:pointer}
 .tabs button{padding:0 1px;font-size:13px;white-space:nowrap;letter-spacing:-.3px}
 .tabs button{flex:1;min-height:42px;border:1px solid var(--edge);background:var(--card);color:var(--faint);font:inherit;font-weight:bold;cursor:pointer}
-.tabs button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:#1a1508}
+.tabs button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:#2a1a0a}
 .srow{display:flex;gap:6px}
 #q{flex:1;min-height:42px;padding:0 12px;border:1px solid var(--edge);background:#000;color:var(--ink);font:inherit;font-size:16px}
 #back{min-width:52px;border:1px solid var(--edge);background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
@@ -74,7 +74,7 @@ footer{color:var(--faint);font-size:12px;text-align:center;margin-top:20px}
 .lab{color:var(--faint);font-size:13px;margin:10px 0 4px}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:14px 0 8px}
 .seg button{min-height:46px;border:1px solid var(--edge);background:var(--card);color:var(--faint);font:inherit;font-weight:bold;cursor:pointer}
-.seg button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:#1a1508}
+.seg button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:#2a1a0a}
 .two{display:flex;gap:6px;margin:0 0 8px}.two .cin{min-height:44px;width:0}.two .sel{min-height:44px}
 .mz{border:1px solid var(--line);background:var(--card);margin:6px 0}
 .mzh{display:flex;width:100%;gap:8px;align-items:center;text-align:left;min-height:58px;padding:9px 10px;border:0;background:none;color:var(--ink);font:inherit;cursor:pointer}
@@ -84,11 +84,12 @@ footer{color:var(--faint);font-size:12px;text-align:center;margin-top:20px}
 .dc{display:block;min-width:0;min-height:46px;padding:5px 10px 6px;box-shadow:1px 1px 0 var(--line);color:var(--ink);text-decoration:none;cursor:pointer;line-height:1.4}
 .dc b{display:block;font-weight:normal;font-size:14px;overflow-wrap:anywhere}.dc span{color:var(--gr);font-size:13.5px;font-variant-numeric:tabular-nums}
 .dc small{color:var(--faint);font-size:12px;margin-left:6px}.dc small.w{display:block;margin:0}.dc.nn span{color:var(--faint)}
-.dc.hi{background:#1a1508;box-shadow:inset 3px 0 0 var(--gold),1px 1px 0 var(--line)}.dc.hi b,.dc small.pr{color:var(--gold)}.dc.go{color:var(--cy);display:flex;align-items:center;font-size:13.5px}
+.dc.hi{background:#2a1a0a;box-shadow:inset 3px 0 0 var(--gold),1px 1px 0 var(--line)}.dc.hi b,.dc small.pr{color:var(--gold)}.dc.go{color:var(--cy);display:flex;align-items:center;font-size:13.5px}
 .tg{display:inline-block;border:1px solid var(--edge);color:var(--cy);font-size:11.5px;padding:0 5px;margin-left:5px;font-weight:normal}
 .tg.bs{color:var(--gold);border-color:var(--gold)}.tg.ok{color:var(--gr);border-color:var(--gr)}.tg.no{color:var(--pk);border-color:var(--pk)}
 td.r small,.nt{display:block;color:var(--faint);font-size:12px;white-space:normal;line-height:1.45}
 td.r.nn{color:var(--faint);font-size:13px}
+.tabs button,.wcat button,.chip,.more,#back{background:linear-gradient(180deg,#2c1f15,#1a120c)}.tabs button,.wcat button,#back{color:#d8c4a2}.tabs button[aria-pressed=true],.wcat button[aria-pressed=true]{background:linear-gradient(180deg,#0f4a44,#0a2b28);border-color:#3ff0dc;color:#eafffb;box-shadow:0 0 10px rgba(63,240,220,.25)}#q,.sel{background:#0d0906;border-color:#5d4127;box-shadow:inset 0 2px 6px #000}.sec>h3{background:#21160e}
 </style>
 </head>
 <body>
@@ -175,7 +176,8 @@ const chars=()=>(PX&&PX.chars||[]).filter(c=>c.n);
 const cz=c=>zKey(c.z)||'';
 function openZone(z){const k=zKey(z);if(!k&&!WK&&WK!==false){pend=z;return;}ZMSG='';if(k)go('zone',k);else{hist=[];q.value='';ZMSG=z?`「${z}」是村莊或沒有收錄的地方，沒有怪物資料。從下面選一張地圖。`:'';setKind('zone');scrollTo(0,0);}}
 function openItem(n){n=String(n).replace(/^\+\d+\s*/,'').replace(/^(祝福的|詛咒的)/,'');const r=wkOf('items',n)||wkOf('dolls',n);if(ITEMS[n])go('item',n);else if(r)go('wiki',r._i);else if(!WK&&WK!==false){pend='item:'+n;}else{hist=[];setKind('item');q.value=n;render();}}
-window.pipiOpen=(z,cs)=>{if(PX&&cs)PX.chars=cs;if(typeof z==='string'&&z.startsWith('item:')){openItem(z.slice(5));return;}if(z!=null)openZone(z);else if(kind==='zone')render();};
+const pre=z=>{if(z.startsWith('item:')){openItem(z.slice(5));return 1;}if(z.startsWith('kind:')){hist=[];q.value='';setKind(z.slice(5));scrollTo(0,0);return 1;}if(z.startsWith('find:')){if(!WK&&!pre.w){pre.w=1;wkLoad.then(()=>{if(WK)pre(z);}).catch(()=>{});}const s=z.slice(5),has=k=>k==='mon'?MON.some(m=>m.name.includes(s)):k==='zone'?Object.values(ZK).some(n=>String(n).includes(s)):false;hist=[];q.value=s;setKind(has('mon')?'mon':has('zone')?'zone':Object.keys(ITEMS).concat(WK&&WN.items?Object.keys(WN.items):[]).some(n=>n.includes(s))?'item':'wiki');scrollTo(0,0);return 1;}return 0;};
+window.pipiOpen=(z,cs)=>{if(PX&&cs)PX.chars=cs;if(typeof z==='string'&&pre(z))return;if(z!=null)openZone(z);else if(kind==='zone')render();};
 const srt=(a,b,f,up)=>{const x=f(a),y=f(b);return x==null?(y==null?0:1):y==null?-1:up?x-y:y-x;};
 const ZS=()=>[['lv','怪物等級 低→高',(a,b)=>a.hi-b.hi||a.lo-b.lo],['lvd','怪物等級 高→低',(a,b)=>b.hi-a.hi||b.lo-a.lo],['ac','建議防禦 低→高',(a,b)=>srt(a,b,o=>need(o,'一般'))],['g','每隻怪平均金幣 多→少',(a,b)=>srt(a,b,o=>o.g)],...(PX&&PX.mkt?[['v','掉落物平均賣多少 高→低',(a,b)=>srt(a,b,o=>o.v)]]:[]),['ud','不死系 多→少',(a,b)=>zAttr(b).udN-zAttr(a).udN],['name','名稱',(a,b)=>a.z.localeCompare(b.z,'zh-Hant')]];
 function zoneList(){const s=q.value.trim(),C=chars(),KS=['全部','野外','地監','其他','尚未開放'];let A=[...new Set(Object.values(ZK))].map(zi).filter(o=>o.M.length);
@@ -473,7 +475,7 @@ function render(){
  bindMy();bindCmp();bindZone();{const ct=$('cmpT');if(ct)ct.onclick=()=>{const m=ct.dataset.m,v=ct.dataset.v;if(CM[m].includes(v))CM[m]=CM[m].filter(x=>x!==v);else cmpAdd(m,v);saveCM();render();};}const mt=$('myTog');if(mt)mt.onclick=()=>{const z=mt.dataset.z;MY=MY.includes(z)?MY.filter(x=>x!==z):[...MY,z];saveMy();render();};
 }
 zInit();
-if(PX&&PX.open){if(PX.open.startsWith('item:'))openItem(PX.open.slice(5));else openZone(PX.open);}
+if(PX&&PX.open){if(!pre(PX.open))openZone(PX.open);}
 if(view==null)render();
 })();
 </script>

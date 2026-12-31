@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '8.0.1';
+const CORE_VERSION = '8.0.2';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -632,6 +632,7 @@ const CORE_VERSION = '8.0.1';
   function handleLine(n) {
       const t = (n.title || n.innerText || n.textContent || '').replace(/^\d{1,2}:\d{2}:\d{2}\s*/, '').trim();
       const cat = n.dataset.category;
+      if (cat === '系統' && !petBusy && Date.now() - petMine > 5000 && /^(\[系統\]\s*)?[^\s：:]{1,8}(出戰|已收回)$/.test(t)) petHand = Date.now();
       if (t && cat !== '聊天' && !/伺服器|金幣\s*[(（]\d|^隊員|命中 \d+ 隻怪物|^你覺得舒服多了|^販售/.test(t)) { LN11.push([Date.now(), t.slice(0, 60)]); if (LN11.length > 30) LN11.shift(); }
       try { if (t && typeof wswLine === 'function') wswLine(cat, t); } catch (e) {}
       if ((cat === '戰鬥' || cat === '掉落') && !/^隊員\s/.test(t) && typeof feedPush === 'function') feedPush(cat, t);
@@ -1047,35 +1048,36 @@ const CORE_VERSION = '8.0.1';
   setInterval(checkFood, 60 * 1000);
   setTimeout(checkFood, 25 * 1000);
 
-  // ════════ 寵物：確認出戰數量是滿的 ════════
-  let petBusy = 0, petFailAt = 0;
+  // ════════ 寵物：少了才補，而且只補「你最後自己放的那種」裡等級最高的；別種寧可空著也不放，你正在換的時候不插手 ════════
+  let petBusy = 0, petFailAt = 0, petLow = 0, petHand = 0, petMine = 0; const petSkip = {};
+  const petRows = () => [...document.querySelectorAll('.pet-row')].map(r => { const t = (r.innerText || '').replace(/\s+/g, ' ').trim(), m = t.match(/^(\S+)\s*Lv\.\s*(\d+)/) || [], b = r.querySelector('.er-pcu-act'); return { r, t, b, bt: b ? norm(b) : '', k: m[1] || '', lv: +m[2] || 0, out: /出戰中/.test(t), dead: /HP\s*0\s*\//.test(t) }; }).filter(o => o.k);
+  const petWant = () => { const w = GM_getValue('petWant' + slot, null); return w && w.length ? w : ['貓']; };
+  const petPick = L => { const w = petWant(); return L.filter(o => !o.out && !o.dead && o.b && o.bt === '出戰' && w.includes(o.k) && (petSkip[o.k + o.lv] || 0) < 3).sort((a, b) => b.lv - a.lv)[0]; };
+  const petSaw = L => { const out = L.filter(o => o.out); if (petHand > petMine && Date.now() - petHand > 60000 && out.length) { const w = [...new Set(out.map(o => o.k))]; if (w.join() !== petWant().join()) { GM_setValue('petWant' + slot, w); log('🐾 記住你放的寵物：' + w.join('、') + '，以後只補這種'); } } };
   async function checkPets() {
-    if (step !== 'done' || petBusy || Date.now() - petFailAt < 10 * 60000) return;
-    if (Date.now() - GM_getValue('noPet' + slot, 0) < 6 * 3600 * 1000) return;
+    if (step !== 'done' || petBusy || whBusy || supplyBusy || cmdBusy || petWant().includes('不補') || Date.now() - petFailAt < 10 * 60000) return;
+    if (Date.now() - GM_getValue('noPet' + slot, 0) < 6 * 3600 * 1000 || Date.now() - petHand < 180000) return;
     const entry = document.getElementById('er-pet-entry'); if (!visible(entry)) return;
     const cnt = () => { const m = norm(entry).match(/(\d+)\/(\d+)/); return m ? [+m[1], +m[2]] : null; };
-    let c = cnt(); if (!c || c[0] >= c[1]) return;
-    petBusy = 1;
-    const wait = ms => new Promise(r => setTimeout(r, ms));
+    // 12/30 被舊版換掉的（大陸雞 1 隻、柳丁 2 隻）只還原這一次
+    const fix = (slot === '2' || slot === '5') && !GM_getValue('petFix' + slot, 0);
+    let c = cnt(); if (!c) return; const full = c[0] >= c[1]; if (full) petLow = 0; if (full && !fix) return;
+    if (!full && !petLow) { petLow = Date.now(); return; }   // 先等一分鐘，確定不是你正在換
+    if ([...document.querySelectorAll('button[aria-label="關閉此視窗"], button.er3411-close, .pet-row')].some(visible) && (full || Date.now() - petLow < 10 * 60000)) return;   // 你開著視窗就不動
+    petBusy = 1; const wait = ms => new Promise(r => _st(r, ms));
     try {
-      const before = c[0];
-      if (!document.querySelector('.pet-row')) { entry.click(); await wait(1500); }
-      for (let k = 0; k < 6 && (c = cnt()) && c[0] < c[1]; k++) {
-        const cand = [...document.querySelectorAll('.pet-row')].map(r => ({ r, b: r.querySelector('.er-pcu-act'), t: r.innerText || '' }))
-          .filter(o => o.b && norm(o.b) === '出戰' && !/HP\s*0\s*\//.test(o.t))
-          .map(o => ({ ...o, atk: +(o.t.match(/攻擊\s*([\d.]+)/) || [0, 0])[1], lv: +(o.t.match(/Lv\.(\d+)/) || [0, 0])[1] }))
-          .sort((a, b) => b.atk - a.atk || b.lv - a.lv);
-        if (!cand.length) break;
-        cand[0].b.click(); await wait(1500);
-        log('🐾 放出寵物：' + cand[0].t.replace(/\s+/g, ' ').slice(0, 20));
-      }
-      c = cnt();
-      if (!document.querySelector('.pet-row')) { GM_setValue('noPet' + slot, Date.now()); log('🐾 這個角色沒有寵物，6 小時內不再檢查'); }
-      closePopups();
-      if (c && c[0] < c[1]) { log(`⚠ 寵物只有 ${c[0]}/${c[1]} 隻出戰（沒有可出戰的寵物或放不出來），10 分鐘後再試`); petFailAt = Date.now(); }
-      else if (c && c[0] > before) log(`🐾 寵物出戰 ${c[0]}/${c[1]}`);
+      const before = c[0]; if (!document.querySelector('.pet-row')) { entry.click(); await wait(1500); for (let k = 0; k < 8 && !document.querySelector('.pet-row'); k++) await wait(700); }
+      const put = async o => { const n0 = (cnt() || [0])[0]; o.b.click(); for (let k = 0; k < 4; k++) { await wait(1000); if ((cnt() || [0])[0] > n0) break; } const ok = (cnt() || [0])[0] > n0; if (ok) log(`🐾 放出寵物：${o.k} Lv.${o.lv}`); else petSkip[o.k + o.lv] = (petSkip[o.k + o.lv] || 0) + 1; return ok; };
+      if (fix && full) { for (let k = 0; k < 2; k++) { const L = petRows(), bad = L.filter(o => o.out && o.k !== '貓').sort((a, b) => a.lv - b.lv)[0], cat = L.filter(o => !o.out && !o.dead && o.k === '貓' && o.lv > 5 && o.bt === '出戰').sort((a, b) => b.lv - a.lv)[0];
+          if (!L.length) break; if (!bad || !cat) { GM_setValue('petFix' + slot, Date.now()); break; } if (!/^(收回|召回|休息|取消出戰)$/.test(bad.bt)) { log(`⚠ 想把${bad.k}換回貓，但按鈕寫的是「${bad.bt}」，沒有動`); GM_setValue('petFix' + slot, Date.now()); break; }
+          const n0 = cnt()[0]; bad.b.click(); for (let j = 0; j < 5 && cnt()[0] >= n0; j++) await wait(1000); if (cnt()[0] >= n0) break; log(`🐾 收回 ${bad.k} Lv.${bad.lv}`); const again = petRows().filter(o => !o.out && !o.dead && o.k === '貓' && o.bt === '出戰').sort((a, b) => b.lv - a.lv)[0]; if (!again || !(await put(again))) break; }
+        if (petRows().filter(o => o.out).every(o => o.k === '貓')) { GM_setValue('petFix' + slot, Date.now()); GM_setValue('petWant' + slot, ['貓']); log('🐾 昨天被腳本換掉的寵物已經換回貓'); } }
+      else for (let k = 0; k < 6 && (c = cnt()) && c[0] < c[1]; k++) { const o = petPick(petRows()); if (!o || !(await put(o))) break; }
+      const L = petRows(); if (L.length) GM_setValue('pets' + slot, { t: Date.now(), list: L.filter(o => o.out).map(o => [`${o.k} Lv.${o.lv}`, (o.t.match(/HP\s*(\d+\s*\/\s*\d+)/) || [])[1] || '']), own: L.length, all: L.map(o => [o.k, o.lv, o.out ? 1 : 0, o.dead ? 1 : 0]) });
+      const more = petPick(L); c = cnt(); if (!document.querySelector('.pet-row') && c && !c[0]) { GM_setValue('noPet' + slot, Date.now()); log('🐾 這個角色沒有寵物，6 小時內不再檢查'); } closePopups();
+      if (c && c[0] < c[1]) { if (more) petFailAt = Date.now() - 8.5 * 60000; else { petFailAt = Date.now() + 20 * 60000; log(`⚠ 寵物只有 ${c[0]}/${c[1]} 隻出戰，沒有可以放的${petWant().join('、')}了，別種不會自己放，30 分鐘後再看`); } } else { for (const k in petSkip) delete petSkip[k]; if (c && c[0] > before) log(`🐾 寵物出戰 ${c[0]}/${c[1]}`); }
     } catch (e) { log('💥 寵物檢查錯誤：' + e.message); petFailAt = Date.now(); }
-    petBusy = 0;
+    petMine = Date.now(); petBusy = 0;
   }
   setInterval(checkPets, 60 * 1000);
   setTimeout(checkPets, 20 * 1000);
@@ -1254,7 +1256,7 @@ const CORE_VERSION = '8.0.1';
 
   // ════════ 寵物狀態：每 30 分鐘打開寵物視窗看一眼出戰中的寵物（等級、血量），給中控顯示 ════════
   setInterval(async () => {
-    if (step !== 'done' || petBusy || whBusy || supplyBusy || cmdBusy || Date.now() - GM_getValue('petsAt' + slot, 0) < 30 * 60000) return;
+    if (step !== 'done' || petBusy || whBusy || supplyBusy || cmdBusy || Date.now() - GM_getValue('petsAt' + slot, 0) < (petHand > petMine && Date.now() - petHand > 90000 && GM_getValue('petsAt' + slot, 0) < petHand + 60000 ? 0 : 30 * 60000)) return;
     if ([...document.querySelectorAll('button[aria-label="關閉此視窗"], button.er3411-close')].some(visible)) return;   // 你正在開別的視窗就不打擾
     const entry = document.getElementById('er-pet-entry'); if (!visible(entry)) return;
     GM_setValue('petsAt' + slot, Date.now()); petBusy = 1;
@@ -1263,7 +1265,7 @@ const CORE_VERSION = '8.0.1';
       for (let k = 0; k < 8 && !document.querySelector('.pet-row'); k++) await new Promise(r => _st(r, 700));   // 背景視窗畫得慢，多等一下
       if (!document.querySelector('.pet-row') && /寵物\s*[1-9]/.test(entry.innerText || '')) { closePopups(); petBusy = 0; GM_setValue('petsAt' + slot, Date.now() - 25 * 60000); return; }   // 明明有出戰卻讀不到：不要蓋掉舊資料，5 分鐘後再試
       const list = [...document.querySelectorAll('.pet-row')].filter(r => /出戰中/.test(r.innerText || '')).map(r => { const t = (r.innerText || '').replace(/\s+/g, ' '); return [(t.match(/^(\S+)\s*Lv\.(\d+)/) || []).slice(1, 3).join(' Lv.'), (t.match(/HP\s*(\d+\s*\/\s*\d+)/) || [])[1] || '']; });
-      GM_setValue('pets' + slot, { t: Date.now(), list, own: document.querySelectorAll('.pet-row').length });
+      { const L = petRows(); petSaw(L); GM_setValue('pets' + slot, { t: Date.now(), list, own: L.length, all: L.map(o => [o.k, o.lv, o.out ? 1 : 0, o.dead ? 1 : 0]) }); }
       closePopups();
     } catch (e) {}
     petBusy = 0;
@@ -1725,7 +1727,7 @@ const CORE_VERSION = '8.0.1';
     return v; }
   if (location.hostname === 'pipilineage.com') {
     const RID = Math.random().toString(36).slice(2), sent = {}; let watch = false, bigAt = 0, busy = false, lastAt = 0;
-    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktDbg', 'pxWatch', 'pxHit', 'mktq', 'evtBoost', 'evtPrev', 'tpAll', 'tpq', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', 'netLog', 'sandCfg', 'autoCap', 'emgOn', 'undoLog', 'teamSets', 'teamPrev', 'cashNo', 'emgMin', LOG_KEY], RS = ['trial', 'wsw', 'wswLog', 'wswSamp', 'emgLog', 'sand', 'chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'deathLog', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'sandAl', 'lootDbg', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
+    const RG = ['tipFav', 'myTips', 'abilq', 'wsum', 'wid', 'autoCraft', 'rareOn', 'rareMin', 'rareWatch', 'rareLog', 'mktHist', 'clsStdReq', 'clsStdMeta', 'loaderVer', 'tpMob', 'icons', 'itemCat', 'supBad', 'market', 'mktDbg', 'pxWatch', 'pxHit', 'mktq', 'evtBoost', 'evtPrev', 'tpAll', 'tpq', 'potAuto', 'weekSent', 'monthSent', 'smartRl', 'ptyLeadReal', 'ptyReal', 'ptyChk', 'ptyBad', 'reloadH', 'goal', 'goalHit', 'morningSent', 'ptySame', 'ptyLead', 'ptyAuto', 'news', 'autoOpen', 'protect', 'gameVer', 'sellAll', 'paused', 'hb', 'latestVer', 'lootFrom', 'whAt', 'whKeep', 'whRule', 'alerts', 'netLog', 'sandCfg', 'autoCap', 'emgOn', 'undoLog', 'teamSets', 'teamPrev', 'cashNo', 'emgMin', LOG_KEY], RS = ['petWant', 'petFix', 'trial', 'wsw', 'wswLog', 'wswSamp', 'emgLog', 'sand', 'chat', 'huntRec', 'eqInfo', 'abil', 'abilDbg', 'eqRaw', 'mobRaw', 'eqWorn', 'deathLog', 'eqDbg', 'ptyDbg', 'stdOk', 'tpMobOk', 'itemq', 'tips', 'itemRes', 'whReadq', 'craftq', 'supCfg', 'supOn', 'pot', 'potAdj', 'friends', 'ptyq', 'hold', 'lvmap', 'day', 'own', 'sell', 'whInv', 'st', 'cmd', 'sandAl', 'lootDbg', 'home', 'zone', 'ac', 'sched', 'schedDone', 'ab', 'stats', 'whLast', 'pets', 'petsAt', 'deaths', 'wAlert', 'supply', 'noPet', 'cfg', 'cfgq', 'bag', 'rui', 'ruiq'];
     // 斷網紀錄：上次成功回報之後，這個視窗實際醒著多久。醒著＝斷網；沒醒＝電腦睡著或視窗被凍結
     let awake = 0, awT = Date.now(), awK = 0;
     _si(() => { const n = Date.now(), k = +GM_getValue('relayOk', 0); if (k !== awK) { awK = k; awake = 0; } awake += Math.min(n - awT, 10000); awT = n; }, 5000);
@@ -4056,13 +4058,13 @@ const TABS = [['chars', '今天', 'i_home'], ['who', '角色', 'i_shield'], ['ma
                 <div class="v3-h">最近 7 天淨賺</div><div class="v9d">${days.map(([k, v]) => `<div><em>${v == null ? '' : wan(v)}</em><i style="height:${v == null ? 2 : Math.max(2, v / mx * 64)}px"></i><small>${+k.slice(5, 7)}/${+k.slice(8)}</small></div>`).join('')}</div>
                 ${Object.entries(E).filter(([, o]) => o.ms > 1800e3).sort((a, b) => b[1].gold / b[1].ms - a[1].gold / a[1].ms).slice(0, 4).map(([z, o]) => `<div class="v9k"><b>${esc(z)}</b><span>${(o.ms / 3600e3).toFixed(0)} 小時</span><em>${sg(o.gold / (o.ms / 3600e3))}／時</em></div>`).join('')}
                 <div class="v3-h">背包最值錢的</div>${top.map(([n, c, v]) => `<div class="v9k" data-it="${esc(n)}">${ico(n)}<b>${esc(n)}</b><span>${fmt(c)} 個</span><em>${v ? wan(v) : '—'}</em></div>`).join('')}
-                <div class="v3-h">能力和寵物</div><div class="ab6">${ABN.map(([k, zh]) => `<div><small>${esc(zh)}</small><b>${A[k] ?? '—'}</b><small>${A.tot && A.tot[k] != null && A.tot[k] !== A[k] ? '<i>+' + (A.tot[k] - A[k]) + '</i>' : '&nbsp;'}</small></div>`).join('')}</div>${pets.map(p => `<div class="v9k"><b>${esc(p[0])}</b><em>血量 ${esc(p[1])}</em></div>`).join('')}
+                <div class="v3-h">能力和寵物</div><div class="ab6">${ABN.map(([k, zh]) => `<div><small>${esc(zh)}</small><b>${A[k] ?? '—'}</b><small>${A.tot && A.tot[k] != null && A.tot[k] !== A[k] ? '<i>+' + (A.tot[k] - A[k]) + '</i>' : '&nbsp;'}</small></div>`).join('')}</div>${pets.map(p => `<div class="v9k"><b>${esc(p[0])}</b><em>血量 ${esc(p[1])}</em></div>`).join('')}${(() => { const pa = (J('pets' + i, null) || {}).all || [], w = (J('petWant' + i, null) || ['貓']), KS = [...new Set(['貓', ...w.filter(k => k !== '不補'), ...pa.map(x => x[0])])], v = w.includes('不補') ? '不補' : w.join('、'); return `<div class="w1n"><span>寵物少了要補哪種<small>只補這種裡等級最高的，別種不會自己放</small></span><select class="v3-in" data-pw style="width:126px">${opts([...(w.length > 1 ? [[v, v]] : []), ...KS.map(k => [k, k]), ['不補', '不要自動補']], v)}</select></div>`; })()}
                 <div class="v3-h">安全</div><div class="v9k"><b>最近 24 小時低血量回村</b><em>${em} 次</em></div>${dl.map(o => `<div class="v9k t"><b>${dt9(o.t)} 死在 ${esc(o.z || '不明')}</b><span>${esc(o.why || '')}</span></div>`).join('') || '<div class="v9k"><b>死亡紀錄</b><em>沒有</em></div>'}
                 <div class="v3-h">掛機設定</div>${li.out.length ? li.out.map(o => `<p class="v9q ${o[0]}">${esc(o[1])}</p>`).join('') : '<p class="v9q ok">檢查過，沒有問題</p>'}<button class="pb wide" data-a="cfg">改這一隻的掛機設定</button>`; });
-            el.onclick = e => { const i = who(), a = e.target.closest('[data-a]'), it = e.target.closest('[data-it]'); if (it) { window.__pipiBag('bag', it.dataset.it); return; } if (!a) return; const k = a.dataset.a; if (k === 'map') window.__pipiHunt(i); else if (k === 'bag') cardBtn(i, '[data-bag]'); else if (k === 'scr') cardBtn(i, '[data-rui]'); else if (k === 'gear') window.__pipiGear(i); else if (k === 'cfg') openCfg(i); else two9(a, '再按一次', () => sendCmd(i, { t: Date.now(), type: { town: 'town', wh: 'wh', rl: 'reload' }[k] })); }; }
+            el.onclick = e => { const i = who(), a = e.target.closest('[data-a]'), it = e.target.closest('[data-it]'); if (it) { window.__pipiBag('bag', it.dataset.it); return; } if (!a) return; const k = a.dataset.a; if (k === 'map') window.__pipiHunt(i); else if (k === 'bag') cardBtn(i, '[data-bag]'); else if (k === 'scr') cardBtn(i, '[data-rui]'); else if (k === 'gear') window.__pipiGear(i); else if (k === 'cfg') openCfg(i); else two9(a, '再按一次', () => sendCmd(i, { t: Date.now(), type: { town: 'town', wh: 'wh', rl: 'reload' }[k] })); }; el.onchange = e => { if (e.target.matches('[data-pw]')) { GM_setValue('petWant' + who(), e.target.value.split('、')); e.target.blur(); toast('改好了'); P(true); } }; }
 
           // ── 改設定紀錄：每次在中控改了什麼都記下來，按一下改回去 ──
-          { const NM = { sandCfg: '沙漏羽毛設定', autoCap: '每天最多自動買箱', sellAll: '自動賣清單', whRule: '存倉庫規則', whAt: '負重幾 % 存倉', whKeep: '身上要留的數量', protect: '保護清單', cashNo: '變現清單要留的', tpMob: '怪太多就瞬移', emgOn: '血量太低就回村', goal: '每日目標', rareOn: '打到貴的東西通知', rareMin: '通知的金額', rareWatch: '一掉就通知的東西', pxWatch: '到價通知', reloadH: '定時重整', smartRl: '聰明重整', ptyAuto: '自動組隊', ptyLead: '隊長', ptySame: '跟隊長同地圖', autoCraft: '自動加工' }, PER = { home: '固定地圖', wsw: '自動換杖', sched: '時段排程' };
+          { const NM = { sandCfg: '沙漏羽毛設定', autoCap: '每天最多自動買箱', sellAll: '自動賣清單', whRule: '存倉庫規則', whAt: '負重幾 % 存倉', whKeep: '身上要留的數量', protect: '保護清單', cashNo: '變現清單要留的', tpMob: '怪太多就瞬移', emgOn: '血量太低就回村', goal: '每日目標', rareOn: '打到貴的東西通知', rareMin: '通知的金額', rareWatch: '一掉就通知的東西', pxWatch: '到價通知', reloadH: '定時重整', smartRl: '聰明重整', ptyAuto: '自動組隊', ptyLead: '隊長', ptySame: '跟隊長同地圖', autoCraft: '自動加工' }, PER = { petWant: '補放寵物', home: '固定地圖', wsw: '自動換杖', sched: '時段排程' };
             const KEYS = [...Object.keys(NM), ...S5.flatMap(i => Object.keys(PER).map(k => k + i))], nameOf = k => NM[k] || (/^cfg/.test(k) ? `${shortN3(+k.slice(-1))}的掛機設定` : `${shortN3(+k.slice(-1))}的${PER[k.slice(0, -1)]}`); let S = {}, tap = 0;
             const strip = v => { if (v && typeof v === 'object' && !Array.isArray(v) && 't' in v) { const o = { ...v }; delete o.t; return o; } return v; }, take = () => { const o = {}; KEYS.forEach(k => { o[k] = JSON.stringify(strip(GM_getValue(k, null))); }); return o; };
             const brief = v => v == null ? '沒設定' : v === true ? '開' : v === false ? '關' : typeof v === 'object' ? '' : String(v), tx = (k, a, b) => { const la = a && a.list || (Array.isArray(a) ? a : null), lb = b && b.list || (Array.isArray(b) ? b : null), s = x => typeof x === 'string' ? x : x && x.n || ''; if (la || lb) { const A = (la || []).map(s), B = (lb || []).map(s), p = B.filter(x => !A.includes(x)), m = A.filter(x => !B.includes(x)); return [p.length ? '加入 ' + p.slice(0, 4).join('、') : '', m.length ? '移除 ' + m.slice(0, 4).join('、') : ''].filter(Boolean).join('；') || '順序改了'; } if (b && typeof b === 'object') { const c = Object.keys({ ...a, ...b }).filter(x => JSON.stringify((a || {})[x]) !== JSON.stringify(b[x])); return c.slice(0, 4).map(x => /^[1-5]$/.test(x) ? shortN3(+x) : x === 'keep' && k === 'sandCfg' ? `要存 ${(a || {}).keep || '—'}% → ${b.keep}%` : ({ put: '', on: '開關' }[x] ?? x)).filter(Boolean).join('、') || '內容改了'; } return `${brief(a) || '有設定'} → ${brief(b) || '有設定'}`; };

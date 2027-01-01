@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '8.1.1';
+const CORE_VERSION = '8.1.2';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -5346,6 +5346,8 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
   // ════════ 標準自動補給（每個帳號都一樣）：[物品, 低於, 補到] ════════
   const SUPPLY = [['紅色藥水', 5, 20], ['銀箭', 100, 500], ['肉', 5, 20], ['強化綠色藥水', 5, 5]];
   const SUPPLY_VER = 'v3:' + JSON.stringify(SUPPLY);
+  const supNm = s => { s = String(s).trim(); const m = s.match(/^(.+?)\s*[\d,]+\s*天幣／/); return m ? m[1].trim() : s; };
+  _st(() => { try { if (slot === '?') return; const c = GM_getValue('supCfg' + slot, null); if (c && c.items && Object.keys(c.items).some(n => /天幣／/.test(n))) { const o = {}; for (const n in c.items) o[supNm(n)] = c.items[n]; c.items = o; GM_setValue('supCfg' + slot, c); } const h = GM_getValue('supHi' + slot, null); if (h && Object.keys(h).some(n => /天幣／/.test(n))) { const o = {}; for (const n in h) o[supNm(n)] = h[n]; GM_setValue('supHi' + slot, o); } } catch (e) {} }, 6000);
   const GREEN = '強化綠色藥水';   // 每隻都只補到 5 個；學會加速術的（法師／妖精）從清單移除，每 3 小時檢查一次
   let supplyBusy = false;
   async function applySupply(manual, greenOnly) {
@@ -5404,7 +5406,7 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
         out.push(`${+a.value === lo && +z.value === hi ? '✓' : '✗'} ${name} ${a.value}→${z.value}`);
       }
       { const C = {}; [...R.querySelectorAll('button')].filter(x => (x.innerText || '').trim() === '移除').forEach(rm => { let r = rm; for (let i = 0; i < 6 && r && r.querySelectorAll('input:not([type=checkbox])').length < 2; i++) r = r.parentElement;
-          if (!r) return; const ins = r.querySelectorAll('input:not([type=checkbox])'); if (ins.length !== 2) return; const tx = (r.innerText || '').trim(), nm = tx.split('\n')[0].trim(), pm = tx.match(/([\d,]+)\s*天幣／(\d*)/); C[nm] = [+ins[0].value, +ins[1].value, pm ? num(pm[1]) / (+pm[2] || 1) : 0]; });
+          if (!r) return; const ins = r.querySelectorAll('input:not([type=checkbox])'); if (ins.length !== 2) return; const tx = (r.innerText || '').trim(), nm = supNm(tx.split('\n')[0]), pm = tx.match(/([\d,]+)\s*天幣／(\d*)/); C[nm] = [+ins[0].value, +ins[1].value, pm ? num(pm[1]) / (+pm[2] || 1) : 0]; });
         GM_setValue('supCfg' + slot, { t: Date.now(), on: !![...R.querySelectorAll('input[type=checkbox]')].find(x => visible(x) && x.checked), items: C });
         const sh = GM_getValue('supHi' + slot, {}) || {}; for (const nm in C) { const [lo2, hi2, pr] = C[nm]; if (pr * hi2 >= SUP_ONE && nm !== GREEN && sh[nm] !== hi2) { sh[nm] = hi2; GM_setValue('supHi' + slot, sh); out.push(`⚠ ${nm} 補到 ${hi2} 個一次最多要花 ${Math.round(pr * hi2).toLocaleString()} 天幣，確認是你要的`); } } }
       const ok = out.every(t => !t.startsWith('✗'));

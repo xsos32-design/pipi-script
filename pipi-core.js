@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '8.3.3';
+const CORE_VERSION = '8.3.4';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -31,6 +31,17 @@ const CORE_VERSION = '8.3.3';
           var w = new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},50)'], { type: 'text/javascript' })));
           w.onmessage = function () { if (real() === 'visible' || !q.size) return; var run = Array.from(q); q.clear(); var t = performance.now(); run.forEach(function (e) { ncaf(e[1][1]); try { e[1][0](t); } catch (err) { console.error(err); } }); };
         } catch (e) {}
+        try {   // 被蓋住的視窗不會收到「大小改變／看得到了」的通知，遊戲的地圖就一直停在「正在載入地形」。叫醒時代為通知
+          var hid = function () { return real() !== 'visible'; }, H = document.documentElement, all = [], D = { ro: 0, io: 0, dec: 0, decP: 0, bmp: 0, bmpP: 0, syn: 0, err: '' };
+          var box = function (t) { var r = t.getBoundingClientRect ? t.getBoundingClientRect() : { width: 0, height: 0 }; return [t.clientWidth || Math.round(r.width) || 0, t.clientHeight || Math.round(r.height) || 0, r]; };
+          var mk = function (N, kind) { var S = class extends N { constructor(cb, o) { super(cb, o); this.__c = cb; this.__t = new Map(); D[kind]++; all.push(new WeakRef(this)); } observe(t, o) { this.__t.set(t, ''); return super.observe(t, o); } unobserve(t) { this.__t.delete(t); return super.unobserve(t); } disconnect() { this.__t.clear(); return super.disconnect(); } }; S.prototype.__k = kind; return S; };
+          if (window.ResizeObserver) window.ResizeObserver = mk(window.ResizeObserver, 'ro');
+          if (window.IntersectionObserver) window.IntersectionObserver = mk(window.IntersectionObserver, 'io');
+          var wake = function () { all = all.filter(function (w) { return w.deref(); }); all.forEach(function (w) { var o = w.deref(); if (!o || !o.__t.size) return; var E = []; o.__t.forEach(function (last, t) { if (!t.isConnected) return; var b = box(t), k = b[0] + 'x' + b[1]; if (k === last) return; o.__t.set(t, k); var sz = [{ inlineSize: b[0], blockSize: b[1] }]; E.push(o.__k === 'ro' ? { target: t, contentRect: new DOMRect(0, 0, b[0], b[1]), contentBoxSize: sz, borderBoxSize: [{ inlineSize: b[2].width, blockSize: b[2].height }], devicePixelContentBoxSize: [{ inlineSize: Math.round(b[0] * devicePixelRatio), blockSize: Math.round(b[1] * devicePixelRatio) }] } : { target: t, isIntersecting: b[0] > 0 && b[1] > 0, intersectionRatio: b[0] > 0 ? 1 : 0, boundingClientRect: b[2], intersectionRect: b[2], rootBounds: null, time: performance.now() }); }); if (E.length) { D.syn += E.length; try { o.__c.call(o, E, o); } catch (e) { D.err = String(e).slice(0, 120); } } }); };
+          var nd = HTMLImageElement.prototype.decode; HTMLImageElement.prototype.decode = function () { var im = this; D.dec++; if (!hid()) return nd.call(im); D.decP++; return new Promise(function (ok, no) { var n = 0, f = function () { if (im.complete) { D.decP--; im.naturalWidth ? ok() : no(new DOMException('decode', 'EncodingError')); } else if (++n > 300) { D.decP--; no(new DOMException('decode', 'EncodingError')); } else setTimeout(f, 60); }; f(); }); };
+          var nb = window.createImageBitmap; if (nb) window.createImageBitmap = function () { D.bmp++; D.bmpP++; var p = nb.apply(window, arguments); p.then(function () { D.bmpP--; }, function () { D.bmpP--; }); return p; };
+          setInterval(function () { if (H.getAttribute('data-pipi-wake') !== '1') return; if (hid()) wake(); H.setAttribute('data-pipi-bg', JSON.stringify(Object.assign({ hid: hid() ? 1 : 0, raf: q.size }, D))); }, 400);
+        } catch (e) { document.documentElement.setAttribute('data-pipi-bg', 'ERR ' + e); }
       } + ')();';
       (document.head || document.documentElement).appendChild(sc);
     }
@@ -1640,8 +1651,9 @@ const CORE_VERSION = '8.3.3';
     try {
       GM_setValue('holdAuto' + slot, { t: Date.now(), prev: 0 }); GM_setValue('hold' + slot, 1); log('🎄 去奇岩點聖誕樹'); closePopups(); await wait(400);
       if (!leaf(/安全區休息中/)) { const rb = [...document.querySelectorAll('button.mobile-return-town')].find(visible) || btn(/^回村$/); if (rb) { rb.click(); await wait(4000); } const c = btn(/繼續我的冒險/); if (c) { c.click(); await wait(1000); } }
-      closePopups(); await wf(inG, 5);
+      document.documentElement.setAttribute('data-pipi-wake', '1'); closePopups(); await wf(inG, 5);
       if (!inG()) { const pn = document.querySelector('section.zone-panel'), tb = pn && pn.querySelector('[data-zone-tab=village]'); if (tb) { tb.click(); await wait(600); } const it = await wf(() => pn && pn.querySelector('.zone-item'), 6); if (!it) throw new Error('打不開傳送清單'); it.click(); await wait(1800); const tw = await wf(() => [...document.querySelectorAll('button')].find(x => visible(x) && /^奇岩村/.test((x.innerText || '').trim())), 15); if (!tw) throw new Error('傳送清單裡沒有奇岩村'); tw.click(); await wait(4500); const c = btn(/繼續我的冒險/); if (c) { c.click(); await wait(1000); } closePopups(); if (!await wf(inG, 8)) throw new Error('沒有到奇岩'); }
+      const terr = () => { const e = document.querySelector('.er-terrain-status'); return !e || e.hidden || !visible(e); }; if (!await wf(terr, 15)) throw new Error('這個視窗被蓋住，地圖載不進來 ' + (document.documentElement.getAttribute('data-pipi-bg') || ''));
       const p0 = pos(), wk = await walk(33434, 32809, 2), p1 = pos();
       for (let k = 0; k < 8 && !got(); k++) {
         const im = [...document.querySelectorAll('img.er-xmas-deco')].find(e => /giranTree/.test(e.src) && visible(e)), c = ctr();
@@ -1656,7 +1668,7 @@ const CORE_VERSION = '8.3.3';
     if (ok) { S.n = 0; S.err = ''; S.until = end; S.cnt = (S.cnt || 0) + 1; S.next = 0; log(`🎄 點到聖誕樹了：防禦多 2、魔防 +5%，到 ${new Date(end).toTimeString().slice(0, 5)}（花 ${sec} 秒）`); }
     else { S.n = (S.n || 0) + 1; S.err = err; S.next = Date.now() + (S.n < 3 ? 10 : 360) * 60000; log(`⚠ 聖誕樹：${err}${S.n < 3 ? '，10 分鐘後再試' : '，6 小時後再試'}`); if (S.n === 3) notify(`🎄 ${acc.c} 點不到聖誕樹`, '試了 3 次都沒拿到增益，活動可能結束了。6 小時後再試一次，也可以到中控把它關掉。', 2); }
     S.t = Date.now(); S.sec = sec; GM_setValue('tree' + slot, S);
-    closePopups(); await wait(300); GM_setValue('hold' + slot, 0); GM_setValue('holdAuto' + slot, 0); craftBusy = treeBusy = false; if (leaf(/安全區休息中/)) step = 'hunt';
+    document.documentElement.setAttribute('data-pipi-wake', '0'); closePopups(); await wait(300); GM_setValue('hold' + slot, 0); GM_setValue('holdAuto' + slot, 0); craftBusy = treeBusy = false; if (leaf(/安全區休息中/)) step = 'hunt';
   }
   _si(async () => {
     if (CONSOLE_ONLY || DEAD || PAUSE || treeBusy || step !== 'done' || !document.querySelector('button.mobile-ats') || !document.querySelector('.er-status-icon')) return;
@@ -1744,7 +1756,8 @@ const CORE_VERSION = '8.3.3';
         if (c.op === 'home') { for (let k = 0; k < 4; k++) { const b = [...document.querySelectorAll('button[aria-label="關閉此視窗"],button.er3411-close,button[class*="close"]')].filter(x => visible(x) && !x.closest(RUI_SKIP)).pop() || [...document.querySelectorAll('button')].filter(x => visible(x) && !x.closest(RUI_SKIP) && /^(關閉|×|✕)$/.test(cfgTxt(x))).pop(); if (!b) break; b.click(); await cfgWait(450); } ruiBase = null; if (c.quiet) ruiUntil = 0; }
         else if (c.op === 'back') { const b = [...document.querySelectorAll('button[aria-label="關閉此視窗"],button.er3411-close,button[class*="close"]')].filter(x => visible(x) && !x.closest(RUI_SKIP) && !(ruiBase && ruiBase.has(x))).pop() || [...document.querySelectorAll('button')].filter(x => visible(x) && !x.closest(RUI_SKIP) && !(ruiBase && ruiBase.has(x)) && /^(關閉|×|✕|取消|返回)$/.test(cfgTxt(x))).pop(); if (b) { b.click(); await cfgWait(700); } else msg = '沒有可以關的視窗'; }
         else if (c.op === 'snap') { /* 只重讀 */ }
-        else if (c.op === 'scene') { if (ruiLogin()) { msg = '✗ 登入畫面不看'; continue; } const rc = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }, o = { vw: [innerWidth, innerHeight], hid: document.hidden ? 1 : 0, cv: [...document.querySelectorAll('canvas')].map(e => ({ id: e.id, c: String(e.className).slice(0, 60), r: rc(e), w: e.width, h: e.height, v: visible(e) ? 1 : 0, p: e.parentElement ? e.parentElement.tagName + '.' + String(e.parentElement.className).slice(0, 60) : '' })), tx: [] };
+        else if (c.op === 'wake') { document.documentElement.setAttribute('data-pipi-wake', c.v === 0 ? '0' : '1'); await cfgWait(c.w || 5000); msg = document.documentElement.getAttribute('data-pipi-bg') || '沒有'; }
+        else if (c.op === 'scene') { if (ruiLogin()) { msg = '✗ 登入畫面不看'; continue; } const rc = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }, o = { bg: document.documentElement.getAttribute('data-pipi-bg'), vw: [innerWidth, innerHeight], hid: document.hidden ? 1 : 0, cv: [...document.querySelectorAll('canvas')].map(e => ({ id: e.id, c: String(e.className).slice(0, 60), r: rc(e), w: e.width, h: e.height, v: visible(e) ? 1 : 0, p: e.parentElement ? e.parentElement.tagName + '.' + String(e.parentElement.className).slice(0, 60) : '' })), tx: [] };
           if (c.re) { const re = new RegExp(c.re); for (const e of document.querySelectorAll('body *')) { if (o.tx.length >= 25) break; if (e.closest(RUI_SKIP) || /^(SCRIPT|STYLE)$/.test(e.tagName)) continue; const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim(), at = [...e.attributes].filter(a => !/^(value)$/.test(a.name)).map(a => a.name + '=' + a.value.slice(0, 90)).join(' '); if (re.test(own) || re.test(at)) o.tx.push({ g: e.tagName, t: own.slice(0, 80), a: at.slice(0, 300), r: rc(e), up: [e.parentElement, e.parentElement && e.parentElement.parentElement].filter(Boolean).map(p => p.tagName + '.' + String(p.className).slice(0, 50)).join(' < ') }); } }
           if (c.at) { const e = document.elementFromPoint(c.at[0], c.at[1]); o.at = e ? [e.tagName, e.id, String(e.className).slice(0, 80)] : null; }
           if (c.img != null) { const e = document.querySelectorAll('canvas')[c.img]; try { const W = c.w || 420, k = document.createElement('canvas'); k.width = W; k.height = Math.round(W * e.height / e.width); k.getContext('2d').drawImage(e, 0, 0, k.width, k.height); o.img = k.toDataURL('image/jpeg', .55); } catch (x) { o.img = 'ERR ' + x.message; } }

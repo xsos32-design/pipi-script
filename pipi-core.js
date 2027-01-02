@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '8.3.0';
+const CORE_VERSION = '8.3.2';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -1617,6 +1617,7 @@ const CORE_VERSION = '8.3.0';
     cfgBusy = false;
   }, 20000);
 
+  const sceneTap = (e, x, y) => { const b = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 0 }, p = { ...b, pointerId: 1, pointerType: 'mouse', isPrimary: true, width: 1, height: 1 }; for (const [t, C, o] of [['pointermove', PointerEvent, { ...p, buttons: 0 }], ['mousemove', MouseEvent, { ...b, buttons: 0 }], ['pointerdown', PointerEvent, { ...p, buttons: 1, pressure: .5 }], ['mousedown', MouseEvent, { ...b, buttons: 1, detail: 1 }], ['pointerup', PointerEvent, { ...p, buttons: 0 }], ['mouseup', MouseEvent, { ...b, buttons: 0, detail: 1 }], ['click', MouseEvent, { ...b, buttons: 0, detail: 1 }]]) { try { e.dispatchEvent(new C(t, o)); } catch (x2) { delete o.view; try { e.dispatchEvent(new C(t, o)); } catch (x3) {} } } };
   let ruiBase = null, ruiSig = null, ruiEls = [], ruiBusy = false;
   const ruiSigOf = e => e.tagName + '|' + (e.className || '') + '|' + (cfgTxt(e) || e.getAttribute('aria-label') || '').replace(/[\d,]+/g, '#');
   const ruiAll = () => [...document.querySelectorAll(RUI_CT)].filter(e => visible(e) && !e.closest(RUI_SKIP));
@@ -1692,6 +1693,13 @@ const CORE_VERSION = '8.3.0';
         if (c.op === 'home') { for (let k = 0; k < 4; k++) { const b = [...document.querySelectorAll('button[aria-label="關閉此視窗"],button.er3411-close,button[class*="close"]')].filter(x => visible(x) && !x.closest(RUI_SKIP)).pop() || [...document.querySelectorAll('button')].filter(x => visible(x) && !x.closest(RUI_SKIP) && /^(關閉|×|✕)$/.test(cfgTxt(x))).pop(); if (!b) break; b.click(); await cfgWait(450); } ruiBase = null; if (c.quiet) ruiUntil = 0; }
         else if (c.op === 'back') { const b = [...document.querySelectorAll('button[aria-label="關閉此視窗"],button.er3411-close,button[class*="close"]')].filter(x => visible(x) && !x.closest(RUI_SKIP) && !(ruiBase && ruiBase.has(x))).pop() || [...document.querySelectorAll('button')].filter(x => visible(x) && !x.closest(RUI_SKIP) && !(ruiBase && ruiBase.has(x)) && /^(關閉|×|✕|取消|返回)$/.test(cfgTxt(x))).pop(); if (b) { b.click(); await cfgWait(700); } else msg = '沒有可以關的視窗'; }
         else if (c.op === 'snap') { /* 只重讀 */ }
+        else if (c.op === 'scene') { if (ruiLogin()) { msg = '✗ 登入畫面不看'; continue; } const rc = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }, o = { vw: [innerWidth, innerHeight], hid: document.hidden ? 1 : 0, cv: [...document.querySelectorAll('canvas')].map(e => ({ id: e.id, c: String(e.className).slice(0, 60), r: rc(e), w: e.width, h: e.height, v: visible(e) ? 1 : 0, p: e.parentElement ? e.parentElement.tagName + '.' + String(e.parentElement.className).slice(0, 60) : '' })), tx: [] };
+          if (c.re) { const re = new RegExp(c.re); for (const e of document.querySelectorAll('body *')) { if (o.tx.length >= 25) break; if (e.closest(RUI_SKIP) || /^(SCRIPT|STYLE)$/.test(e.tagName)) continue; const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim(), at = [...e.attributes].filter(a => !/^(value)$/.test(a.name)).map(a => a.name + '=' + a.value.slice(0, 90)).join(' '); if (re.test(own) || re.test(at)) o.tx.push({ g: e.tagName, t: own.slice(0, 80), a: at.slice(0, 300), r: rc(e), up: [e.parentElement, e.parentElement && e.parentElement.parentElement].filter(Boolean).map(p => p.tagName + '.' + String(p.className).slice(0, 50)).join(' < ') }); } }
+          if (c.at) { const e = document.elementFromPoint(c.at[0], c.at[1]); o.at = e ? [e.tagName, e.id, String(e.className).slice(0, 80)] : null; }
+          if (c.img != null) { const e = document.querySelectorAll('canvas')[c.img]; try { const W = c.w || 420, k = document.createElement('canvas'); k.width = W; k.height = Math.round(W * e.height / e.width); k.getContext('2d').drawImage(e, 0, 0, k.width, k.height); o.img = k.toDataURL('image/jpeg', .55); } catch (x) { o.img = 'ERR ' + x.message; } }
+          GM_setValue('rui' + slot, { t: Date.now(), title: 'scene', items: [], msg: JSON.stringify(o) }); ruiBusy = false; return; }
+        else if (c.op === 'tap') { const e = document.elementFromPoint(+c.x, +c.y); if (ruiLogin() || document.querySelector('dialog[open]') || !e || e.closest('button,a,input,select,textarea,[role=button],dialog') || e.closest(RUI_SKIP)) { msg = '✗ 這個位置不是遊戲地圖，不點（' + (e ? e.tagName + '.' + String(e.className).slice(0, 50) : '無') + '）'; continue; }
+          sceneTap(e, +c.x, +c.y); log(`🖥 遠端操作：點地圖 ${Math.round(c.x)}, ${Math.round(c.y)}`); await cfgWait(c.w || 1500); msg = '點了 ' + e.tagName + '#' + e.id + '.' + String(e.className).slice(0, 50); }
         else if (c.op === 'exsell' || c.op === 'exbuy') { try {   // 只負責打開、填好；「確認上架」「供貨」一律留給你自己按
             const want = String(c.n || ''), tone = /^祝福的/.test(want) ? 'b' : /^詛咒的/.test(want) ? 'c' : '', base = want.replace(/^(祝福的|詛咒的)/, '');
             closePopups(); await cfgWait(400); if (!ruiBase) { const all0 = ruiAll(); ruiBase = new Set(all0); ruiSig = new Set(all0.map(ruiSigOf)); }
@@ -5340,7 +5348,7 @@ html.ios-app #pcCfg>div>div:first-child{padding-top:calc(env(safe-area-inset-top
   const sandDay = (r, now) => { const d0 = new Date(now).setHours(0, 0, 0, 0), d = new Date(d0).toDateString(); if (r.d !== d) { r.carry = Math.max(0, Math.min((r.until || 0) - d0, 864e5)) / 60000; r.n = 0; r.d = d; r.warn = 0; r.buy = 0; r.err = ''; r.tn = 0; } return r; };
   const sandGold = () => num((document.querySelector('.mobile-gold b') || {}).textContent || '0');
   let sandBoughtAt = 0;
-  const SAND_SOFT = /打不開傳送清單|傳送清單裡沒有|找不到/;   // 還沒按購買就沒走到：不算出狀況，等一下再試
+  const SAND_SOFT = /打不開傳送清單|傳送清單裡沒有|找不到|天幣變化是 0，|購買沒有反應/;   // 還沒按購買就沒走到：不算出狀況，等一下再試
   // 去奇岩村找皮賽爾買沙漏箱：一次買 1 箱，價錢不是 130 萬就不買，買完核對天幣，對不上就停。n=0 只試走一趟、不買
   async function sandBuy(n, r) {
     if (whBusy || craftBusy || PAUSE || DEAD) return 0; craftBusy = true; const wait = ms => new Promise(q => _st(q, ms)), btn = re => [...document.querySelectorAll('button')].find(b => visible(b) && re.test((b.innerText || '').trim())); let got = 0;
@@ -5358,6 +5366,7 @@ html.ios-app #pcCfg>div>div:first-child{padding-top:calc(env(safe-area-inset-top
       let F = await wf(find, 12); if (!F) { closePopups(); await wait(600); await goP(); F = await wf(find, 20); } if (!F) throw new Error('皮賽爾的視窗裡找不到沙漏箱（等了 30 秒，遊戲太慢）');
       { const m = (document.body.innerText || '').match(/沙漏剩餘\s*([\d,]+)\s*分鐘/); if (m && r.d) { r.until = Date.now() + num(m[1]) * 60000; GM_setValue('sand' + slot, r); log(`⏳ 遊戲顯示沙漏還有 ${m[1]} 分鐘`); } }
 const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 沙漏箱標價 ${pr.toLocaleString()}，購買按鈕${F.b.disabled ? '不能按' : '可以按'}`);
+      if (n && r.g0) { const gone = r.g0 - sandGold(); r.g0 = 0; GM_setValue('sand' + slot, r); if (gone > SAND_PRICE * .7) throw new Error('上次按購買後天幣少了 ' + gone.toLocaleString() + '，可能其實買到了，請看一下背包'); }
       if (n && pr !== SAND_PRICE) throw new Error(`價錢變成 ${pr.toLocaleString()}，先不買`);
       for (let k = 0; k < n && !PAUSE && !DEAD; k++) {
         { const capA = +GM_getValue('autoCap', AUTO_CAP), tdA = new Date().toDateString(); let sp = 0; for (let z = 1; z <= SLOTS; z++) { const rz = z === +slot ? r : GM_getValue('sand' + z, null) || {}; if (rz.d === tdA) sp += (rz.buy || 0) * SAND_PRICE; }
@@ -5367,6 +5376,8 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
         F.b.click(); await wait(1300);
         const ok = [...document.querySelectorAll('button')].find(b => visible(b) && !seen.has(b) && /^(確定|確認|確認購買|確定購買)$/.test((b.innerText || '').trim()) && b.closest('dialog[open],[role=dialog]') && /沙漏箱/.test(b.closest('dialog[open],[role=dialog]').innerText || '')); if (ok && g0 - sandGold() < SAND_PRICE * 0.9) { ok.click(); await wait(1300); }
         for (let z = 0; z < 6 && g0 - sandGold() < SAND_PRICE * 0.9; z++) await wait(1000);
+        if (Math.abs(g0 - sandGold()) < 20000) await wait(5000);
+        if (Math.abs(g0 - sandGold()) < 20000) { r.buy = Math.max(0, (r.buy || 1) - 1); r.g0 = g0; GM_setValue('sand' + slot, r); throw new Error('按了購買沒有反應，天幣沒有少'); }
         const d = g0 - sandGold(); if (d < SAND_PRICE * 0.9 || d > SAND_PRICE * 1.05) { const nw = [...document.querySelectorAll('button')].filter(b => visible(b) && !seen.has(b)).map(b => (b.innerText || '').trim().slice(0, 12)).slice(0, 6).join('、'); throw new Error(`按了購買但天幣變化是 ${d.toLocaleString()}，先停手${nw ? '（畫面多了：' + nw + '）' : ''}`); }
         got++; { const a1 = GM_getValue('sandAl' + slot, null); if (a1 && sandCfg()[slot].auto) GM_setValue('sandAl' + slot, { ...a1, a: a1.a - SAND_PRICE }); const sb = GM_getValue('bag' + slot, null) || { t: 0, items: {} }; sb.items = sb.items || {}; sb.items['畢克斯的沙漏箱'] = (sb.items['畢克斯的沙漏箱'] || 0) + 1; GM_setValue('bag' + slot, sb); } log(`🛒 買到 1 個沙漏箱，花 ${SAND_PRICE.toLocaleString()} 天幣（今天第 ${r.buy} 箱）`); r.tn = 0; if (/^買箱子/.test(r.err || '')) { r.err = ''; GM_setValue('sand' + slot, r); }
       }
@@ -5382,7 +5393,7 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
     if (!document.querySelector('button.mobile-ats') || performance.now() < 180000) return;   // 剛登入 3 分鐘內不動：遊戲的背包還沒同步完，吃了畫面也不會變
     { const a0 = GM_getValue('sandAl' + slot, null), td = new Date().toDateString(); if (C.auto && (!a0 || a0.d !== td)) GM_setValue('sandAl' + slot, { d: td, a: sandAlOf(slot, SC) }); }
     const BG = sandBudget(SC), max = BG.max[slot] || 0, now = Date.now(), r = sandDay(GM_getValue('sand' + slot, null) || {}, now), lf = sandLeft();
-    if (r.stop && SAND_SOFT.test(r.err || '')) { r.stop = ''; r.tn = 0; }   // 之前只是沒走到就被停一整天的：放行，照常再試
+    if (r.stop && SAND_SOFT.test(r.err || '')) { if (/天幣變化是 0，/.test(r.err)) r.buy = Math.max(0, (r.buy || 1) - 1); r.stop = ''; r.tn = 0; r.err = ''; }   // 之前只是沒走到就被停一整天的：放行，照常再試
     if (lf != null) r.until = now + lf * 60000;   // 畫面上看得到剩餘時間就以畫面為準
     { const b = GM_getValue('bag' + slot, null), F = r.fh || []; if (b && b.items && (!F.length || b.t > F[0][0])) { F.unshift([b.t, b.items['畢克斯的羽毛'] || 0, b.items['畢克斯的精髓'] || 0]); r.fh = F.slice(0, 120); } }
     const need = sandPlan(r, now, max); r.t = now; GM_setValue('sand' + slot, r); if (!need) return;
@@ -5449,7 +5460,7 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
     log(`🚨 15 分鐘內 ${W.size} 隻接連出事（${nm}）：死 ${d} 次、血太低回村 ${e} 次，在${z}`); notify(`🚨 ${z} 突然變危險`, `15 分鐘內 ${nm} 接連出事：死 ${d} 次、血太低回村 ${e} 次。地圖不會自動換，要不要先換由你決定。`, 5); } catch (e) {} }, 30000);
   // ════════ 被玩家打：遊戲會寫「受到玩家 某某 的三重矢，傷害 76」，照攻擊者記下來 ════════
   let PK = null, pkDirty = 0, pkLast = 0, pkName = '', pkGo = 0;
-  const pkHit = t => { const m = String(t).match(/受到玩家\s*(.+?)\s*的\s*(.+?)\s*[，,]\s*傷害\s*([\d,]+)/); if (!m || slot === '?') return; const now = Date.now(), n = m[1].slice(0, 20), sk = m[2].slice(0, 12), d = +m[3].replace(/,/g, '') || 0;
+  const pkHit = t => { const m = String(t).match(/受到玩家\s*(.+?)\s*的\s*(.+?)\s*[，,]\s*傷害\s*([\d,]+)/) || String(t).match(/受到玩家\s*(.+?)\s*的\s*(寵物.*?|召喚.*?)\s*攻擊\s*[，,]\s*共\s*([\d,]+)\s*傷害/); if (!m || slot === '?') return; const now = Date.now(), n = m[1].slice(0, 20), sk = m[2].slice(0, 12), d = +m[3].replace(/,/g, '') || 0;
     if (DEFAULTS.some(x => x[1] === n)) return; PK = PK || GM_getValue('pk' + slot, []) || []; let o = PK.length && PK.slice().reverse().find(x => x.n === n && now - x.t1 < 180000);
     if (!o) { o = { t: now, t1: now, n, z: '', h: 0, d: 0, s: {} }; try { o.z = curZone() || ''; } catch (e) {} PK.push(o); if (PK.length > 40) PK.splice(0, PK.length - 40); log(`⚔️ 被玩家「${n}」用${sk}攻擊，傷害 ${d}${o.z ? '（' + o.z + '）' : ''}`);
       if (GM_getValue('pkNote', true) !== false && now - (GM_getValue('pkAt', 0) || 0) > 600000) { GM_setValue('pkAt', now); notify(`⚔️ ${acc.c.replace(/^大嶼山/, '')}被玩家攻擊`, `「${n}」在${o.z || '不明地點'}用${sk}打你，傷害 ${d}。${GM_getValue('pkHome', false) ? '已設定先回村躲 10 分鐘。' : ''}`, 5); } }

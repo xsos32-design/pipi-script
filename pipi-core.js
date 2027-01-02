@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '8.1.2';
+const CORE_VERSION = '8.1.3';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -309,10 +309,12 @@ const CORE_VERSION = '8.1.2';
     try { sessionStorage.setItem('pipiAutoOk', '1'); sessionStorage.removeItem('pipiDead'); } catch (e) {} }
 
   // 分頁標題顯示狀態：✅掛機中 ⏳登入中 🏠村莊 ❌卡住
-  let stepRef = () => 'login';
+  let stepRef = () => 'login', aliveAt = Date.now();   // aliveAt：最後一次看到新訊息、或血量魔力天幣有變
   const stateOf = () => {
     const st = stepRef();
+    if (st === 'done' && visible(document.getElementById('username'))) return '❌被登出';
     if (leaf && leaf(/安全區休息中/)) return '🏠村莊';
+    if (st === 'done' && Date.now() - aliveAt > 6 * 60000) return '⚠沒動靜';
     if (typeof atsRunning === 'function' && document.querySelector('button.mobile-ats')) {
       if (atsRunning() || leaf(/自動狩獵中/)) return resting() ? '✅回魔' : '✅掛機';
       if (leaf(/狩獵待機/)) return '⚠待機';
@@ -519,12 +521,13 @@ const CORE_VERSION = '8.1.2';
   }, 1500);
 
   // 重整前先確認連得到遊戲網站：沒網路時重整會變成瀏覽器的錯誤頁，這一組就回不來了；連不到就每 10 秒再試
-  let relogBusy = false, noNetAt = 0;
+  let relogBusy = false, noNetAt = 0, relogN = 0;
   const relogin = (why, kick) => { if (relogBusy) return; relogBusy = true; const ac = new AbortController(), tm = _st(() => ac.abort(), 8000);
     fetch('/robots.txt?t=' + Date.now(), { cache: 'no-store', signal: ac.signal }).then(r => { if (!r.ok) throw 0; if (PAUSE || DEAD) { relogBusy = false; return; }
       if (noNetAt) log(`📶 連得上遊戲了（斷了約 ${Math.max(1, Math.round((Date.now() - noNetAt) / 60000))} 分鐘），重新登入`); noNetAt = 0;
       if (kick) { const now = Date.now(); let K = []; try { K = JSON.parse(sessionStorage.getItem('pipiKicks') || '[]'); } catch (e) {} sessionStorage.setItem('pipiKicks', JSON.stringify([...K.filter(t => now - t < 10 * 60000), now])); }
-      log(why); sessionStorage.setItem('pipiRetry', '0'); location.reload();
+      log(why); sessionStorage.setItem('pipiRetry', '0'); _st(() => { relogBusy = false; relogN++; log('🧯 30 秒了還沒重整成功，再試一次'); }, 30000);   /* 重整真的成功的話，這一頁早就不在了 */
+      if (relogN) location.assign(location.href.split('#')[0]); else location.reload();
     }).catch(() => { if (!noNetAt) { noNetAt = Date.now(); log('📶 連不到遊戲網站，等網路恢復再登入'); } _st(() => { relogBusy = false; }, 10000); }).finally(() => clearTimeout(tm)); };
   const kickedOut = () => (step === 'done' || step === 'fail' || step === 'hunt') && visible(document.getElementById('username'));
   // 每 5 秒看一次有沒有被踢回登入畫面，連續兩次都是就重新登入；10 分鐘內被踢超過 4 次就放慢，交給 3 分鐘一次的巡檢
@@ -631,7 +634,7 @@ const CORE_VERSION = '8.1.2';
   const LN11 = [], ln11 = (from, k) => { const a = LN11.filter(x => x[0] >= from).map(x => x[1]); return a.filter((x, n) => a.indexOf(x) === n).slice(-k); };
   function handleLine(n) {
       const t = (n.title || n.innerText || n.textContent || '').replace(/^\d{1,2}:\d{2}:\d{2}\s*/, '').trim();
-      const cat = n.dataset.category;
+      const cat = n.dataset.category; aliveAt = Date.now();
       try { if (/^(\[系統\]\s*)?你?受到玩家/.test(t)) pkHit(t); } catch (e) {}
       if (cat === '系統' && !petBusy && Date.now() - petMine > 5000 && /^(\[系統\]\s*)?[^\s：:]{1,8}(出戰|已收回)$/.test(t)) petHand = Date.now();
       if (t && cat !== '聊天' && !/伺服器|金幣\s*[(（]\d|^隊員|命中 \d+ 隻怪物|^你覺得舒服多了|^販售/.test(t)) { LN11.push([Date.now(), t.slice(0, 60)]); if (LN11.length > 30) LN11.shift(); }
@@ -5289,6 +5292,10 @@ const pr = num((F.tx.match(/天幣\s*([\d,]{5,})/) || [])[1] || '0'); log(`🛒 
   // ════════ 人已經在村莊補血休息時，順路讀倉庫（只看不存不領）：資料超過一天才讀 ════════
   let whSide = 0;
   setInterval(() => { try { if (CONSOLE_ONLY || DEAD || PAUSE || slot === '?' || step !== 'done' || !emg.trip || whBusy || craftBusy || supplyBusy || cmdBusy || cfgBusy || sandBusy || petBusy || ruiBusy || GM_getValue('whReadq' + slot, 0)) return; const now = Date.now(); if (now - whSide < 1800000 || now - emg.trip < 6000 || !leaf(/安全區休息中/)) return; if (now - ((GM_getValue('whInv' + slot, null) || {}).t || 0) < 864e5) return; whSide = now; log('📦 正好在村莊補血，順路讀一下倉庫'); craftBusy = true; whRead().finally(() => { craftBusy = false; }); } catch (e) {} }, 4000);
+  // 看門狗：應該在掛機，卻 12 分鐘沒有任何新訊息、血量魔力天幣也都沒變 → 重新登入
+  { let k0 = ''; setInterval(() => { try { const k = hudText('hp', /^HP\s*\d+\s*\/\s*\d+/) + hudText('mp', /^MP\s*\d+\s*\/\s*\d+/) + '|' + ((document.querySelector('.mobile-gold') || {}).innerText || ''); if (k !== k0) { if (k0) aliveAt = Date.now(); k0 = k; }
+      if (CONSOLE_ONLY || DEAD || PAUSE || slot === '?' || step !== 'done' || GM_getValue('hold' + slot, 0) || whBusy || craftBusy || supplyBusy || cmdBusy || cfgBusy || sandBusy || petBusy || ruiBusy || leaf(/安全區休息中/)) return;
+      if (Date.now() - aliveAt > 12 * 60000) relogin('🧊 12 分鐘沒有任何動靜，重新登入'); } catch (e) {} }, 20000); }
   // 只讀倉庫（不存不領）：中控按「讀倉庫」
   async function whRead() {
     const wait = ms => new Promise(r => _st(r, ms)), wasTown = !!leaf(/安全區休息中/), held = GM_getValue('hold' + slot, 0);

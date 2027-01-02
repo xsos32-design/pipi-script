@@ -1,5 +1,5 @@
 // 皮皮天堂 掛機腳本主程式（由 pipi-autologin.user.js 載入器每次開頁自動從 GitHub 下載執行）
-const CORE_VERSION = '8.3.4';
+const CORE_VERSION = '8.3.5';
 (function () {
   'use strict';
   // 手機中控：大資料（統計、紀錄）在中轉站是分段存的，讀的時候自動拼回完整一份
@@ -29,7 +29,7 @@ const CORE_VERSION = '8.3.4';
         window.cancelAnimationFrame = function (my) { var e = q.get(my); if (e) { q.delete(my); ncaf(e[1]); } };
         try {
           var w = new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},50)'], { type: 'text/javascript' })));
-          w.onmessage = function () { if (real() === 'visible' || !q.size) return; var run = Array.from(q); q.clear(); var t = performance.now(); run.forEach(function (e) { ncaf(e[1][1]); try { e[1][0](t); } catch (err) { console.error(err); } }); };
+          w.onmessage = function () { if (window.__pipiT) window.__pipiT(); if (real() === 'visible' || !q.size) return; var run = Array.from(q); q.clear(); var t = performance.now(); run.forEach(function (e) { ncaf(e[1][1]); try { e[1][0](t); } catch (err) { console.error(err); } }); };
         } catch (e) {}
         try {   // 被蓋住的視窗不會收到「大小改變／看得到了」的通知，遊戲的地圖就一直停在「正在載入地形」。叫醒時代為通知
           var hid = function () { return real() !== 'visible'; }, H = document.documentElement, all = [], D = { ro: 0, io: 0, dec: 0, decP: 0, bmp: 0, bmpP: 0, syn: 0, err: '' };
@@ -40,7 +40,13 @@ const CORE_VERSION = '8.3.4';
           var wake = function () { all = all.filter(function (w) { return w.deref(); }); all.forEach(function (w) { var o = w.deref(); if (!o || !o.__t.size) return; var E = []; o.__t.forEach(function (last, t) { if (!t.isConnected) return; var b = box(t), k = b[0] + 'x' + b[1]; if (k === last) return; o.__t.set(t, k); var sz = [{ inlineSize: b[0], blockSize: b[1] }]; E.push(o.__k === 'ro' ? { target: t, contentRect: new DOMRect(0, 0, b[0], b[1]), contentBoxSize: sz, borderBoxSize: [{ inlineSize: b[2].width, blockSize: b[2].height }], devicePixelContentBoxSize: [{ inlineSize: Math.round(b[0] * devicePixelRatio), blockSize: Math.round(b[1] * devicePixelRatio) }] } : { target: t, isIntersecting: b[0] > 0 && b[1] > 0, intersectionRatio: b[0] > 0 ? 1 : 0, boundingClientRect: b[2], intersectionRect: b[2], rootBounds: null, time: performance.now() }); }); if (E.length) { D.syn += E.length; try { o.__c.call(o, E, o); } catch (e) { D.err = String(e).slice(0, 120); } } }); };
           var nd = HTMLImageElement.prototype.decode; HTMLImageElement.prototype.decode = function () { var im = this; D.dec++; if (!hid()) return nd.call(im); D.decP++; return new Promise(function (ok, no) { var n = 0, f = function () { if (im.complete) { D.decP--; im.naturalWidth ? ok() : no(new DOMException('decode', 'EncodingError')); } else if (++n > 300) { D.decP--; no(new DOMException('decode', 'EncodingError')); } else setTimeout(f, 60); }; f(); }); };
           var nb = window.createImageBitmap; if (nb) window.createImageBitmap = function () { D.bmp++; D.bmpP++; var p = nb.apply(window, arguments); p.then(function () { D.bmpP--; }, function () { D.bmpP--; }); return p; };
-          setInterval(function () { if (H.getAttribute('data-pipi-wake') !== '1') return; if (hid()) wake(); H.setAttribute('data-pipi-bg', JSON.stringify(Object.assign({ hid: hid() ? 1 : 0, raf: q.size }, D))); }, 400);
+          var tm = new Map(), ic = new Map(), nST = window.setTimeout.bind(window), nCT = window.clearTimeout.bind(window), nSI = window.setInterval.bind(window), nCI = window.clearInterval.bind(window); D.tm = 0;
+          var fire = function (id, by) { var e = tm.get(id); if (!e) return; if (e.iv == null) { tm.delete(id); if (by) nCT(id); } else e.t = performance.now() + Math.max(e.iv, 10); if (by) D.tm++; e.f.apply(window, e.a); };
+          window.setTimeout = function (f, ms) { if (typeof f !== 'function') return nST.apply(window, arguments); var id = nST(function () { fire(id, 0); }, ms); tm.set(id, { t: performance.now() + (+ms || 0), f: f, a: [].slice.call(arguments, 2) }); return id; };
+          window.setInterval = function (f, ms) { if (typeof f !== 'function') return nSI.apply(window, arguments); var id = nSI(function () { fire(id, 0); }, ms); tm.set(id, { t: performance.now() + (+ms || 0), f: f, a: [].slice.call(arguments, 2), iv: +ms || 0 }); return id; };
+          window.clearTimeout = function (id) { tm.delete(id); nCT(id); }; window.clearInterval = function (id) { tm.delete(id); nCI(id); };
+          if (window.requestIdleCallback) { var nR = window.requestIdleCallback.bind(window), nK = window.cancelIdleCallback.bind(window); window.requestIdleCallback = function (f, o) { var id = nR(function (d) { if (ic.delete(id)) f(d); }, o); ic.set(id, f); return id; }; window.cancelIdleCallback = function (id) { ic.delete(id); nK(id); }; }
+          var tk = 0; window.__pipiT = function () { if (H.getAttribute('data-pipi-wake') !== '1') return; tk++; if (hid()) { var now = performance.now(); Array.from(tm).forEach(function (x) { if (x[1].t <= now && tm.has(x[0])) try { fire(x[0], 1); } catch (e) { console.error(e); } }); Array.from(ic).forEach(function (x) { if (!ic.delete(x[0])) return; nK(x[0]); var t1 = performance.now(); try { x[1]({ didTimeout: false, timeRemaining: function () { return Math.max(0, 20 - (performance.now() - t1)); } }); } catch (e) { console.error(e); } }); if (tk % 8 === 0) wake(); } if (tk % 8 === 0) H.setAttribute('data-pipi-bg', JSON.stringify(Object.assign({ hid: hid() ? 1 : 0, raf: q.size, tmq: tm.size, icq: ic.size }, D))); };
         } catch (e) { document.documentElement.setAttribute('data-pipi-bg', 'ERR ' + e); }
       } + ')();';
       (document.head || document.documentElement).appendChild(sc);
